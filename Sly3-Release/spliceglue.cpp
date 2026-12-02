@@ -1077,9 +1077,9 @@ CRef RefOptionImpl(int bifk, BASIC* pbasic, int optid, const CRef* pref)
         r.SetMethod(pm);
         return r;
     }
-    if (pbasic == &s_swbasic && bifk == 111 && optid == 983)
+    if (pbasic == &s_swbasic && bifk == 111 && EopidFromOptid(S3CID(0x01), optid) == 985)
     {
-        // orig3: 0x10A9D8 (Sly 3 EOPID 985, the world's option 983, a method (int player, object)) -> 0x1F4B00: player
+        // orig3: 0x10A9D8 (the world's EOPID 985, option 983 in USA and 985 in PAL) -> 0x1F4B00: player
         // i's pad record (0x36E740 + i * 0x11C0) +0x110C set to the object: the old one's vt slot 83 told -1, the new
         // one's its index (a Carmelita-class guard takes the pad: aicarm3.h), GAME +0x10 / +0x14 the character. The two-
         // player games give player 2's pad to Carmelita (Cops and Robbers' start) and take a player's pad while it is
@@ -1141,9 +1141,9 @@ CRef RefOptionImpl(int bifk, BASIC* pbasic, int optid, const CRef* pref)
             r.SetS32(i);
             return r;
         }
-    if (pbasic == &s_swbasic && bifk == 111 && optid == 1000)
+    if (pbasic == &s_swbasic && bifk == 111 && EopidFromOptid(S3CID(0x01), optid) == 1001)
     {
-        // orig3: 0x10ADB8 (Sly 3 EOPID 1001, the world's option 1000, a method (int selection)) -> 0x1A9478: whether the
+        // orig3: 0x10ADB8 (the world's EOPID 1001, option 1000 in USA and 1002 in PAL) -> 0x1A9478: whether the
         // selected players' pads are paused (selection 0 / 1 / -1 both: the player records' +0x1180 counts, raised by
         // PauseGame 0x1A93C8 -> 0x1A9630); natively the one pause count (ai.cpp PauseGame, SW +0x3D78). E.g. v_canal's
         // police boat (block 139806 module 0) fires and jumps only while it is false.
@@ -1266,39 +1266,40 @@ CRef RefOptionImpl(int bifk, BASIC* pbasic, int optid, const CRef* pref)
     }
     if (ASEGA* pasega = dynamic_cast<ASEGA*>(pbasic))
     {
-        // the ASEGA's properties (its vtable 0x2CAF48's class): 251 its object (else the ASEG)
+        // The ASEGA's option IDs differ between retail regions. EOPID 123 returns its object
+        // (option 265 in USA, 266 in PAL), while EOPID 124 returns its time.
         CRef r;
-        // 250 (EOPID 116, type 0x206D, field +0x14): its ASEG. Ep4's lightning-puzzle cranks find their crank 88360
+        const int eopid = EopidFromOptid(S3CID(0x86), optid);
+        // EOPID 122: its ASEG. Ep4's lightning-puzzle cranks find their crank 88360
         // relative to it in the turn clip's events (aseg 9216 / 88367 s4): nil found another puzzle's crank
-        if (bifk == 111 && optid2 == 250)
+        if (bifk == 111 && eopid == 122)
         {
             if (pasega->paseg) r.SetBasic(pasega->paseg);
         }
-        else if (bifk == 111 && optid2 == 0xFB)
+        else if (bifk == 111 && eopid == 123)
         {
             if (pasega->palo) r.SetBasic(pasega->palo);
             else if (pasega->paseg) r.SetBasic(pasega->paseg);
         }
-        // orig: 0x001FFD98 / 0x00200598, ASEGA option 253 (EOPID119): local speed at +0x44;
+        // EOPID 125: local speed at +0x44 in Sly 2;
         // its float setter is 0x00131A00 SetAsegaSpeed. RefCoerceF32 matches 0x00129DA8.
-        else if (optid2 == 253 && (bifk == 111 || (bifk == 110 && pref)))
+        else if (eopid == 125 && (bifk == 111 || (bifk == 110 && pref)))
         {
             if (bifk == 111) r.SetF32(pasega->svtLocal);
             else SetAsegaSpeed(pasega, pref->RefCoerceF32().m_g);
         }
-        // orig: 0x001FFD98, EOPID126 -> 0x00131968 FAsegaRetracted.
-        else if (bifk == 111 && optid2 == 255) r.SetBool(FAsegaRetracted(pasega));
-        // EOPID 120 (option 217): the ASEG's speed +0x48, its setter 0x131A20 SetAsegaAsegSpeed (Ep6's paraglide trains)
-        else if (optid2 == 217 && (bifk == 111 || (bifk == 110 && pref)))
+        // EOPID 132: FAsegaRetracted.
+        else if (bifk == 111 && eopid == 132) r.SetBool(FAsegaRetracted(pasega));
+        // EOPID 126: the ASEG's speed (Ep6's paraglide trains).
+        else if (eopid == 126 && (bifk == 111 || (bifk == 110 && pref)))
         {
             if (bifk == 111) r.SetF32(pasega->svtAseg);
             else SetAsegaAsegSpeed(pasega, pref->RefCoerceF32().m_g);
         }
-        // EOPID 118 (option 252): the time +0x1C (read only)
-        else if (bifk == 111 && optid2 == 252) r.SetF32(pasega->t);
-        else if (bifk == 111 && optid2 == 236)
+        else if (bifk == 111 && eopid == 124) r.SetF32(pasega->t);
+        else if (bifk == 111 && eopid == 129)
         {
-            // 236 (class 0x86's EOPID 123, thunk 0x101C68): a method (k, g, svt) -> 0x130D30 SetAsegaTime (k 0 absolute,
+            // EOPID 129: SetAsegaTime(k, g, svt) (k 0 absolute,
             // 1 relative, 2 from the end; and the speed), e.g. Ep6's red train job seeking the train's loop
             auto pm = std::make_shared<CMethod>();
             pm->m_pbasic = pbasic;
@@ -1310,9 +1311,9 @@ CRef RefOptionImpl(int bifk, BASIC* pbasic, int optid, const CRef* pref)
             pm->m_crefReq = 3;
             r.SetMethod(pm);
         }
-        else if (bifk == 111 && optid2 == 248)
+        else if (bifk == 111 && eopid == 131)
         {
-            // 248 (class 0x86's EOPID 125, thunk 0x101D98): a method (f) -> 0x230CF0 SnapAsegaXfs: its transforms put
+            // EOPID 131: SnapAsegaXfs(f), its transforms put
             // at the clip's values now (f: the seeking modes too)
             auto pm = std::make_shared<CMethod>();
             pm->m_pbasic = pbasic;
@@ -1324,10 +1325,10 @@ CRef RefOptionImpl(int bifk, BASIC* pbasic, int optid, const CRef* pref)
             pm->m_crefReq = 1;
             r.SetMethod(pm);
         }
-        else if (bifk == 111 && optid2 == 237)
+        else if (bifk == 111 && eopid == 130)
         {
-            // 237 (class 0x86's EOPID 124, 0x101D20): a method retracting it (RetractAsega 0x130B18: its end list's
-            // events run, so the intro's skip turns its camera object off)
+            // EOPID 130: RetractAsega runs the end list's
+            // events, so the intro's skip turns its camera object off.
             auto pm = std::make_shared<CMethod>();
             pm->m_pbasic = pbasic;
             pm->m_pfnthunk = [](BASIC* pb, int, CRef*) {
@@ -1337,7 +1338,7 @@ CRef RefOptionImpl(int bifk, BASIC* pbasic, int optid, const CRef* pref)
             pm->m_crefReq = 0;
             r.SetMethod(pm);
         }
-        else if (std::getenv("SLY2N_OPTIONPRINT")) std::fprintf(stderr, "option bif %d id %d of an ASEGA: not ported\n", bifk, optid2);
+        else if (std::getenv("SLY2N_OPTIONPRINT")) std::fprintf(stderr, "option bif %d id %d of an ASEGA: not ported\n", bifk, optid);
         return r;
     }
     LO* plo = PloFromBasic(pbasic);
