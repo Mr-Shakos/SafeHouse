@@ -29,6 +29,7 @@ int NRandInRange(int nLow, int nHigh);   // (util.h: 0x11D3F8)
 #include "worldaccess.h"
 #include "game/sly3.h"
 #include "game/loaders3.h"
+#include "game/task3.h"
 #include "animfind.h"
 #include "outfit3.h"
 #include "challenge3.h"
@@ -58,7 +59,6 @@ constexpr uint32_t VA_PART_PAGE_OUT = 0x344ED8;// state 10's
 constexpr uint32_t VA_NAMES = 0x344F00;        // S32[9]: the episodes' names (text ids)
 constexpr uint32_t VA_JOBS = 0x349B20;         // 9 x {count, char**}: an episode's jobs (its completion)
 constexpr uint32_t VA_CHALLENGES = 0x349B68;   // 9 x {count, char**}: its challenges (the percent)
-constexpr uint32_t VA_MOVIE_KEYS0 = 0x3179F8;  // the movies' 64-byte keys (the Bonus Movies' first five rules)
 // the parts (Sly 2's 0x3xx + 103)
 constexpr int PART_LIST_SHOW = 0x382, PART_UP = 0x384, PART_DOWN = 0x383;
 constexpr int SND_REFUSED = 0x36;   // (PsndNewPlain(0x36): an end of the wheel / a closed entry)
@@ -197,7 +197,7 @@ void RegisterList(SW* psw, LOLIST9D3* pl)
             const uint32_t idKey = w(pk, 8) ^ w(pk, 0x38);
             for (int k = 0; k < 5; ++k)
             {
-                const uint8_t* pe = g_disc.PbElf(VA_MOVIE_KEYS0 + 0x40u * uint32_t(k), 0x40);
+                const uint8_t* pe = g_disc.PbMovieKey(k);
                 if (!pe || (w(pe, 8) ^ w(pe, 0x38)) != idKey) continue;
                 switch (k)
                 {
@@ -522,12 +522,32 @@ void StartEpisode3(SW* psw, int iep, int grfExtra)
 {
     if (iep < 0 || iep >= 9) return;
     std::printf("flow: episode %d %s started from %s\n", iep, SzEp(iep), grfExtra & 0x40 ? "a save" : "the chooser");
-    // orig3 0x289198: the Intro not complete: its binocucom task 1798 in m_ext (35); else the episode's first world
-    // (0x2EDFB0) at the default point. (TODO(sly3): its progress "episodeCurrent" and the saved checkpoint task /
-    // world it resumes at (SW +0x4074..+0x4080), the China / Pirate special cases.)
+    // orig3 0x289198: start the incomplete Intro at its own task, or load the episode's first world.
     if (iep == sly3::EP_Intro && !FEpisodeComplete3(iep))
     {
-        RequestTaskStart(psw, 35, 1798, -1, grfExtra);
+        constexpr OID oidFirst = 1798;
+        OID oidResume = oidFirst;
+        if (grfExtra & 0x40)
+        {
+            const TASK3* first = PtaskFind3(oidFirst);
+            std::vector<const TASK3*> visited;
+            auto savedNumber = [](const std::vector<int16_t>& key) {
+                if (key.empty()) return 0;
+                const CRef r = RefGetProgressKey(key);
+                return r.m_tagk == TAGK_S32 ? r.m_n : 0;
+            };
+            // Only authored checkpoints the player reached can replace the opening checkpoint.
+            for (const TASK3* task = first; task && first->pjob && task->pjob == first->pjob;
+                 task = task->anext.size() == 1 ? task->anext.front() : nullptr)
+            {
+                if (std::find(visited.begin(), visited.end(), task) != visited.end()) break;
+                visited.push_back(task);
+                if (task->iworld == sly3::WORLD_PROLOGUE && task->idChk >= 0 &&
+                    (savedNumber(task->akeyActivated) > 0 || savedNumber(task->akeyState) >= 2))
+                    oidResume = task->oid;
+            }
+        }
+        RequestTaskStart(psw, sly3::WORLD_PROLOGUE, oidResume, -1, grfExtra);
         return;
     }
     int iworld = NElf(sly3::VA_EPISODE_WORLDS + 4u * uint32_t(iep));
