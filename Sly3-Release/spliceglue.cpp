@@ -722,9 +722,7 @@ CRef RefCameraOption(int bifk, int optid, const CRef* value)
     return CRef(TAGK_Void);
 }
 
-// The HUD prompt widget (0x3DA0C0, cid 0x9A) as the splice sees it (bif 137, 0x125690): option 979 shows a string
-// (0x10F460 -> 0x1DA4B8 (id, seconds; < 0 until ended)), 980 ends one (0x10F508 -> 0x1DA578); e.g. the safe
-// house's "Press X to play as Sly" (SM 27339's state handler: 305 / 306 / 307 / 308 by the character)
+// The HUD prompt widget (class 0xC5, bif 137) shows, then ends prompts such as "Press X to play as Sly".
 struct PROMPTBASIC : BASIC
 {
 } s_promptbasic;
@@ -1008,8 +1006,8 @@ CRef RefOptionImpl(int bifk, BASIC* pbasic, int optid, const CRef* pref)
     }
     // (Sly 3: the handlers below compare Sly 2 option ids: the Sly 3 id converted at their entry, game/optid3.h; an
     // object's options (the LO path after them) are Sly 3's)
-    // (Sly 3's pad object over an SO, class 0xBB: its options are Sly 3's own, po.cpp)
-    if (PADWRAP3* pw = dynamic_cast<PADWRAP3*>(pbasic)) return RefPadwrap3Option(bifk, pw, optid);
+    // The class 0xBB pad options have different IDs on PAL and USA discs.
+    if (PADWRAP3* pw = dynamic_cast<PADWRAP3*>(pbasic)) return RefPadwrap3Option(bifk, pw, EopidFromOptid(0xBB, optid));
     // (Sly 3's hit record, class 0xC4: so.h CTMSGBASIC3; options by the Sly 3 descriptor 0x32CA80 rows 1644..1651)
     if (CTMSGBASIC3* pm = dynamic_cast<CTMSGBASIC3*>(pbasic))
     {
@@ -1037,6 +1035,28 @@ CRef RefOptionImpl(int bifk, BASIC* pbasic, int optid, const CRef* pref)
             break;
         }
         return r;
+    }
+    if (pbasic == &s_promptbasic)
+    {
+        if (bifk != 111) return CRef(TAGK_Void);
+        // The widget's show and end methods have different option IDs in PAL and USA.
+        const int eopid = EopidFromOptid(0xC5, optid);
+        if (eopid != 1466 && eopid != 1467) return CRef(TAGK_Void);
+        const bool show = eopid == 1466;
+        auto pm = std::make_shared<CMethod>();
+        pm->m_pbasic = pbasic;
+        pm->m_pfnthunk = show ? RefPromptShow : RefPromptEnd;
+        pm->m_crefReq = show ? 2 : 1;
+        CRef ref;
+        ref.SetMethod(pm);
+        return ref;
+    }
+    const int worldOption = pbasic == &s_swbasic && bifk == 111 ? EopidFromOptid(S3CID(0x01), optid) : -1;
+    if (worldOption == 986)
+    {
+        // The current player lookup is native in both regions. PAL's option number has no Sly 2 alias.
+        CRef ref;
+        if (FMakeObjectMethod(0x10AA80, pbasic, 1, &ref)) return ref;
     }
     const int optid2 = sly3::Optid2FromOptid3(optid);
     s_optid3Cur = optid;
@@ -1077,7 +1097,7 @@ CRef RefOptionImpl(int bifk, BASIC* pbasic, int optid, const CRef* pref)
         r.SetMethod(pm);
         return r;
     }
-    if (pbasic == &s_swbasic && bifk == 111 && EopidFromOptid(S3CID(0x01), optid) == 985)
+    if (worldOption == 985)
     {
         // orig3: 0x10A9D8 (the world's EOPID 985, option 983 in USA and 985 in PAL) -> 0x1F4B00: player
         // i's pad record (0x36E740 + i * 0x11C0) +0x110C set to the object: the old one's vt slot 83 told -1, the new
@@ -1141,7 +1161,7 @@ CRef RefOptionImpl(int bifk, BASIC* pbasic, int optid, const CRef* pref)
             r.SetS32(i);
             return r;
         }
-    if (pbasic == &s_swbasic && bifk == 111 && EopidFromOptid(S3CID(0x01), optid) == 1001)
+    if (worldOption == 1001)
     {
         // orig3: 0x10ADB8 (the world's EOPID 1001, option 1000 in USA and 1002 in PAL) -> 0x1A9478: whether the
         // selected players' pads are paused (selection 0 / 1 / -1 both: the player records' +0x1180 counts, raised by
@@ -1168,17 +1188,6 @@ CRef RefOptionImpl(int bifk, BASIC* pbasic, int optid, const CRef* pref)
     // direction to its target: with the LOX's load rotation it never matched.)
     if (bifk == 111 && optid2 >= 34 && optid2 <= 36)
         if (LO* ploCm = dynamic_cast<LO*>(pbasic); ploCm && ploCm->Cid() == 0x05) return RefCameraOption(bifk, optid2, pref);
-    if (pbasic == &s_promptbasic)
-    {
-        if (bifk != 111 || (optid2 != 979 && optid2 != 980)) return CRef(TAGK_Void);
-        auto pm = std::make_shared<CMethod>();
-        pm->m_pbasic = pbasic;
-        pm->m_pfnthunk = optid2 == 979 ? RefPromptShow : RefPromptEnd;
-        pm->m_crefReq = optid2 == 979 ? 2 : 1;
-        CRef rm;
-        rm.SetMethod(pm);
-        return rm;
-    }
     if (pbasic == &s_sndbasic) return RefSoundOption(bifk, optid2, pref);
     if (AIJOB* pjob = dynamic_cast<AIJOB*>(pbasic))
     {

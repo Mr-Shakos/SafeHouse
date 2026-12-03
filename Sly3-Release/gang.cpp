@@ -1698,17 +1698,19 @@ void PostLoadMurray(MURRAY* p)
     p->psmIdle = PPart<SM>(palo, 0x1028);
     p->paseg13E0 = PPart<ASEG>(palo, 0x13E0);
     p->paseg1AE8 = PPart<ASEG>(palo, 0x1AE8);
-    p->plo13EC = PloPart(palo, 0x13EC);
-    p->paseg140C = PPart<ASEG>(palo, 0x140C);
-    p->paseg1AE0 = PPart<ASEG>(palo, 0x1AE0);
+    // Both retail builds select these Sly 3 parts for the carry anchor and the throw and pickup clips.
+    p->plo13EC = PloPart(palo, FN3_TAG | 0x153Cu);
+    p->paseg140C = PPart<ASEG>(palo, FN3_TAG | 0x155Cu);
+    p->paseg1AE0 = PPart<ASEG>(palo, FN3_TAG | 0x1AC0u);
     p->psm1510 = PPart<SM>(palo, 0x1510);
-    p->paseg1440 = PPart<ASEG>(palo, 0x1440);
-    p->paseg1444 = PPart<ASEG>(palo, 0x1444);
+    p->paseg1440 = PPart<ASEG>(palo, FN3_TAG | 0x157Cu);
+    p->paseg1444 = PPart<ASEG>(palo, FN3_TAG | 0x1580u);
     p->psm1520 = PPart<SM>(palo, 0x1520);
     for (int i = 0; i < 5; ++i) p->apasegPunch[i] = PPart<ASEG>(palo, 0x17FC + 4 * i);
     BindJumpParts(p);
     BindGaitParts(&p->gaitWalk, palo, 0x1320);  // 0x20B868
-    BindGaitParts(&p->gait1460, palo, 0x1460);
+    // The Sly 3 carry gait uses parts +0x15B4 and +0x15F4 for its walking blend.
+    BindGaitParts(&p->gait1460, palo, FN3_TAG | 0x15A0u);
     BindGaitParts(&p->gait1630, palo, 0x1630);
     BindGaitParts(&p->gaitRun, palo, 0x1540);
     BindRootBlendParts(&p->rb16F0, palo, 0x16F0);  // 0x1A0300
@@ -1733,14 +1735,16 @@ int FMurray1B84E0(MURRAY* p) { return (p->pasega190C || p->n1810 != -1) ? p->f18
 bool FMurrayCanDo(MURRAY* p, int n)
 {
     if (static_cast<unsigned>(p->nF04) < 3) return false;  // 0x1443D8 (the binocucom)
-    // (s3-gadgets) orig3 0x1E23F0: Be The Ball (Sly 3's item 17): in state 22 only its own button; else from the ground
-    // states with no ball, a floor since the last one and nothing carried
+    // orig3 0x1E23F0: Be The Ball (Sly 3's item 17) has its own ground and jump permissions.
     const bool fBall = n == sly3::Item2FromItem3(17);
     if (p->state == 22) return fBall;
     switch (p->state)
     {
     case 0: case 1: case 9: case 10: if (fBall) return sly3::FBallCanStart3(p); break;
-    case 2: if (!FJumpCanDo(&p->jump, n)) return false; break;      // 0x19C8D0 (+0x2C0)
+    case 2:
+        if (fBall) return sly3::FBallCanStart3(p);
+        if (!FJumpCanDo(&p->jump, n)) return false;                 // 0x19C8D0 (+0x2C0)
+        break;
     case 13: if (!FInteractCanDo(p, n)) return false; break;        // 0x194558 (+0x4C0)
     case 20: WarnOnce("0x19EEF0 (+0xF50's slot 99, Murray)"); return false;
     case 5:
@@ -2482,10 +2486,10 @@ void SetMurrayState(MURRAY* p, int n)
         break;
     case 12: case 19: break;  // (12: Berserker Charge's phases by 0x1B8D30 after)
     case 15:
-        // the Bentley toss (option 939, 0x1B9880): the holding frame +0x191C added (vt slot 8), the global Bentley
-        // selected (+0x1920), the controller's hold (0x2206C8(+0x1910, 0)), the linear constraint, still (vt slot 35)
+        // The holding frame also serves the scripted toss to Sly in Sly 3.
         if (p->jtthrow1910.peer) AddLo(s_psw, p->jtthrow1910.peer);
-        p->jtthrow1910.selected = PbentleyGlobal() ? PbentleyGlobal()->palo : nullptr;
+        if (!p->jtthrow1910.scriptedPickup)
+            p->jtthrow1910.selected = PbentleyGlobal() ? PbentleyGlobal()->palo : nullptr;
         SetJtThrowState(p->jtthrow1910, 0);
         SetAloCnstrLin(p->palo, 1);
         SetAloVelocityTo(p->palo, glm::vec3(0.0f));
@@ -2796,7 +2800,10 @@ void OnMurrayMessage(LO* plo, int msgk, void* pv)
         break;
     // orig3 0x1DEFE8: 0x247 / 0x248 (state 23's boat +0x1C90: its +0x1F0 = 1 / the oars' splash 0x20F508)
     case 0x247: case 0x248: OnMurrayRowEvent3(p, pm->n); break;
-    // (not ported: 0x21A (the toss controller +0x18E0 in its state 3: +0x19A8 = 1))
+    case 0x21A:
+        if (p->state == 15 && p->jtthrow1910.state == 3 && p->jtthrow1910.scriptedPickup)
+            p->jtthrow1910.scriptedPickupReady = true;
+        break;
     default: break;
     }
 }

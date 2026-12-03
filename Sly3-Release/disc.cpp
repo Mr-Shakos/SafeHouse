@@ -156,6 +156,7 @@ constexpr PALTABLE s_palTables[] = {
     {sly3::VA_EPISODE_WORLDS, sly3::pal::VA_EPISODE_WORLDS, 9 * 4},
     {sly3::VA_WORLD_KEYS, sly3::pal::VA_WORLD_KEYS, sly3::CB_KEY * sly3::CWORLD},
     {0x317530, 0x317BF0, 0x0C},  // ride and vehicle forward vector
+    {0x317550, 0x317C10, 0x10},  // sea wave vertical axis
     {0x3179F8, sly3::pal::VA_MOVIE_KEYS, 21 * sly3::CB_KEY},
     {0x317F38, 0x3188B8, 2 * sly3::CB_KEY},  // the repeated logos
     {0x31ED98, 0x31F718, 0x31EF87 - 0x31ED98},  // world names
@@ -183,8 +184,10 @@ constexpr PALTABLE s_palTables[] = {
     {0x344F00, 0x345880, 0x24},  // episode name text IDs
     {0x345140, 0x345AC0, 117 * 12},  // Sly parts, clips and post-load bindings
     {0x345710, 0x346090, 0x90},  // camera settings
+    {0x345860, 0x3461E0, 9 * 12},  // tumble lock parts and scripts
     {0x345920, 0x3462A0, 0x345FAC - 0x345920},  // pause, options and save pages
     {0x345FD8, 0x346A60, 127 * 12},  // Murray parts and clips
+    {0x348BE0, 0x349660, (15 + 11 + 8) * 0x20},  // Sly, Bentley and Murray gadget menus
     {0x349070, 0x349AF0, 64 * 12},  // loot values and localized text IDs
     {0x349960, 0x34A3E0, 0x274},  // episode job and challenge lists and weights
     s_palVtables,
