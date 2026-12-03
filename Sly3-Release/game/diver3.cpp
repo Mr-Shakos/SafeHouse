@@ -351,7 +351,7 @@ void Shoot(DIVER3& d)
 void UpdateDiverInput(DIVER3& d, PADCTL* ppad)
 {
     if (!ppad) return;
-    auto pressed = [&](uint32_t grf) { return GrfPadctlTakePressed(ppad, grf, 0.0f) != 0; };
+    auto pressed = [&](uint32_t grf) { return GrfPadctlPressedWithin(ppad, grf, 0.0f) != 0; };
     switch (d.mode)
     {
     case 0:
@@ -381,8 +381,8 @@ void UpdateDiverInput(DIVER3& d, PADCTL* ppad)
     }
     if (pressed(0x20)) Stroke(d, glm::vec3(0, -1, 0));
     else if (pressed(0x80)) Stroke(d, glm::vec3(0, 1, 0));
-    if (pressed(0x8)) Shoot(d);
-    if (GrfPadctlPressedWithin(ppad, 0xF0, 0.0f))
+    if (GrfPadctlTakePressed(ppad, 0x8, 0.0f)) Shoot(d);
+    if (GrfPadctlTakePressed(ppad, 0xF0, 0.0f))
     {
         d.fTurbo = 0;
         if ((ppad->grfbtn & 0x4) && d.energy >= 25.0f)   // L1 held
@@ -499,15 +499,26 @@ void TrySurface(DIVER3& d)
     SetDiverState(d, 2);
 }
 
-// orig3 0x26CBE8 / 0x26CC38 (vt slot 61): touching the surface object +0x1D0 (natively: within its radius plus 100, or
-// above its height when it is a plane)
-void UpdateSurfaceContact(DIVER3& d)
+// orig3 0x26CBE8 / 0x26CC38 (vt slot 61): check live physical contacts for the authored surface.
+void UpdateDiverContacts(ALO* palo)
 {
-    d.fSurface = 0;
-    if (!d.surface || !d.surface->fInWorld) return;
-    const glm::vec3 pos = glm::vec3(MatWorld(d.palo)[3]);
-    const glm::vec3 posS = PosLoWorld(d.surface);
-    if (pos.z >= posS.z - 100.0f) d.fSurface = 1;
+    NotifyAloContacts(palo);
+    DIVER3* diver = Pdiver(palo);
+    if (!diver) return;
+    diver->fSurface = false;
+    if (!diver->surface) return;
+    const OXA* attachment = Poxa(palo);
+    if (!attachment) return;
+    for (const OX* overlap = attachment->pox; overlap; overlap = overlap->poxNext)
+        for (const XP* contact = overlap->pxp; contact; contact = contact->pxpNext)
+        {
+            const int other = contact->axpd[0].paloRoot == palo ? 1 : 0;
+            if (contact->axpd[other].paloRoot == diver->surface)
+            {
+                diver->fSurface = true;
+                return;
+            }
+        }
 }
 
 void UpdateDiver(LO* plo)
@@ -527,7 +538,6 @@ void UpdateDiver(LO* plo)
     PADCTL* ppad = PpadctlOfSo3(plo);
     if (ppad && ppad->nControl != 1) ppad = nullptr;
     if (d.state != 0 && d.state != 5 && ppad && GrfPadctlTakePressed(ppad, 0x200, 0.0f)) PsndStartSound(0x2A, 1.0f, 0, plo);   // the horn (L3)
-    UpdateSurfaceContact(d);
     switch (d.state)
     {
     case 1:
@@ -597,6 +607,15 @@ void DiverForces(ALO* palo)
         d.stroke = std::clamp(d.stroke - dt * 2.0f, 0.0f, 1.0f);   // 0x11EE68 with {0, 1}
         if (d.stroke > 0.0f)
         {
+            // The authored rail modes taper a vertical stroke at the current tilt limit.
+            if (d.mode == 1 || d.mode == 2)
+            {
+                static const cmm::SMP s_smp{1.0f, 0.0f, 0.2f};
+                const bool fUp = d.dirStroke.z > 0.0f;
+                float dgTilt = 0.0f;
+                cmm::GSmooth(d.tilt, fUp ? d.lmTilt.gMin : d.lmTilt.gMax, g_clock.dt, &s_smp, &dgTilt);
+                d.dirStroke.z *= fUp ? -dgTilt : dgTilt;
+            }
             // 0x26C390: the stroke's clip 2250 x (1 - sin(pi t) / 2) x +0x230 (x +0x22C turbo), in the object's frame
             const float a = 1.0f - std::sin(d.stroke * kPi) * 0.5f;
             dv = glm::mat3(m) * (d.dirStroke * (a * 2250.0f * d.strokeScale * (d.fTurbo ? d.turbo : 1.0f)));
@@ -701,6 +720,10 @@ struct CPDIVER3 : CPLCY
         if (!pd || !pdiver->fInWorld) return;
         const glm::mat4 m = MatWorld(pd->palo);
         SetCmPosMat(&g_cm, glm::vec3(m[3]), glm::mat3(m));
+        // A SCPT camera can restore the lens saved before this policy became active.
+        const bool atSurface = pd->state == 2 || pd->state == 3;
+        const float fov = atSurface ? 1.1f : 1.4f;
+        if (!FScriptCameraActive3() && g_cm.radFOVTarget != fov) SetCmFov(&g_cm, fov);
     }
 };
 CPDIVER3 s_cpdiver;
@@ -1140,6 +1163,7 @@ NATIVEFN3(0x26CB10, FDiverIgnoresHit);
 NATIVEFN3(0x26CB70, NDiverStatus);
 NATIVEFN3(0x26BFC0, ResetDiver);
 NATIVEFN3(0x26C040, ReleaseDiver);
+NATIVEFN3(0x26CC38, UpdateDiverContacts);
 NATIVEFN3(0x26CC78, RotateDiver);
 NATIVEFN3(0x2323C8, ResetCreature);
 NATIVEFN3(0x232440, ReleaseCreature);
