@@ -133,6 +133,7 @@ void PrintScreenLoopers(const SCREENOBJ* pso)
 void CScreenPlayer::Init(const SCREENOBJ* p)
 {
     pso = p;
+    mpElemMat.clear();
     if (static const int s_oidDump = std::getenv("SLY3_SODUMP") ? std::atoi(std::getenv("SLY3_SODUMP")) : -2; pso && pso->oid == s_oidDump)
         for (size_t g = 0; g < pso->agroup.size(); ++g)
             for (const SPART& part : pso->agroup[g].apart)
@@ -408,6 +409,9 @@ void CScreenPlayer::PlaceSlots(int igroup, int ientry, const std::array<float, 6
             ic1 = LerpRgba(y.kc1, y.nc1, u);
         }
         y.m = Mul(m, v);
+        if (y.pelem && !mpElemMat.empty())
+            if (const auto it = mpElemMat.find(y.pelem->idx); it != mpElemMat.end())
+                y.m = Mul(y.m, it->second);
         CombineColors(pc0, pc1, ic0, ic1, y.c0, y.c1);
         if (y.pelem && y.pelem->kind == SELEMK_Ref && y.ientrySub >= 0)
             Advance(y.pelem->ref, y.ientrySub, y.m, y.c0, y.c1, dt);
@@ -724,14 +728,34 @@ void CScreenPlayer::ResetPartAt(int idPart, int match)
 void CScreenPlayer::SetPartMatrix(int idPart, const std::array<float, 6>& m)
 {
     if (!pso) return;
+    bool foundPart = false;
     for (size_t ig = 0; ig < pso->agroup.size(); ++ig)
         for (const SPART& part : pso->agroup[ig].apart)
             if (part.id == idPart)
             {
                 agroup[ig].fMat = true;
                 agroup[ig].mat = m;
+                foundPart = true;
                 break;
             }
+    if (foundPart) return;
+
+    // Sly 3 addresses the first matching authored element (retail 0x262990).
+    for (const SELEM& element : pso->aelem)
+    {
+        if (element.n != idPart) continue;
+        if (element.kind == SELEMK_Sprite)
+        {
+            mpElemMat.insert_or_assign(element.idx, m);
+            break;
+        }
+        if (element.kind == SELEMK_Ref && element.ref < agroup.size())
+        {
+            agroup[element.ref].fMat = true;
+            agroup[element.ref].mat = m;
+            break;
+        }
+    }
 }
 
 void CScreenPlayer::Update(float dt)

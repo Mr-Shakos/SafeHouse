@@ -15,8 +15,8 @@
 //    0.5 s at the place it left, state 4, then 1); the horn on L3 (sound 0x2A);
 //  - the forces 0x26C420 (vt slot 74): gravity, the stroke's impulse (the stroke clip 2250 x (1 - sin(pi t) / 2), x3
 //    turbo), mode 0's drag (along the heading -0.9375 / across -1.875 while moving forward, else -1.875), mode 1's spring
-//    to the partner +0x270 at +0x274, mode 2's follow of the partner's point +0x274 behind it; angular acceleration
-//    towards the requested pan / tilt;
+//    to the partner +0x270 at +0x274, mode 2's follow of the partner's point +0x274 behind it; the orientation driven to
+//    the pan / tilt (here placed on it each frame);
 //  - the hits 0x26C990 (vt slot 78), slots 80 / 81 (0x26CB10 / 0x26CB70), the enable 0x26C8F8 (vt slot 83: the current
 //    player's: state 1, else 0), the reset 0x26BFC0 (vt slot 31), the release 0x26C040 (slot 32), slot 35 0x26CC78 (the
 //    pan / tilt from a new orientation), the first-person camera (slot 82 0x26C948 -> focus kind 13: 0x26DEC8, the
@@ -59,7 +59,6 @@
 #include "../sw.h"
 #include "../update.h"
 #include "../vecmat.h"
-#include "../vehicle.h"
 #include "../vtnative.h"
 #include "../xf.h"
 #include "../xfphys.h"
@@ -250,6 +249,12 @@ void Stroke(DIVER3& d, const glm::vec3& dir)
     if (d.stroke < 0.5f) d.stroke += 1.0f;
 }
 
+void PositionDiverReticle(const DIVER3& d)
+{
+    if (d.hud)
+        SetScreenObjPartMatrix(d.hud, 0x3BC, {1.0f, 0.0f, 0.0f, 1.0f, d.xhair.x * 320.0f + 320.0f, d.xhair.y * -240.0f + 240.0f});
+}
+
 // orig3 0x26CD30
 void SetDiverState(DIVER3& d, int st)
 {
@@ -265,6 +270,8 @@ void SetDiverState(DIVER3& d, int st)
             // The authored meter parts live in child groups. The root part links those groups into the HUD.
             SelectScreenObjPart(d.hud, 0x3CA);
             SelectScreenObjPart(d.hud, 0x3D2);
+            // The original forces the reticle placement when the HUD becomes visible (USA 0x26CDB0).
+            PositionDiverReticle(d);
         }
         else HideScreenObj(d.hud);
     }
@@ -304,10 +311,10 @@ void SetDiverState(DIVER3& d, int st)
         break;
     default: break;
     }
-    // Both motion records stay active while diving (orig3 0x26D010 and 0x26D030).
-    const int mode = st >= 1 && st <= 4 ? XFM_MovingHold : XFM_Moving;
-    if (XF* pxf = PxfPos(palo)) SetXfMode(palo, pxf, mode);
-    if (XF* pxf = PxfRot(palo)) SetXfMode(palo, pxf, mode);
+    // the records' modes (0x28F068: 2 moving while 1..4, else 1) and the linear constraint (0x23EBF8: free while 1 / 4)
+    const int k = st >= 1 && st <= 4 ? 2 : 1;
+    if (XF* pxf = PxfPos(palo)) SetXfMode(palo, pxf, k);
+    if (XF* pxf = PxfObj(palo)) SetXfMode(palo, pxf, k);
     SetAloCnstrLin(palo, st == 1 || st == 4 ? 0 : 1);
 }
 
@@ -469,7 +476,7 @@ void UpdateDiverMeters(DIVER3& d)
         static const cmm::SMP s_smpX{2.0f, 0.2f, 1.0f};
         d.xhair = cmm::PosSmooth(d.xhair, d.xhairTarget, g_clock.dt, &s_smpX, nullptr);
         d.xhair.z = 4000.0f;
-        if (d.hud) SetScreenObjPartMatrix(d.hud, 0x3BC, {1.0f, 0.0f, 0.0f, 1.0f, d.xhair.x * 320.0f + 320.0f, d.xhair.y * -240.0f + 240.0f});
+        PositionDiverReticle(d);
     }
 }
 
@@ -655,16 +662,11 @@ void DiverForces(ALO* palo)
         }
         }
     }
-    // Retail PAL 0x26CEB4 and USA 0x26C82C derive the world-space angular acceleration from the pan / tilt error.
-    if (g_clock.dt > 0.0f && PxfRot(palo))
+    // the orientation at the pan / tilt (0x11CAE0 .. 0x244890: reached within the frame; here set)
+    if (d.state != 0)
     {
-        const glm::mat3 current(MatWorld(palo));
-        const glm::mat3 target = MatPanTilt(d.pan, d.tilt);
-        glm::vec3 axis;
-        float angle;
-        cmm::DecomposeRotateMatrixRad(cmm::MulMat3TransposeA(current, target), &angle, &axis);
-        const glm::vec3 targetVelocity = axis * (angle / g_clock.dt);
-        VehicleAccelRotation(palo, (targetVelocity - AngVelAlo(palo)) / g_clock.dt);
+        SetAloRotation(palo, MatPanTilt(d.pan, d.tilt));
+        SetAloAngVelocityTo(palo, glm::vec3(0.0f));
     }
 }
 

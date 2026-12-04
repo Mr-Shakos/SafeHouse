@@ -28,11 +28,11 @@ config:
     .bar-plot-2 rect:nth-of-type(even) { display: none; }
 ---
 xychart-beta horizontal
-    x-axis ["Implementation · 71%", "Overall · PAL 41%", "Overall · USA 38%", "Prelude · PAL 80%", "Prelude · USA 80%", "Hazard Room · PAL 80%", "Hazard Room · USA 80%", "Venice · PAL 64%", "Venice · USA 56%", "Outback · PAL 31%", "Outback · USA 29%", "Holland · PAL 38%", "Holland · USA 38%", "China · PAL 33%", "China · USA 30%", "Pirates · PAL 25%", "Pirates · USA 25%", "Kaine finale · PAL 44%", "Kaine finale · USA 44%"]
+    x-axis ["Implementation · 71%", "Overall · PAL 42%", "Overall · USA 39%", "Prelude · PAL 80%", "Prelude · USA 80%", "Hazard Room · PAL 80%", "Hazard Room · USA 80%", "Venice · PAL 64%", "Venice · USA 56%", "Outback · PAL 37%", "Outback · USA 29%", "Holland · PAL 38%", "Holland · USA 38%", "China · PAL 33%", "China · USA 30%", "Pirates · PAL 25%", "Pirates · USA 25%", "Kaine finale · PAL 48%", "Kaine finale · USA 48%"]
     y-axis "Progress (%)" 0 --> 100
     bar [71, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
-    bar [0, 41, 0, 80, 0, 80, 0, 64, 0, 31, 0, 38, 0, 33, 0, 25, 0, 44, 0]
-    bar [0, 0, 38, 0, 80, 0, 80, 0, 56, 0, 29, 0, 38, 0, 30, 0, 25, 0, 44]
+    bar [0, 42, 0, 80, 0, 80, 0, 64, 0, 37, 0, 38, 0, 33, 0, 25, 0, 48, 0]
+    bar [0, 0, 39, 0, 80, 0, 80, 0, 56, 0, 29, 0, 38, 0, 30, 0, 25, 0, 48]
 ```
 
 ## Implementation milestones
@@ -95,7 +95,7 @@ The PAL and USA retail world tables contain the same 40 IDs. `m_ext` is shared b
 | World ID | Native map | PAL v1.00 | USA | Latest evidence |
 | ---: | --- | ---: | ---: | --- |
 | 8 | `o_ext` | 40% → 40% | 40% → 40% | Search for the Guru and the first day’s later objectives have PAL progress. The USA stockade was checked separately. |
-| 9 | `o_quarry` | 0% → 40% | 0% → 40% | Both editions reached the drill tower. An earlier fixed-step PAL replay completed the 20-scorpion objective, exited, and reopened the resulting save. Rendered PAL and USA completion still need verification. The runtime uses the retail truck collision response, vibration pattern, and reverse camera handling. |
+| 9 | `o_quarry` | 0% → 80% | 0% → 40% | The PAL controller route through the quarry gate, first eight scorpions and tower lever was verified on an earlier build. Both editions completed 20/20 from the post-tower checkpoint, returned to the hub and cold resumed the native autosave. The USA quarry gate and first eight are verified. The USA tower climb remains open. |
 | 10 | `o_arena` | 0% → 20% | 0% → 20% | Both editions loaded in the native startup check. |
 | 11 | `o_cave_a` | 0% → 20% | 0% → 20% | Both editions loaded in the native startup check. |
 | 12 | `o_cave_b` | 20% → 20% | 0% → 20% | PAL loaded in the native world survey. USA also passed the native startup check. |
@@ -133,7 +133,7 @@ The PAL and USA retail world tables contain the same 40 IDs. `m_ext` is shared b
 | World ID | Native map | PAL v1.00 | USA | Latest evidence |
 | ---: | --- | ---: | ---: | --- |
 | 31 | `p_ext` | 20% → 20% | 0% → 20% | PAL loaded through the episode chooser. USA also passed the native startup check. |
-| 32 | `p_at_sea` | 40% → 40% | 40% → 40% | Both editions completed the second naval battle and sailed into the third. Separate third-battle replays defeated all four opponents and cold resumed the completed job’s autosave on both editions. The runtime now drives the ship hull's heel from the retail wind settings. The map has additional jobs. |
+| 32 | `p_at_sea` | 40% → 40% | 40% → 40% | Both editions completed the second naval battle and sailed into the third. Separate third-battle replays defeated all four opponents and cold resumed the completed job’s autosave on both editions. Targeted rendered checks opened the sea chart, showed the ship icon and closed the chart to resume sailing. The map has additional jobs. |
 | 33 | `p_dive` | 0% → 20% | 0% → 20% | Both editions loaded in the native startup check. |
 | 34 | `p_island_map` | 0% → 20% | 0% → 20% | Both editions loaded in the native startup check. |
 
@@ -142,7 +142,7 @@ The PAL and USA retail world tables contain the same 40 IDs. `m_ext` is shared b
 | World ID | Native map | PAL v1.00 | USA | Latest evidence |
 | ---: | --- | ---: | ---: | --- |
 | 35 | `m_ext` | 40% → 40% | 40% → 40% | Both editions defeated the land beast, freed Sly, completed the first shark buoy and started the second pod through ordinary controller input. |
-| 36 | `m_underwater` | 0% → 60% | 0% → 60% | Both editions complete the original underwater fight and return to Kaine through its authored exit. The PAL run used the fixed simulation clock. USA used normal-speed Vulkan. The runtime now uses the retail angular acceleration for the dive. Tunnel visibility and cold resume remain open. |
+| 36 | `m_underwater` | 0% → 80% | 0% → 80% | Both editions finished the fight, returned to Kaine and cold resumed the next objective from a native save. Rendered comparisons also verified that the restored reticle starts centered and follows the aim. Tunnel visibility at the claws remains open. |
 | 37 | `m_vault` | 0% → 20% | 0% → 20% | Both editions loaded in the native startup check. |
 | 38 | `m_gauntlet` | 0% → 40% | 0% → 40% | Both editions used the first ancestor statue with normal controller input from the authored map opening. PAL then crossed the first moving platforms and four rope anchors to the second spire. |
 | 39 | `m_boss` | 20% → 60% | 0% → 60% | Both editions completed all three Sly rounds and Carmelita’s phase from the authored opening of the last map and triggered the ending. Both regions’ ending movies decoded in full. |
@@ -167,5 +167,7 @@ The PAL and USA retail world tables contain the same 40 IDs. `m_ext` is shared b
 | 2026-12-03 | `4739817` | 39% | 37% | Both editions restored the Baron’s return from the authored finale checkpoint. USA completed the combat and ending on the same route. |
 
 | 2026-12-03 | `3dd4abf` | 41% | 38% | PAL and USA finished Dimitri's underwater boss route and returned to Kaine by its original exit. |
+| 2026-12-04 | `a02b87e` | 41% | 39% | Both editions repeated the full dive route, saved after returning to Kaine, and cold resumed the next objective. |
+| 2026-12-04 | `c1298a7` | 42% | 39% | Both editions finished Big Truck after the tower and reopened their game-created autosaves. The preceding gate, first wave and tower lever had already passed on PAL. |
 
 Update the implementation row and both charts when a milestone changes state. Update a map’s current score and evidence when a dated test proves another step or finds a regression. Record the test’s commit, edition and save or checkpoint in the runtime status. When a score changes, update both graphs and add a history row. Keep the two baseline scores for each map fixed.
