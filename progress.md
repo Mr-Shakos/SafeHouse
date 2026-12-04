@@ -28,11 +28,11 @@ config:
     .bar-plot-2 rect:nth-of-type(even) { display: none; }
 ---
 xychart-beta horizontal
-    x-axis ["Implementation · 71%", "Overall · PAL 42%", "Overall · USA 39%", "Prelude · PAL 80%", "Prelude · USA 80%", "Hazard Room · PAL 80%", "Hazard Room · USA 80%", "Venice · PAL 64%", "Venice · USA 56%", "Outback · PAL 37%", "Outback · USA 29%", "Holland · PAL 38%", "Holland · USA 38%", "China · PAL 33%", "China · USA 30%", "Pirates · PAL 25%", "Pirates · USA 25%", "Kaine finale · PAL 48%", "Kaine finale · USA 48%"]
+    x-axis ["Implementation · 71%", "Overall · PAL 42%", "Overall · USA 40%", "Prelude · PAL 80%", "Prelude · USA 80%", "Hazard Room · PAL 80%", "Hazard Room · USA 80%", "Venice · PAL 64%", "Venice · USA 56%", "Outback · PAL 37%", "Outback · USA 34%", "Holland · PAL 38%", "Holland · USA 38%", "China · PAL 33%", "China · USA 30%", "Pirates · PAL 25%", "Pirates · USA 25%", "Kaine finale · PAL 48%", "Kaine finale · USA 48%"]
     y-axis "Progress (%)" 0 --> 100
     bar [71, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
     bar [0, 42, 0, 80, 0, 80, 0, 64, 0, 37, 0, 38, 0, 33, 0, 25, 0, 48, 0]
-    bar [0, 0, 39, 0, 80, 0, 80, 0, 56, 0, 29, 0, 38, 0, 30, 0, 25, 0, 48]
+    bar [0, 0, 40, 0, 80, 0, 80, 0, 56, 0, 34, 0, 38, 0, 30, 0, 25, 0, 48]
 ```
 
 ## Implementation milestones
@@ -95,7 +95,7 @@ The PAL and USA retail world tables contain the same 40 IDs. `m_ext` is shared b
 | World ID | Native map | PAL v1.00 | USA | Latest evidence |
 | ---: | --- | ---: | ---: | --- |
 | 8 | `o_ext` | 40% → 40% | 40% → 40% | Search for the Guru and the first day’s later objectives have PAL progress. The USA stockade was checked separately. |
-| 9 | `o_quarry` | 0% → 80% | 0% → 40% | The PAL controller route through the quarry gate, first eight scorpions and tower lever was verified on an earlier build. Both editions completed 20/20 from the post-tower checkpoint, returned to the hub and cold resumed the native autosave. The USA quarry gate and first eight are verified. The USA tower climb remains open. |
+| 9 | `o_quarry` | 0% → 80% | 0% → 80% | Both editions passed the quarry gate, caught the first eight scorpions and operated the tower lever with controller input. The USA replay continued from the authored tower setup through the original handoff to Murray. Separate post-tower replays reached 20/20, returned to the hub and cold resumed each edition’s native autosave. |
 | 10 | `o_arena` | 0% → 20% | 0% → 20% | Both editions loaded in the native startup check. |
 | 11 | `o_cave_a` | 0% → 20% | 0% → 20% | Both editions loaded in the native startup check. |
 | 12 | `o_cave_b` | 20% → 20% | 0% → 20% | PAL loaded in the native world survey. USA also passed the native startup check. |
@@ -154,6 +154,37 @@ The PAL and USA retail world tables contain the same 40 IDs. `m_ext` is shared b
 | 0 | `dvd_menu` | 40% → 40% | 40% → 40% | Episode selection worked after a cold resume on both discs. |
 | 1 | `sampler_menu` | — | — | The retail world table has a placeholder with no world file. |
 
+## Open player reports
+
+| Area | Report | Scope to verify |
+| --- | --- | --- |
+| Hazard Room | The camera and waypoint lessons now animate the PlayStation guide and show the Xbox or keyboard and mouse prompts in native replays. | Check the other lessons and verify the prompts with physical controllers. |
+| Combat | Triangle triggers the aerial slam, but the standing uppercut does not fire. | Identify the expected actor and grounded input sequence, then check both retail editions. |
+| Bentley's bombs | Holding Triangle shows a floating bomb and no placement arm. The animation and action also fail when trying to plant a bomb in a guard's money pouch. | Verify the arm and bomb attachment and test ordinary placement and the guard-pouch action on PAL and USA. |
+| Bentley's movement | Bentley sometimes jumps sideways near a canal in Venice while the controls are idle. | Record input, hit reactions and collision during the displacement to identify its cause. |
+| Bentley's rocket boost | The two flame trails appear detached below Bentley's wheelchair in Venice. | Compare the emitter attachment points and flame motion during the same jump on PAL and USA. |
+| Venice boat sequence | At the opening, the camera and Carmelita's placement are wrong and shots appear to come from unexpected directions. The player reports normal behavior later in the scene. | Compare the opening camera, Carmelita's starting attachment and the first shot origins on PAL and USA. |
+| Venice canal chase | The player's boat health appears unchanged during the chase. | Compare the boat's damage state and its HUD after confirmed hits on PAL and USA. |
+| Octavio's tail | The photo review is black during Bentley's short debrief. The player reports missing guards on the first attempt, with guards appearing after the mission fails and restarts. | Verify the captured frame is shown and compare guard spawns on the first attempt and after retry in both retail editions. |
+| Venice switch | Sly's interaction icon appears at a green wall switch, but the switch does not respond. | Locate the switch in the campaign and verify its Circle interaction and task conditions on both editions. |
+| ThiefNet | Directional navigation now moves the selection bar with the gadget description on both editions. The mouse wheel uses the usual menu path. | Verify the physical mouse wheel and correct the PAL labels in the description box. |
+| Dialogue animation | Dimitri and Carmelita's mouths appear stationary while they speak in the reported scenes. | Identify the dialogue lines and compare the mouth animation with the retail scenes. |
+| Guards during dialogue | The player reports an already alerted guard continuing to attack when a conversation starts. | Reproduce an active attack at the start of a blocking conversation and compare it with retail. Keep the combat callouts that play during active fights working. |
+| Run 'n Bomb | The first balloon anchor now accepts the bomb on both editions. | Verify the second balloon and the mission ending with controller input. |
+
+## Verified player fixes
+
+- The native PAL and USA Hazard Room replays show a compact waypoint and the orange L3 ping. The waypoint lesson completes with the usual controller input.
+- The PAL chapter menu opening and back actions show the intended localized labels. The PAL and USA replays both open and close the chapter page.
+- Bentley responds to movement input after death in both Venice replays. The PAL in-place retry restores the hideout character selector, and the USA replay returns Bentley directly at its later checkpoint.
+- The Ferris wheel camera follows Octavio's live actor on PAL and USA. The opening shot and the following dialogue show Octavio in the gondola with Sly hanging below it.
+- PAL and USA controller replays from the Ferris wheel checkpoint complete Octavio's mission and return movement control to Sly. A death and in-place respawn in the same sessions preserve control. Before the fix a retired scene's movement jobs replaced the player's stick input, including after respawn.
+- The completed Octavio saves from both retail editions reopen from the title. Sly can leave the Venice hideout and move in the hub. An older full PAL controller recording diverges before the first photo on both the pre-fix and updated Windows builds.
+- Bentley stays in his standing pose while held at the paired switch and at the dock in Into the Depths. Both editions keep his original helmet alignment after the dock dialogue.
+- Bentley's separate health meter in the computer room follows four hits on both editions. The same test reaches zero and runs the original retry.
+- Sly 2 and Sly 3 keep the same slot number in separate folders during launcher save migration. Standalone runtime checks also reject a shared profile owned by the other game and preserve the original save bytes.
+- In Run 'n Bomb, PAL and USA controller replays from the mission checkpoint show the lit bomb on Sly's back, attach it to the first balloon anchor and complete that objective. The bomb stays on the anchor until the mission script removes it.
+
 ## Progress history
 
 | Date | Reference commit | PAL | USA | Evidence |
@@ -169,5 +200,6 @@ The PAL and USA retail world tables contain the same 40 IDs. `m_ext` is shared b
 | 2026-12-03 | `3dd4abf` | 41% | 38% | PAL and USA finished Dimitri's underwater boss route and returned to Kaine by its original exit. |
 | 2026-12-04 | `a02b87e` | 41% | 39% | Both editions repeated the full dive route, saved after returning to Kaine, and cold resumed the next objective. |
 | 2026-12-04 | `c1298a7` | 42% | 39% | Both editions finished Big Truck after the tower and reopened their game-created autosaves. The preceding gate, first wave and tower lever had already passed on PAL. |
+| 2026-12-04 | `24e684d` | 42% | 40% | A USA controller replay climbed the drill tower, operated the original lever and returned control to Murray for the remaining scorpions. |
 
 Update the implementation row and both charts when a milestone changes state. Update a map’s current score and evidence when a dated test proves another step or finds a regression. Record the test’s commit, edition and save or checkpoint in the runtime status. When a score changes, update both graphs and add a history row. Keep the two baseline scores for each map fixed.

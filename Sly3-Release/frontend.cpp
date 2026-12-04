@@ -8,6 +8,7 @@
 #include "rumble.h"
 #include "game/sly3.h"
 #include "frontend.h"
+#include "booty.h"
 #include "game/scptgame3.h"
 #include "challenge3.h"
 #include "tally3.h"
@@ -666,7 +667,7 @@ void ReadSaveSlots(const std::string& dirDev)
         std::ifstream in(pathRead, std::ios::binary);
         if (!in) continue;
         in.read(reinterpret_cast<char*>(s.save.ab), CB_GAMESAVE);
-        if (in.gcount() != CB_GAMESAVE) continue;
+        if (in.gcount() != CB_GAMESAVE || in.peek() != std::char_traits<char>::eof()) continue;
         s.fFile = true;
         std::error_code ec;
         s.tWrite = std::filesystem::last_write_time(pathRead, ec).time_since_epoch().count();
@@ -975,6 +976,7 @@ void ShowTitle()
 // orig: 0x00165E38 func_00165E38
 void StartGameFromSave(SW* psw, const GAMESAVE* pgs)
 {
+    ResetBootyTransport3();
     const float dt = GRef(RefProgressOfSave(*pgs, {"dt"}));
     std::printf("game: start from a save (dt %g, slot %d)\n", dt, g_islotChosen + 1);
     if (s_fTitle && dt == 0.0f)
