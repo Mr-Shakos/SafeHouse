@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/FridiNaTor1/SafeHouse/releases"><b>Download</b></a> ·
+  <a href="https://github.com/Mr-Shakos/SafeHouse/releases"><b>Download</b></a> ·
   <a href="docs/FEATURES.md">Features</a> ·
   <a href="docs/DEBUG-MENU.md">Debug menu</a> ·
   <a href="docs/MODDING.md">Modding</a> ·
@@ -75,7 +75,9 @@ xychart-beta horizontal
 
 ## Download and play
 
-1. Get the latest package from the **[Releases page](https://github.com/FridiNaTor1/SafeHouse/releases)**:
+1. Get the Windows x64 Sly 3 preview from **[Mr Shakos Releases](https://github.com/Mr-Shakos/SafeHouse/releases)**. Choose `SafeHouse-Launcher-Windows-x86_64-Setup.exe` or `SafeHouse-Launcher-Windows-x86_64-Portable.zip`. For the portable build, unzip it and open `SafeHouse.exe`.
+
+   The **[upstream releases](https://github.com/FridiNaTor1/SafeHouse/releases)** offer these packages:
 
    | System | Package |
    | --- | --- |
