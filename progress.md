@@ -28,11 +28,11 @@ config:
     .bar-plot-2 rect:nth-of-type(even) { display: none; }
 ---
 xychart-beta horizontal
-    x-axis ["Implementation · 71%", "Overall · PAL 42%", "Overall · USA 40%", "Prelude · PAL 80%", "Prelude · USA 80%", "Hazard Room · PAL 80%", "Hazard Room · USA 80%", "Venice · PAL 64%", "Venice · USA 56%", "Outback · PAL 37%", "Outback · USA 34%", "Holland · PAL 38%", "Holland · USA 38%", "China · PAL 33%", "China · USA 30%", "Pirates · PAL 25%", "Pirates · USA 25%", "Kaine finale · PAL 48%", "Kaine finale · USA 48%"]
+    x-axis ["Implementation · 71%", "Overall · PAL 43%", "Overall · USA 42%", "Prelude · PAL 80%", "Prelude · USA 80%", "Hazard Room · PAL 80%", "Hazard Room · USA 80%", "Venice · PAL 72%", "Venice · USA 72%", "Outback · PAL 37%", "Outback · USA 34%", "Holland · PAL 38%", "Holland · USA 38%", "China · PAL 33%", "China · USA 30%", "Pirates · PAL 25%", "Pirates · USA 25%", "Kaine finale · PAL 48%", "Kaine finale · USA 48%"]
     y-axis "Progress (%)" 0 --> 100
     bar [71, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
-    bar [0, 42, 0, 80, 0, 80, 0, 64, 0, 37, 0, 38, 0, 33, 0, 25, 0, 48, 0]
-    bar [0, 0, 40, 0, 80, 0, 80, 0, 56, 0, 34, 0, 38, 0, 30, 0, 25, 0, 48]
+    bar [0, 43, 0, 80, 0, 80, 0, 72, 0, 37, 0, 38, 0, 33, 0, 25, 0, 48, 0]
+    bar [0, 0, 42, 0, 80, 0, 80, 0, 72, 0, 34, 0, 38, 0, 30, 0, 25, 0, 48]
 ```
 
 ## Implementation milestones
@@ -84,10 +84,10 @@ The PAL and USA retail world tables contain the same 40 IDs. `m_ext` is shared b
 
 | World ID | Native map | PAL v1.00 | USA | Latest evidence |
 | ---: | --- | ---: | ---: | --- |
-| 3 | `v_ext` | 40% → 40% | 40% → 40% | Recon, Canal Chase and Octavio’s four photos and eavesdrop finished and cold resumed on both discs. Both editions restored the health HUD on the frame Sly regained health after an in-place Recon checkpoint retry. The hub still has later jobs. |
-| 4 | `v_canal` | 80% → 80% | 80% → 80% | Both editions sank all three boats with their original health, returned to Venice and cold resumed the resulting autosave. A later full PAL replay verified the corrected chase camera and reopened its new autosave. |
-| 5 | `v_apt` | 40% → 40% | 40% → 40% | PAL reached the final password check. Both editions collected the third safe and replayed the same guard’s second prompt in checkpoint tests. |
-| 6 | `v_gauntlet` | 80% → 80% | 40% → 40% | PAL finished Into the Depths and cold resumed. Both editions crossed the synchronized doors and reached the third timed door. |
+| 3 | `v_ext` | 40% → 40% | 40% → 40% | Recon, Canal Chase and Octavio’s four photos and eavesdrop finished and cold resumed on both discs. Both editions restored the health HUD on the frame Sly regained health after an in-place Recon checkpoint retry. Both editions finished and cold resumed Run ’n Bomb, Turf War and Aboriginal Ball. From those saves Sly completed the heist briefing, passed two guard password checks and entered the opera. The remaining required Venice objectives are open. |
+| 4 | `v_canal` | 80% → 80% | 80% → 80% | Earlier runs sank all three enemy boats and cold resumed. In both editions the player gondola now loses health on mine contact, shows the loss in its gauge, sinks at zero and retries at full health. With player damage active, both controlled tests clear the first enemy boat. A full battle and cold resume with the new damage behavior are open. |
+| 5 | `v_apt` | 40% → 80% | 40% → 80% | Both editions passed all three password gates, opened all three safes and escaped from their Into the Depths autosaves. The original Guard Duty autosaves reopened with the job complete. |
+| 6 | `v_gauntlet` | 80% → 80% | 40% → 80% | Both editions finished Into the Depths from their Octavio autosaves and cold resumed in Venice. In USA, the original scene started after Sly took out all three guards. The same run passed the third timed door, finished the final fight and saved with the next Day Two objective active. |
 | 7 | `v_interpol` | 80% → 80% | 80% → 80% | Both original Interpol escapes continued into the chase and produced a Recon autosave that was reopened. Isolated dial replays opened the lock with PAL keyboard and USA mouse bindings. The original controller rotation still opened the dial. |
 
 ### Outback
@@ -134,7 +134,7 @@ The PAL and USA retail world tables contain the same 40 IDs. `m_ext` is shared b
 | ---: | --- | ---: | ---: | --- |
 | 31 | `p_ext` | 20% → 20% | 0% → 20% | PAL loaded through the episode chooser. USA also passed the native startup check. |
 | 32 | `p_at_sea` | 40% → 40% | 40% → 40% | Both editions completed the second naval battle and sailed into the third. Separate third-battle replays defeated all four opponents and cold resumed the completed job’s autosave on both editions. Targeted rendered checks opened the sea chart, showed the ship icon and closed the chart to resume sailing. The map has additional jobs. |
-| 33 | `p_dive` | 0% → 20% | 0% → 20% | Both editions loaded in the native startup check. |
+| 33 | `p_dive` | 0% → 20% | 0% → 20% | Both editions loaded. Targeted replays verified that Dimitri stays submerged under an obstruction, surfaces after swimming clear, and can dive again. The full mission remains open. |
 | 34 | `p_island_map` | 0% → 20% | 0% → 20% | Both editions loaded in the native startup check. |
 
 ### Kaine finale
@@ -160,16 +160,20 @@ The PAL and USA retail world tables contain the same 40 IDs. `m_ext` is shared b
 | --- | --- | --- |
 | Hazard Room | The camera and waypoint lessons now animate the PlayStation guide and show the Xbox or keyboard and mouse prompts in native replays. | Check the other lessons and verify the prompts with physical controllers. |
 | Bentley's bombs | Holding Triangle shows a floating bomb and no placement arm. The animation and action also fail when trying to plant a bomb in a guard's money pouch. | Verify the arm and bomb attachment and test ordinary placement and the guard-pouch action on PAL and USA. |
-| Bentley's movement | Bentley sometimes jumps sideways near a canal in Venice while the controls are idle. | Record input, hit reactions and collision during the displacement to identify its cause. |
+| Bentley's movement | Matched PAL and USA replays verified Bentley stays in place with a neutral stick. The retail directional push blend also keeps the tested approaches aligned with the stick. In the PAL campaign replay it let Bentley reach the southeast pipe after the raised pipe. | Verify contact and positioning at the player's reported canal location on both editions. |
 | Bentley's rocket boost | The two flame trails appear detached below Bentley's wheelchair in Venice. | Compare the emitter attachment points and flame motion during the same jump on PAL and USA. |
 | Venice boat sequence | At the opening, the camera and Carmelita's placement are wrong and shots appear to come from unexpected directions. The player reports normal behavior later in the scene. | Compare the opening camera, Carmelita's starting attachment and the first shot origins on PAL and USA. |
-| Venice canal chase | The player's boat health appears unchanged during the chase. | Compare the boat's damage state and its HUD after confirmed hits on PAL and USA. |
+| Venice canal chase | On PAL and USA, mine hits now reduce hull health and update the gauge. At zero health the boat sinks, and a retry restores full health. Both controller replays defeated the first of the three boats with damage active. | Finish all three boats with damage active and cold resume the mission autosave on both editions. |
 | Octavio's tail | The player reports missing guards on the first attempt, with guards appearing after the mission fails and restarts. | Compare guard spawns on the first attempt and after retry in both retail editions. |
 | Venice switch | Sly's interaction icon appears at a green wall switch, but the switch does not respond. | Locate the switch in the campaign and verify its Circle interaction and task conditions on both editions. |
 | ThiefNet | Directional navigation now moves the selection bar with the gadget description on both editions. The mouse wheel uses the usual menu path. | Verify the physical mouse wheel and correct the PAL labels in the description box. |
-| Dialogue animation | Dimitri and Carmelita's mouths appear stationary while they speak in the reported scenes. | Identify the dialogue lines and compare the mouth animation with the retail scenes. |
+| Dialogue animation | The reported Dr. M, Carmelita and Dimitri scenes now bind their dialogue animation targets. | Check the elephant's body animation and the other reported conversations. |
 | Guards during dialogue | The player reports an already alerted guard continuing to attack when a conversation starts. | Reproduce an active attack at the start of a blocking conversation and compare it with retail. Keep the combat callouts that play during active fights working. |
-| Run 'n Bomb | The first balloon anchor now accepts the bomb on both editions. | Verify the second balloon and the mission ending with controller input. |
+| Run 'n Bomb | Both editions completed the full job from their own Guard Duty autosaves with normal controller inputs. Sly used the stage spring pad and crossed the final canal bridge by its ramp. The original opera-house scene completed the job and wrote PAL slot 3 and USA slot 1. Both saves cold resumed on the current Windows build with the job complete. | Check the camera at the sign on PAL, where it can lose sight of Sly. |
+| Turf War | Both editions continued from their own Run 'n Bomb autosaves with ordinary controller input and finished all four fights. The original retries retained earlier fights, the closing scene ran, and the game autosaved PAL slot 3 and USA slot 1. Cold title resumes kept Turf War and Run 'n Bomb complete on both editions. The five route-selection cutoffs stopped in the matched PAL checkpoint test. | Finish the other required Venice jobs on both editions. |
+| Aboriginal Ball | Both editions resumed their own Turf War autosaves and finished all six tanks with normal controller inputs in one run. On PAL, leaving the fourth tank during the boosted bounce kept the tank phase active through the east bank and northeast bridge. Both editions finished the closing objective, wrote a native autosave and restored all six completed tasks and the next heist on a cold title resume. | Verify Chalk Talk 3 movie playback with rendering enabled. |
+| Opera heist | On `12b9993`, each edition resumed its Aboriginal Ball autosave, opened the double door, cleared all six pipes in one attempt, passed the rhythm game and reached the canal fight in one native run. From the authored canal opening, PAL and USA controller replays defeated the lion boat and started Murray's fight. A separate USA replay finished the first Octavio phase and reached the second tar stage by crossing Venice with normal controller inputs. | Repeat the canal victory in the continuous campaign on both editions. Finish the final Octavio fight and verify the resulting autosaves and cold resumes. |
+| Opera disguise animation | The Venice disguise uses its original idle graph and locomotion clips. Rendered PAL and USA replays show the upright pose and steps. The paired movement fixture stayed grounded, and both editions reached the interior and passed the first indoor password check with these animations active. | Verify the disguise's jump animation. |
 
 ## Verified player fixes
 
@@ -180,6 +184,13 @@ The PAL and USA retail world tables contain the same 40 IDs. `m_ext` is shared b
 - In paired Venice tests, a guard that explicitly forgot Sly stopped pursuing and the music left its alert layer on both editions. A subsequent sighting restarted the pursuit. Shooting and proximity without sight kept the last-seen time intact.
 - A controlled Venice drop knocked out an ordinary guard on both editions when its authored contact specified it. The same guard survived a short supported landing.
 - A cold PAL launch with an existing slot waited at the title. Through Select, New Game started an empty second slot and Load Game opened the existing slot. The original slot copy kept the same checksum in both tests.
+- Dutch PAL title screenshots verified the New Game prompt with an empty profile and the Resume Game prompt with a populated slot. The menu prompt is visible in both.
+- The Windows Sly 3 Audio settings include a controller speaker toggle. A wired DualShock 4 received an in-game Venice line with the toggle enabled. With it disabled the line used the normal output. The previous named controller setting migrated to the enabled toggle.
+- The OpenGL texture-buffer path rendered a resumed Sly 2 Paris save and the PAL Sly 3 Canal Chase after correcting the source copy for odd vertex counts. All 13 targeted Windows runtime checks passed.
+- The prologue and Venice dialogue commands bind the original face and mouth animation targets for Dr. M and Carmelita on both editions. The full Venice conversation reached its original exit at task 2123. Matched USA frames also show Dr. M using the authored speaking gestures.
+- The hotel dialogue binds its original face and mouth animations to the placed Dimitri on PAL and USA. The previous look-up selected an unused copy of the same character.
+- A PAL replay shortened a pause on the ledge where a projectile had interrupted the prologue. It completed the shaft and boss fight, returned to the episode menu and wrote a native autosave with the Dr. M dialogue fix active.
+- The updated PAL runtime cold resumed that autosave through the title, completed both Hazard Room lessons and entered Venice using normal controls.
 - The PAL chapter menu opening and back actions show the intended localized labels. The PAL and USA replays both open and close the chapter page.
 - Bentley responds to movement input after death in both Venice replays. The PAL in-place retry restores the hideout character selector, and the USA replay returns Bentley directly at its later checkpoint.
 - The Ferris wheel camera follows Octavio's live actor on PAL and USA. The opening shot and the following dialogue show Octavio in the gondola with Sly hanging below it.
@@ -206,5 +217,8 @@ The PAL and USA retail world tables contain the same 40 IDs. `m_ext` is shared b
 | 2026-12-04 | `a02b87e` | 41% | 39% | Both editions repeated the full dive route, saved after returning to Kaine, and cold resumed the next objective. |
 | 2026-12-04 | `c1298a7` | 42% | 39% | Both editions finished Big Truck after the tower and reopened their game-created autosaves. The preceding gate, first wave and tower lever had already passed on PAL. |
 | 2026-12-04 | `24e684d` | 42% | 40% | A USA controller replay climbed the drill tower, operated the original lever and returned control to Murray for the remaining scorpions. |
+| 2026-12-04 | `82b2b9a` | 42% | 41% | USA finished Into the Depths from the Octavio autosave and resumed the next Day Two objective after a cold restart. |
+| 2026-12-04 | `32d1175` | 42% | 42% | USA finished Guard Duty from its Into the Depths autosave and reopened the mission completion autosave. |
+| 2026-12-04 | `458709d` | 43% | 42% | PAL finished Guard Duty from its Into the Depths autosave and reopened the mission completion autosave. |
 
 Update the implementation row and both charts when a milestone changes state. Update a map’s current score and evidence when a dated test proves another step or finds a regression. Record the test’s commit, edition and save or checkpoint in the runtime status. When a score changes, update both graphs and add a history row. Keep the two baseline scores for each map fixed.
