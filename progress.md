@@ -105,13 +105,13 @@ The PAL and USA retail world tables contain the same 40 IDs. `m_ext` is shared b
 
 | World ID | Native map | PAL v1.00 | USA | Latest evidence |
 | ---: | --- | ---: | ---: | --- |
-| 8 | `o_ext` | 40% → 40% | 40% → 40% | Search for the Guru and the first day’s later objectives have PAL progress. The USA stockade was checked separately. |
+| 8 | `o_ext` | 40% → 40% | 40% → 40% | Both editions reached the end of Search for the Guru. In Windows preview `84da183`, USA completed the job from its own Opera autosave and cold resumed the new slot 1 autosave at the next day. From that save, the USA replay selected Murray normally, climbed two ledges on the coast with Cross, completed tasks 2597 and 2599 and reached the cave through the original transition. Other required hub missions remain open. |
 | 9 | `o_quarry` | 0% → 80% | 0% → 80% | Both editions passed the quarry gate, caught the first eight scorpions and operated the tower lever with controller input. The USA replay continued from the authored tower setup through the original handoff to Murray. Separate post-tower replays reached 20/20, returned to the hub and cold resumed each edition’s native autosave. |
 | 10 | `o_arena` | 0% → 20% | 0% → 20% | Both editions loaded in the native startup check. |
 | 11 | `o_cave_a` | 0% → 20% | 0% → 20% | Both editions loaded in the native startup check. |
 | 12 | `o_cave_b` | 20% → 20% | 0% → 20% | PAL loaded in the native world survey. USA also passed the native startup check. |
 | 13 | `o_bar` | 0% → 20% | 0% → 20% | Both editions loaded in the native startup check. |
-| 14 | `o_cave_murray` | 60% → 60% | 40% → 40% | PAL defeated all three drills and exited the cave. Both editions broke the first obstacles and opened the piston door. |
+| 14 | `o_cave_murray` | 60% → 60% | 40% → 40% | The USA replay entered from its Guru autosave and completed the authored arrival (task 2602). It fell before the first bridge and the original retry reloaded the cave. A separate PAL cave replay on Windows preview `84da183` completed tasks 2605, 2607 and 2609. Its adjusted jump reached the platform before the last piston, which stayed active at task 2611. Both editions previously destroyed all three drills and returned to Outback via the original switch from task 2613, using isolated copies of the same PAL Tar Ball save. The uninterrupted USA cave route and a cold resume after the cave remain open. |
 
 ### Holland
 
