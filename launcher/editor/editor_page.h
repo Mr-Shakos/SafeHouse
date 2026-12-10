@@ -7,14 +7,18 @@
 // languages: its strings are in launcher/editor/lang (merged by launcher/l10n.h; scripts/test-launcher-l10n.py checks
 // them). Design: Sly2-Release/notes/EDITOR_2026-11-12.md.
 #include "../backend.h"
+#include "../native_dialog.h"
 #include "../ui/widgets.h"
+#include "mod_archive.h"
 
 #include "core/project.h"
 #include "core/spawn.h"
 
+#include <imgui/ImGuiFileDialog.h>
 #include <algorithm>
 #include <cstring>
 #include <filesystem>
+#include <future>
 #include <map>
 #include <string>
 #include <vector>
@@ -34,11 +38,15 @@ public:
     void draw() {
         namespace ce = cane::editor;
         if (!m_loaded) load();
+        pollModImport();
         heading(tr("Map Editor"));
         if (sly3Available()) {
             static const char* const kGames[] = {"Sly 2", "Sly 3"};
             int g = sly3() ? 1 : 0;
-            if (segmented("ed-game", &g, kGames, px(260))) {
+            ImGui::BeginDisabled(m_modPickerOpen || m_modImport.valid());
+            const bool switched = segmented("ed-game", &g, kGames, px(260));
+            ImGui::EndDisabled();
+            if (switched) {
                 m_game = g ? GameId::Sly3 : GameId::Sly2;
                 m_world = -1;
                 m_loaded = false;
@@ -184,20 +192,29 @@ private:
         }
         endCard();
         gap(12);
-        // ---- installed packages (Sly 2's Mods/Packages)
+        // ---- installed packages (each game's Mods/Packages)
         beginCard("ed-packages", {0, 0}, 16);
         overline(tr("Installed mod packages"));
-        if (m_packages.empty())
-            caption(sly3() ? tr("None. Copy a package folder (mod.json with \"game\": \"sly3\") into Mods/Packages in Sly 3's save folder.")
-                           : tr("None. Install a project, or copy a package folder into Mods/Packages in Sly 2's save folder."));
+        ImGui::BeginDisabled(m_modPickerOpen || m_modImport.valid());
+        if (button(tr("Import mod…"), Tone::Secondary, {0, px(32)}, Icon::Folder)) startModPicker();
+        ImGui::EndDisabled();
+        if (m_modImport.valid()) caption(tr("Importing mod package…"));
+        else if (m_packages.empty()) caption(tr("No installed mod packages."));
         for (std::size_t i = 0; i < m_packages.size(); ++i) {
             Pkg& k = m_packages[i];
             ImGui::PushID(int(i));
             bool on = k.enabled;
-            if (ImGui::Checkbox("##on", &on)) setEnabled(k, on);
+            const bool toggled = ImGui::Checkbox("##on", &on);
             ImGui::SameLine();
             ImGui::TextUnformatted(k.label.c_str());
             ImGui::PopID();
+            if (toggled) { setEnabled(k, on); break; }
+        }
+        if (!m_conflicts.empty()) {
+            gap(6);
+            caption(tr("Mod conflicts"), color::warning);
+            for (const auto& conflict : m_conflicts)
+                caption(trf("%s overrides %s for %s", conflict.winner.c_str(), conflict.previous.c_str(), conflict.path.c_str()).c_str(), color::warning);
         }
         endCard();
         if (!m_status.empty()) {
@@ -276,6 +293,55 @@ private:
         bool enabled = true;
     };
 
+    static const char* modPickerTitle() { return tr("Choose a mod archive"); }
+
+    void startModPicker() {
+        m_modPickerOpen = true;
+        if (!m_modPicker.start(filedialog::Kind::OpenFile, modPickerTitle(), filedialog::startFolder({})))
+            openModPicker();
+    }
+
+    void openModPicker() {
+        ImGuiFileDialog::Instance()->OpenDialog("ed-mod-import", modPickerTitle(), ".sly3mod,.zip,.SLY3MOD,.ZIP",
+            utf8(filedialog::startFolder({})), "", 1, nullptr, ImGuiFileDialogFlags_Modal);
+    }
+
+    void finishModPick(const std::string& selected) {
+        m_modPickerOpen = false;
+        if (selected.empty()) return;
+        m_status.clear();
+        m_modImport = std::async(std::launch::async,
+            [file = cane::path(selected), mods = modsDir(), game = m_inst.game, region = m_inst.region, format = m_inst.filesFormat] {
+                return cane::mods::importArchive(file, mods, game, region, format);
+            });
+    }
+
+    void pollModImport() {
+        if (m_modImport.valid() && m_modImport.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+            try {
+                const auto installed = m_modImport.get();
+                m_status = trf("Installed: %s loads %s now (Mods/Packages).", sly3() ? "Sly 3" : "Sly 2", installed.id.c_str());
+                scanProjects();
+            } catch (const std::exception& e) {
+                m_status = trf("Could not import the mod: %s", e.what());
+            }
+        }
+        if (!m_modPickerOpen) return;
+        if (const auto result = m_modPicker.poll()) {
+            if (result->status == filedialog::Status::Unavailable || result->status == filedialog::Status::Failed)
+                openModPicker();
+            else {
+                finishModPick(result->status == filedialog::Status::Chosen ? result->path : std::string{});
+                return;
+            }
+        }
+        auto* picker = ImGuiFileDialog::Instance();
+        if (!picker->Display("ed-mod-import", ImGuiWindowFlags_NoCollapse, {px(650), px(400)}, {px(1100), px(760)})) return;
+        const auto selected = picker->IsOk() ? picker->GetFilePathName() : std::string{};
+        picker->Close();
+        finishModPick(selected);
+    }
+
     // (SAFEHOUSE_EDITOR_DATA=<a Sly 2 installation>, SAFEHOUSE_EDITOR_DATA3=<a Sly 3 installation: the disc image's folder
     // with Worlds/>: that one instead of the selected region's; development / screenshots)
     bool sly3() const { return m_game == GameId::Sly3; }
@@ -339,9 +405,10 @@ private:
         m_packages.clear();
         for (const auto& e : fs::directory_iterator(modsDir() / cane::mods::kPackagesFolder, ec)) {
             if (!e.is_directory()) continue;
+            const std::string folder = cane::editor::utf8(e.path().filename());
+            if (folder.empty() || folder.front() == '.') continue;
             Pkg k;
             k.dir = e.path();
-            const std::string folder = cane::editor::utf8(e.path().filename());
             k.enabled = !(folder.size() > 9 && folder.compare(folder.size() - 9, 9, ".disabled") == 0);
             cane::mods::Manifest m;
             std::string error;
@@ -351,6 +418,8 @@ private:
             } else k.label = folder + "  - " + error;
             m_packages.push_back(k);
         }
+        m_conflicts = cane::mods::findPackageConflicts(modsDir() / cane::mods::kPackagesFolder,
+            m_inst.game, m_inst.region, m_inst.filesFormat, 20);
     }
 
     std::string projectFor(const cane::editor::WorldEntry& e) {
@@ -422,6 +491,10 @@ private:
     char m_name[64] = "";
     std::vector<Proj> m_projects;
     std::vector<Pkg> m_packages;
+    std::vector<cane::mods::PackageConflict> m_conflicts;
+    filedialog::Async m_modPicker;
+    bool m_modPickerOpen = false;
+    std::future<cane::mods::Manifest> m_modImport;
 };
 
 }  // namespace cane::ui
