@@ -861,7 +861,7 @@ int main(int argc, char** argv)
             }
             dir = cane::utf8(data / "Textures");
         }
-        return ExportTexturesCommand(dir);
+        return ExportTexturesCommand(dir, sly3::CWORLD);
     }
     if (command && !std::strcmp(command, "convert-list")) return ConvertListCommand();
     if (command && !std::strcmp(command, "world-unpack")) return WorldUnpackCommand(arg, arg2, filter == -2 ? -1 : filter);

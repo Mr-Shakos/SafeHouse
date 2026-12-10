@@ -69,7 +69,7 @@ int DumpTexturesCommand(const std::string& dir, const std::string& world);
 // Every world's textures (the boot world and every world record with a file) into DIR, a texture several worlds draw
 // written once. fProgress: "textures I N WORLD" lines on stdout (cane-extractor, the launcher). Returns the count
 // written, or -1.
-int ExportAllTextures(const std::string& dir, bool fProgress);
+int ExportAllTextures(const std::string& dir, bool fProgress, int worldRecords = 0);
 // The world just loaded's textures (the renderer's tables) into dir, each PNG written by the pool (null: at once);
 // setName: the names written so far (a texture several worlds draw is written once). The converter calls it after
 // each world of its crawl (convert.cpp), so no world is loaded twice. Returns the PNGs written or queued.
@@ -77,7 +77,7 @@ class CWorkPool;
 int DumpLoadedWorldTextures(const std::string& dir, std::set<std::string>& setName, CWorkPool* ppool);
 // --export-textures without --convert: every world's textures into DIR (main.cpp: --out, else <installation>/Textures), written into
 // DIR.partial and renamed when complete (an existing DIR is replaced).
-int ExportTexturesCommand(const std::string& dir);
+int ExportTexturesCommand(const std::string& dir, int worldRecords = 0);
 
 // The texture mods streamed: a replacement's load (from the texture cache, else its PNG's read and decode) on the other
 // cores, as one took long enough on a slow disk or CPU to stall the frame that first drew its texture; the original

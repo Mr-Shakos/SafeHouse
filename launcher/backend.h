@@ -1270,20 +1270,22 @@ struct LauncherBackend {
             throw ProcessFailure(arguments[0] + " failed (" + describeExitCode(code) + "). Details are in the launcher output.", false);
         throw ProcessFailure(reason + " (" + program + ", " + describeExitCode(code) + ")", false);
     }
-    // Sly 2's texture dump (Textures/ in the installation, MODDING.md): the converter writes it at install since
-    // 2026-11-04; an installation from before has none, and "Export textures" writes it in place (no re-extract).
+    // The texture dump is optional. Generate it in the selected region's installation without re-extracting the game.
     bool texturesMissing(GameId game) const {
-        if (game != GameId::Sly2 || !assetsInstalled(game)) return false;
+        if ((game != GameId::Sly2 && game != GameId::Sly3) || !installed(game)) return false;
         std::error_code error;
-        return !fs::is_directory(dataDir(game) / "Textures", error);
+        return !fs::exists(dataDir(game) / "Textures", error) && !error;
     }
     void exportTextures(GameId game, const std::atomic<bool>& cancel, const LogFunction& log) {
-        if (game != GameId::Sly2 || !assetsInstalled(game))
+        if ((game != GameId::Sly2 && game != GameId::Sly3) || !installed(game))
             throw std::runtime_error(tr("Install the game with this launcher version first"));
+        const auto data = dataDir(game);
+        const auto textures = data / "Textures";
         fs::create_directories(userDir(game));
-        // (Sly2-Release --export-textures: Textures.partial, renamed when complete; "textures I N WORLD" lines)
-        checkedProcess({utf8(binary(cane::game(game).runtime)), "--data-dir", utf8(dataDir(game)), "--user-dir",
-                        utf8(userDir(game)), "--export-textures"},
+        // Sly 3 can load a packed disc.iso directly, so pass the containing installation as the output location.
+        if (fs::exists(textures)) return;
+        checkedProcess({utf8(binary(cane::game(game).runtime)), "--data-dir", utf8(data), "--user-dir",
+                        utf8(userDir(game)), "--mods", "", "--no-mod-packages", "--export-textures", "--out", utf8(textures)},
                        tools, cancel, [&](const std::string& line) {
                            size_t done = 0, total = 0;
                            char item[256] = {};

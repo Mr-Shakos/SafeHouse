@@ -31,7 +31,7 @@ struct GameStatus {
     bool inSteam = false; // its "Add to Steam" shortcut is in every Steam account
     bool onDesktop = false; // its desktop shortcut exists (desktop_shortcut.h)
     bool outdated = false;           // valid, but an update changed the asset format: re-extract
-    bool texturesMissing = false;    // Sly 2 installed before the texture dump came with the install (backend.h)
+    bool texturesMissing = false;    // Sly 2 or Sly 3 can export the optional texture dump (backend.h)
     std::vector<Installation> regions; // every installed region (backend.h)
     std::string region;              // the selected one (regions[].region)
     // "Sly 1 (Europe)" style suffix for texts, "" with one region
@@ -319,11 +319,11 @@ public:
                                                 "Saves and settings are shared by the regions.", game(id).shortName, supportedRegionList(id).c_str()).c_str());
                 next();
                 if (button(tr("Uninstall"), Tone::Secondary, { half, 0 }, Icon::Trash)) m_confirmUninstall = static_cast<int>(id);
-                // (Sly 2 installed before 2026-11-04: its texture dump, a third row of the grid; gridRows)
+                // The optional texture dump takes a third row when it is available to export.
                 if (s.texturesMissing) {
                     next();
                     if (button(tr("Export textures"), Tone::Secondary, { half, 0 }, Icon::Folder)) exportTextures(id);
-                    if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
+                    if (id == GameId::Sly2 && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
                         ImGui::SetTooltip("%s", tr("Write every texture of the game as a PNG into the game folder's Textures folder,\n"
                                           "for texture mods (about 80 MB, under a minute). Newer installs have it already."));
                 }
@@ -705,7 +705,7 @@ private:
     }
     static int secondaryCount(GameId id, const GameStatus& s, bool) { return installable(id) && (s.assets || s.repair) ? 1 : 0; }
     // The 2-column button grid under Play: "Show progress" while installing; else Verify files / Reinstall /
-    // Add region / Uninstall (+ Export textures on a Sly 2 install from before 2026-11-04) once installed.
+    // Add region / Uninstall (+ Export textures when the selected installation has no dump) once installed.
     static int gridRows(const GameStatus& s, bool installing) {
         if (installing) return 1;
         return s.assets ? (4 + (s.texturesMissing ? 1 : 0) + 1) / 2 : 0;
