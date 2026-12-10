@@ -1,0 +1,32 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net9.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>SlySdk</AssemblyName>
+    <ApplicationIcon>../../src/media/slyforge-app.ico</ApplicationIcon>
+    <Version>0.2.5</Version>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="AvalonEdit" Version="6.3.1.120" />
+    <PackageReference Include="HelixToolkit.Wpf" Version="3.1.2" />
+    <PackageReference Include="MoonSharp" Version="2.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="../../src/media/harbor-night.png" Link="Assets/harbor-night.png" />
+    <Resource Include="../../src/media/slyforge-logo.png" Link="Assets/slyforge-logo.png" />
+    <Resource Include="Lua.xshd" />
+    <Resource Include="Markdown.xshd" />
+    <Content Include="../../docs/SlyForge-Design-Kit/assets/models/*.glb" Link="Assets/Models/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../docs/SlyForge-Design-Kit/assets/textures/*.png" Link="Assets/Textures/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../src/help/*.md" Link="Assets/Help/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../SafeHouseBridge/bin/SlySafeHouseBridge.dll" Link="SlySafeHouseBridge.dll"
+             CopyToOutputDirectory="PreserveNewest" Condition="Exists('../SafeHouseBridge/bin/SlySafeHouseBridge.dll')"/>
+  </ItemGroup>
+
+</Project>
