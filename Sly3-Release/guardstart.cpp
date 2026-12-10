@@ -40,6 +40,7 @@ bool FGuardRunsCommands(LO* pguard, LO* pcmds);             // scptai.cpp: 0x171
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <limits>
 #include <unordered_map>
 
 void BindLoPartsTable(ALO* palo, int c, uint32_t vaTable);  // loaders.cpp: orig 0x1A64E8
@@ -944,9 +945,9 @@ struct INITKINDMETHODS
             const GUARD* pg = PguardFromLo(plo);
             if (!pg) return r;
             std::shared_ptr<CPair> head, tail;
-            // (Sly 3: the scripts see Sly 3's indices (guard3.cpp), highest first)
+            // The authored scripts read the higher Sly 3 states too, including a ridden guard (65).
             std::vector<int> an3;
-            for (int i = 0x2E; i >= 0; --i)
+            for (int i = std::numeric_limits<decltype(pg->grfState)>::digits - 1; i >= 0; --i)
                 if (pg->grfState & GrfStateBit(i))
                     if (const int n3 = IstateGuard3FromIstate2(i); n3 >= 0) an3.push_back(n3);
             std::sort(an3.rbegin(), an3.rend());
@@ -1212,10 +1213,13 @@ struct INITKINDMETHODS
         // orig: 0x00103AB8 (EOPID 279, e.g. the guards' option 405): is state n in the guard's mask (0x209A68), a bool
         RegisterObjectMethod(0x103AB8, [](LO* p, const std::vector<CRef>& a) {
             const GUARD* pg = PguardFromLo(p);
+            // Scripts pass Sly 3 state indices. The native guard mask uses the mapped indices.
+            const int scriptState = NArg(a, 0);
+            const int nativeState = IstateGuard2FromIstate3(scriptState);
             CRef ref;
-            ref.SetBool(pg && FGuardState(pg, NArg(a, 0)) ? 1 : 0);
+            ref.SetBool(pg && FGuardState(pg, nativeState) ? 1 : 0);
             if (std::getenv("SLY2N_BOSSPRINT"))
-                std::printf("guard state? %d n %d (%zu args) mask 0x%llX -> %d\n", p ? p->oid : -1, NArg(a, 0), a.size(),
+                std::printf("guard state? %d n %d (%zu args) mask 0x%llX -> %d\n", p ? p->oid : -1, scriptState, a.size(),
                             pg ? (unsigned long long)pg->grfState : 0ull, ref.m_bool);
             return ref;
         });
