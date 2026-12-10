@@ -11,6 +11,9 @@ The samples use original authoring files. Open an editable `.slyn` in the Window
 | [Fragment shader](shaders/CanalPulse.frag) | [Standalone WebGL preview](shaders/preview.html) | Animated cyan lines with a visible compile result |
 | [Texture pack manifest](texture-pack/mod.json) | **Textures** in the native SDK and **Playtest** | Runtime texture replacement for an atlas in your connected installation |
 | [Venice Bouncer](world/Build-VenicePatch.ps1) and [Splice fixture](world/valid.splice) | Native SDK and SafeHouse PAL native editor | A locally built map patch and a native script syntax check |
+| [Pirates ship workshop](pirates/) | SafeHouse PAL native editor | A source recipe that applies JSON placement and maximum-health settings to a stock galleon |
+
+See the [Sly 3 runtime API specification](../docs/Runtime-Mod-API.md) for the engine entry points, planned project starters and the checks each new in-game capability needs before shipping.
 
 ## Mission, preload and JSON
 
