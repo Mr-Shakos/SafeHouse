@@ -88,6 +88,10 @@ def binary_gltf(parts, texture=None):
         gltf["images"] = [{"uri": "data:image/png;base64," + base64.b64encode(texture).decode()}]
         gltf["textures"] = [{"source": 0}]
 
+    return pack_glb(gltf, binary)
+
+
+def pack_glb(gltf, binary):
     encoded = json.dumps(gltf, separators=(",", ":"), allow_nan=False).encode("utf-8")
     encoded += b" " * (-len(encoded) % 4)
     return (

@@ -8,7 +8,8 @@
     <UseWPF>true</UseWPF>
     <AssemblyName>SlySdk</AssemblyName>
     <ApplicationIcon>../../src/media/slyforge-app.ico</ApplicationIcon>
-    <Version>0.2.5</Version>
+    <Version>0.2.5-alpha.1</Version>
+    <SafeHouseBridgePath Condition="'$(SafeHouseBridgePath)' == ''">../SafeHouseBridge/bin/SlySafeHouseBridge.dll</SafeHouseBridgePath>
   </PropertyGroup>
 
   <ItemGroup>
@@ -25,8 +26,8 @@
     <Content Include="../../docs/SlyForge-Design-Kit/assets/models/*.glb" Link="Assets/Models/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../docs/SlyForge-Design-Kit/assets/textures/*.png" Link="Assets/Textures/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../src/help/*.md" Link="Assets/Help/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="../SafeHouseBridge/bin/SlySafeHouseBridge.dll" Link="SlySafeHouseBridge.dll"
-             CopyToOutputDirectory="PreserveNewest" Condition="Exists('../SafeHouseBridge/bin/SlySafeHouseBridge.dll')"/>
+    <Content Include="$(SafeHouseBridgePath)" Link="SlySafeHouseBridge.dll"
+             CopyToOutputDirectory="PreserveNewest" Condition="Exists('$(SafeHouseBridgePath)')"/>
   </ItemGroup>
 
 </Project>

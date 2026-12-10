@@ -1,9 +1,14 @@
-param([string] $MakeNsis, [string] $SafeHouse = (Join-Path $PSScriptRoot '../../..'))
+param(
+    [string] $MakeNsis,
+    [string] $SafeHouse = (Join-Path $PSScriptRoot '../../..'),
+    [string] $OutputDirectory = (Join-Path $PSScriptRoot '../release/native')
+)
 $ErrorActionPreference = 'Stop'
-$root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
-$release = Join-Path $root 'release/native'
+$release = [IO.Path]::GetFullPath($OutputDirectory)
 $project = Join-Path $PSScriptRoot 'SlySdk.Native/SlySdk.Native.csproj'
 $version = ([xml](Get-Content -LiteralPath $project -Raw)).SelectSingleNode('/Project/PropertyGroup/Version').InnerText
+$fileVersion = ([version]($version -split '[-+]', 2)[0]).ToString(3) + '.0'
+$productName = if ($version -match '-alpha(?:\.|$)') { 'SlyForge SDK Alpha' } else { 'SlyForge SDK' }
 $publish = Join-Path $release "publish-$version"
 if (!$MakeNsis) {
     $normal = Get-Command makensis.exe -ErrorAction SilentlyContinue
@@ -15,8 +20,10 @@ if (!$MakeNsis) {
 }
 if (!$MakeNsis) { throw 'Geef de locatie van makensis.exe met -MakeNsis op.' }
 
-& (Join-Path $PSScriptRoot 'Build-SafeHouseBridge.ps1') -SafeHouse $SafeHouse
-dotnet publish $project -c Release -r win-x64 --self-contained true -o $publish --nologo
+$bridgeDirectory = Join-Path $release 'bridge'
+$bridge = & (Join-Path $PSScriptRoot 'Build-SafeHouseBridge.ps1') -SafeHouse $SafeHouse -OutputDirectory $bridgeDirectory
+$artifacts = Join-Path $release 'build'
+dotnet publish $project -c Release -r win-x64 --self-contained true --artifacts-path $artifacts -o $publish "-p:SafeHouseBridgePath=$($bridge.FullName)" --nologo
 if ($LASTEXITCODE -ne 0) { throw 'Native publicatie mislukt.' }
 $resolved = (Resolve-Path -LiteralPath $publish).Path
 $base = (Resolve-Path -LiteralPath $release).Path + '\'
@@ -36,6 +43,6 @@ $lines += foreach ($folder in $items | Where-Object PSIsContainer | Sort-Object 
 }
 $lines | Set-Content -LiteralPath $removeList -Encoding ascii
 $installer = Join-Path $release "Sly-SDK-$version-Setup.exe"
-& $MakeNsis "/DPUBLISH=$publish" "/DREMOVE_LIST=$removeList" "/DOUTFILE=$installer" "/DVERSION=$version" (Join-Path $PSScriptRoot 'installer.nsi')
+& $MakeNsis "/DPUBLISH=$publish" "/DREMOVE_LIST=$removeList" "/DOUTFILE=$installer" "/DVERSION=$version" "/DFILE_VERSION=$fileVersion" "/DPRODUCT_NAME=$productName" (Join-Path $PSScriptRoot 'installer.nsi')
 if ($LASTEXITCODE -ne 0) { throw 'Installer build mislukt.' }
 Get-Item -LiteralPath $installer

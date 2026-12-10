@@ -1,4 +1,7 @@
-param([string] $SafeHouse = (Join-Path $PSScriptRoot '../../..'))
+param(
+    [string] $SafeHouse = (Join-Path $PSScriptRoot '../../..'),
+    [string] $OutputDirectory = (Join-Path $PSScriptRoot 'SafeHouseBridge/bin')
+)
 
 $ErrorActionPreference = 'Stop'
 $SafeHouse = (Resolve-Path -LiteralPath $SafeHouse).Path
@@ -10,7 +13,7 @@ $install = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Com
 if (!$install) { throw 'MSVC C++ Build Tools ontbreekt.' }
 
 $dev = Join-Path $install 'Common7/Tools/VsDevCmd.bat'
-$output = Join-Path $PSScriptRoot 'SafeHouseBridge/bin'
+$output = [IO.Path]::GetFullPath($OutputDirectory)
 $null = New-Item -ItemType Directory -Force -Path $output
 $build = Join-Path $output 'build.cmd'
 $source = Join-Path $PSScriptRoot 'SafeHouseBridge/world_bridge.cpp'
@@ -22,6 +25,6 @@ if errorlevel 1 exit /b 1
 cd /d "$output"
 cl /nologo /std:c++20 /utf-8 /EHsc /O2 /MT /LD /DNOMINMAX /I"$SafeHouse\editor\core" /I"$SafeHouse\Libraries\include" "$source" "$worldSource" /link /OUT:"$dll"
 "@ | Set-Content -LiteralPath $build -Encoding ascii
-& $build
+& $build | Write-Host
 if ($LASTEXITCODE -ne 0) { throw 'Bouwen van de SafeHouse-bridge is mislukt.' }
 Get-Item -LiteralPath $dll

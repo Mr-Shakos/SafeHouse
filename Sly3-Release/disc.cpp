@@ -329,6 +329,7 @@ void CDisc::ResolveModFiles()
 {
     namespace fs = std::filesystem;
     m_mpModPath.clear();
+    m_setMod.clear();
     m_aidPackage.clear();
     m_mpCustomTask.clear();
     m_adirModRoots.clear();
@@ -345,6 +346,7 @@ void CDisc::ResolveModFiles()
             if (!e.is_regular_file()) continue;
             const std::string rel = cane::utf8(e.path().lexically_relative(dirRoot).generic_u8string());
             if (rel.rfind(std::string(cane::mods::kPackagesFolder) + "/", 0) == 0) continue;   // (the packages themselves)
+            m_setMod.insert(rel);
             m_mpModPath[rel] = cane::utf8(e.path());
         }
     };
@@ -378,7 +380,7 @@ void CDisc::ResolveModFiles()
     for (const std::string& id : m_aidPackage) std::printf("mods: package %s\n", id.c_str());
 }
 
-// The converted files: extraction_manifest.json's files by their disc sector, the mods folder's files over them.
+// The converted files: the manifest's files by disc sector, with packages and loose mods over them.
 bool CDisc::FOpenConverted(const std::string& dir, std::string& error)
 {
     namespace fs = std::filesystem;
@@ -410,18 +412,19 @@ bool CDisc::FOpenConverted(const std::string& dir, std::string& error)
             error = dir + ": unknown Sly 3 executable in the extraction manifest";
             return false;
         }
+        // Package compatibility depends on the region recognized from the original executable.
+        std::ifstream inElf(root / cane::path(m_szExe), std::ios::binary);
+        if (!inElf)
+        {
+            error = dir + ": the executable " + m_szExe + " is missing";
+            return false;
+        }
+        std::vector<uint8_t> elf;
+        elf.assign(std::istreambuf_iterator<char>(inElf), std::istreambuf_iterator<char>());
+        if (!FRecognize(m_szExe, std::move(elf), dir, error)) return false;
+        ResolveModFiles();
         m_afile.clear();
         m_mpsectorWorldName.clear();
-        // the mods folder's files (relative paths as the manifest spells them, "/" separated)
-        std::set<std::string> asetMod;
-        if (!m_dirMods.empty() && fs::is_directory(cane::path(m_dirMods)))
-            for (const auto& e : fs::recursive_directory_iterator(cane::path(m_dirMods), fs::directory_options::skip_permission_denied))
-#ifdef __SWITCH__
-                // (the Switch: no canonical paths on the SD card's file system)
-                if (e.is_regular_file()) asetMod.insert(cane::utf8(e.path().lexically_relative(cane::path(m_dirMods)).generic_u8string()));
-#else
-                if (e.is_regular_file()) asetMod.insert(cane::utf8(fs::relative(e.path(), cane::path(m_dirMods)).generic_u8string()));
-#endif
         // Music/ and Movies/ files also match by their number: "Music/28.wav" or "Music/28 My Song.wav" replaces
         // "Music/28 Paris.wav" (the names may change between converter versions and differ between discs); a movie's
         // sound tracks too ("Movies/French/2062.wav")
@@ -439,12 +442,12 @@ bool CDisc::FOpenConverted(const std::string& dir, std::string& error)
             return dir + "/" + std::to_string(std::stoul(name.substr(0, std::min<std::size_t>(n, 9)))) + ext;
         };
         std::map<std::string, std::string> mpnumberMod;
-        for (const std::string& rel : asetMod)
+        for (const std::string& rel : m_setMod)
             if (const std::string k = keyOfNumber(rel); !k.empty()) mpnumberMod.emplace(k, rel);
         // the mods folder's file for an installed path: the same path, else the same number
         auto relModOf = [&](const std::string& relIn) -> std::string {
             const std::string rel = relIn.rfind("@languages/", 0) == 0 ? "Languages/" + relIn.substr(11) : relIn;
-            if (asetMod.count(rel)) return rel;
+            if (m_mpModPath.count(rel)) return rel;
             if (const std::string k = keyOfNumber(rel); !k.empty())
                 if (const auto it = mpnumberMod.find(k); it != mpnumberMod.end()) return it->second;
             return "";
@@ -486,7 +489,7 @@ bool CDisc::FOpenConverted(const std::string& dir, std::string& error)
                 if (ent.fParts)
                 {
                     const std::string dirParts = rel.substr(0, rel.rfind('/') + 1) + "World/";
-                    for (auto it = asetMod.lower_bound(dirParts); it != asetMod.end() && it->compare(0, dirParts.size(), dirParts) == 0; ++it) ++m_cmod;
+                    for (auto it = m_setMod.lower_bound(dirParts); it != m_setMod.end() && it->compare(0, dirParts.size(), dirParts) == 0; ++it) ++m_cmod;
                 }
             }
             // the other formats the game reads at the same path: a dialog line as WAV or FLAC, and the PS2 formats of
@@ -504,7 +507,7 @@ bool CDisc::FOpenConverted(const std::string& dir, std::string& error)
                 }
             if (!relMod.empty())
             {
-                ent.path = cane::utf8(cane::path(m_dirMods) / cane::path(relMod));
+                ent.path = m_mpModPath.at(relMod);
                 ent.fMod = true;
                 ++m_cmod;
             }
@@ -523,7 +526,7 @@ bool CDisc::FOpenConverted(const std::string& dir, std::string& error)
                         if (relPartMod.empty() && !std::strcmp(prefix, "audio")) relPartMod = relModOf(withExt(relPart, ext));
                     if (!relPartMod.empty()) ++m_cmod;
                     ent.mppart[prefix + std::to_string(p.at(key).get<uint32_t>())] =
-                        relPartMod.empty() ? cane::utf8(pathInstalled(relPart)) : cane::utf8(cane::path(m_dirMods) / cane::path(relPartMod));
+                        relPartMod.empty() ? cane::utf8(pathInstalled(relPart)) : m_mpModPath.at(relPartMod);
                 }
             };
             addParts("audio", "track", "audio");
@@ -539,32 +542,14 @@ bool CDisc::FOpenConverted(const std::string& dir, std::string& error)
             m_afile.emplace_back(f.at("sector").get<uint32_t>(), std::move(ent));
         }
         std::sort(m_afile.begin(), m_afile.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
-        m_setMod = std::move(asetMod);
     }
     catch (const std::exception& e)
     {
         error = dir + "/extraction_manifest.json: " + e.what();
         return false;
     }
-    std::vector<uint8_t> elf;
-    {
-        std::ifstream in(root / cane::path(m_szExe), std::ios::binary);
-        if (!in)
-        {
-            error = dir + ": the executable " + m_szExe + " is missing";
-            return false;
-        }
-        elf.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
-    }
-    if (!FRecognize(m_szExe, std::move(elf), dir, error)) return false;
     m_path = dir;
     m_fConverted = true;
-    {
-        // (the mod folders for textures / text / languages; this layout's own mod files stay as found above)
-        std::set<std::string> setKeep = m_setMod;
-        ResolveModFiles();
-        m_setMod = std::move(setKeep);
-    }
     if (m_cmod) std::printf("mods: %d files from %s\n", m_cmod, m_dirMods.c_str());
     return true;
 }
@@ -806,8 +791,6 @@ void CDisc::OpenWorldParts(const std::string& dir)
         if (m.value("format", "") != "sly3-worlds") return;
         // the mod files (relative, "/" separated; the packages' and the loose folder's, ResolveModFiles): a part at the
         // same path replaces it; Worlds/<name>.brx (a whole world, decompressed) replaces the world
-        std::set<std::string> asetMod;
-        for (const auto& [rel, path] : m_mpModPath) asetMod.insert(rel);
         int cmod = 0;
         for (const auto& w : m.at("worlds"))
         {
@@ -817,24 +800,23 @@ void CDisc::OpenWorldParts(const std::string& dir)
             ent.fParts = true;
             ent.path = cane::utf8(root / cane::path(ent.rel));
             const std::string relBrx = "Worlds/" + w.value("name", std::string()) + ".brx";
-            if (asetMod.count(relBrx))
+            if (const auto it = m_mpModPath.find(relBrx); it != m_mpModPath.end())
             {
                 ent.fParts = false;
                 ent.fMod = ent.fDecompressed = true;
-                ent.path = m_mpModPath.at(relBrx);
+                ent.path = it->second;
                 ++cmod;
             }
             else
             {
                 const std::string dirParts = ent.rel.substr(0, ent.rel.rfind('/') + 1);
-                for (auto it = asetMod.lower_bound(dirParts); it != asetMod.end() && it->compare(0, dirParts.size(), dirParts) == 0; ++it) ++cmod;
+                for (auto it = m_setMod.lower_bound(dirParts); it != m_setMod.end() && it->compare(0, dirParts.size(), dirParts) == 0; ++it) ++cmod;
             }
             // (the world's name, SzWorldName: a disc image's installation has no extraction manifest to name it; the
             // packages' custom tasks and the text mods' "worlds" name worlds so)
             if (const std::string name = w.value("name", std::string()); !name.empty()) m_mpsectorWorldName.try_emplace(w.at("sector").get<uint32_t>(), name);
             m_mpsectorWorldParts[w.at("sector").get<uint32_t>()] = std::move(ent);
         }
-        m_setMod = std::move(asetMod);
         m_dirWorldParts = dir;
         std::printf("world parts: %zu worlds from %s%s\n", m_mpsectorWorldParts.size(), cane::utf8(root / "Worlds").c_str(),
                     cmod ? (", " + std::to_string(cmod) + " mod files").c_str() : "");
@@ -865,33 +847,40 @@ std::vector<uint8_t> CDisc::ReadWorldParts(const FK& fk, bool fReduced) const
     // (format 3) a world's parts put back together (worldparts.h): each part the mods folder's, else the installed one
     if (const FILEENT* pent = m_fConverted ? PentFind(fk.isector) : pentParts; pent && pent->fParts)
     {
-        nlohmann::json index;
-        {
-            std::ifstream in(cane::path(pent->path));
-            if (!in) throw std::runtime_error("cannot read " + pent->path);
-            in >> index;
-        }
         const std::string relDir = pent->rel.substr(0, pent->rel.rfind('/') == std::string::npos ? 0 : pent->rel.rfind('/'));
         std::vector<uint8_t> ab;
         std::string error;
         const std::filesystem::path root = cane::path(m_fConverted ? m_path : m_dirWorldParts);
-        const std::set<int> setDrop = fReduced ? SetLevelGroups(index) : std::set<int>();
-        const PFNKEEPOBJ pfnKeep = setDrop.empty() ? PFNKEEPOBJ() : PFNKEEPOBJ([](const WORLDOBJREC& r) { return FCidDerivedFrom(r.cid, S3CID(6)); });
+        auto ravel = [&](bool fMods) {
+            try
+            {
+                const std::string indexPath = fMods ? pent->path : cane::utf8(root / cane::path(pent->rel));
+                std::ifstream in(cane::path(indexPath));
+                if (!in) throw std::runtime_error("cannot read " + indexPath);
+                nlohmann::json index;
+                in >> index;
+                const std::set<int> setDrop = fReduced ? SetLevelGroups(index) : std::set<int>();
+                const PFNKEEPOBJ pfnKeep = setDrop.empty() ? PFNKEEPOBJ() : PFNKEEPOBJ([](const WORLDOBJREC& r) { return FCidDerivedFrom(r.cid, S3CID(6)); });
+                const auto* psetDrop = setDrop.empty() ? nullptr : &setDrop;
+                if (m_pfnPartRead)  // the map editor reads its project over the installed world
+                    return FRavelWorldFrom(index, m_pfnPartRead, ab, error, pfnKeep, psetDrop, relDir);
+                return FRavelWorld(index, relDir, [&](const std::string& rel) {
+                    if (fMods)
+                        if (const auto it = m_mpModPath.find(rel); it != m_mpModPath.end()) return it->second;
+                    return cane::utf8(root / cane::path(rel));
+                }, ab, error, pfnKeep, psetDrop);
+            }
+            catch (const std::exception& e)
+            {
+                error = e.what();
+                return false;
+            }
+        };
         if (m_pfnPartRead)
         {
-            // (the map editor: its project's parts over the installation's, no mods)
-            if (!FRavelWorldFrom(index, m_pfnPartRead, ab, error, pfnKeep, setDrop.empty() ? nullptr : &setDrop, relDir))
-                throw std::runtime_error(pent->rel + ": " + error);
-            return ab;
+            if (!ravel(false)) throw std::runtime_error(pent->rel + ": " + error);
         }
-        auto ravel = [&](bool fMods) {
-            return FRavelWorld(index, relDir, [&](const std::string& rel) {
-                if (fMods && !m_fConverted)
-                    if (const auto it = m_mpModPath.find(rel); it != m_mpModPath.end()) return it->second;   // (a package's or the loose folder's)
-                return fMods && m_setMod.count(rel) ? cane::utf8(cane::path(m_dirMods) / cane::path(rel)) : cane::utf8(root / cane::path(rel));
-            }, ab, error, pfnKeep, setDrop.empty() ? nullptr : &setDrop);
-        };
-        if (!ravel(true))
+        else if (!ravel(true))
         {
             // (a mod's part that does not compile, a script's typo: said, and the world loads as installed)
             std::fprintf(stderr, "mods: %s: %s: the world loads without its mods\n", pent->rel.c_str(), error.c_str());

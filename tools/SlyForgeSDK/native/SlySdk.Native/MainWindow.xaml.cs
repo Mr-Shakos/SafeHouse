@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -59,9 +60,12 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         localization = new UiLocalization(Shell);
-        var version = typeof(MainWindow).Assembly.GetName().Version!.ToString(3);
-        SdkVersion.Text = $"SDK {version} · Windows WPF";
-        WelcomeVersion.Text = $"v{version}";
+        var assembly = typeof(MainWindow).Assembly;
+        var version = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0]
+            ?? assembly.GetName().Version!.ToString(3);
+        bool alpha = version.Contains("-alpha", StringComparison.OrdinalIgnoreCase);
+        SdkVersion.Text = alpha ? $"Alpha · SDK {version}" : $"SDK {version} · Windows WPF";
+        WelcomeVersion.Text = alpha ? $"Alpha · v{version}" : $"v{version}";
         gizmo = new ViewportGizmo(Viewport);
         lua = LoadHighlighting("Lua.xshd");
         markdown = LoadHighlighting("Markdown.xshd");

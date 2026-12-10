@@ -2,8 +2,13 @@ Unicode true
 !include "MUI2.nsh"
 !include "LogicLib.nsh"
 
-Name "Sly SDK"
+Name "${PRODUCT_NAME}"
 OutFile "${OUTFILE}"
+VIProductVersion "${FILE_VERSION}"
+VIAddVersionKey "ProductName" "${PRODUCT_NAME}"
+VIAddVersionKey "FileDescription" "${PRODUCT_NAME} Setup"
+VIAddVersionKey "ProductVersion" "${VERSION}"
+VIAddVersionKey "FileVersion" "${FILE_VERSION}"
 InstallDir "$LOCALAPPDATA\Programs\Sly SDK"
 InstallDirRegKey HKCU "Software\SlySDK" "InstallDirectory"
 RequestExecutionLevel user
@@ -16,12 +21,12 @@ SetCompressor zlib
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "English"
 
-Section "Sly SDK"
+Section "${PRODUCT_NAME}"
     SetOutPath "$INSTDIR"
     File /r "${PUBLISH}\*.*"
     WriteUninstaller "$INSTDIR\Uninstall.exe"
     WriteRegStr HKCU "Software\SlySDK" "InstallDirectory" "$INSTDIR"
-    WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\SlySDK" "DisplayName" "Sly SDK"
+    WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\SlySDK" "DisplayName" "${PRODUCT_NAME}"
     WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\SlySDK" "DisplayVersion" "${VERSION}"
     WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\SlySDK" "UninstallString" '$\"$INSTDIR\Uninstall.exe$\"'
     WriteRegStr HKCU "Software\Classes\.slyn\OpenWithProgids" "SlySDK.Project" ""

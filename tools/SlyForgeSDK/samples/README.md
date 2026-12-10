@@ -1,11 +1,13 @@
 # SlyForge SDK source samples
 
-The samples are original authoring files. Each example uses one of three places to run it: the native Windows SDK, the matching SafeHouse runtime, or a standalone preview. No original game files are included.
+The samples use original authoring files. Open an editable `.slyn` in the Windows SDK, import a playable `.sly3mod` in SafeHouse, or open a standalone preview in your browser. The SlyForge SDK alpha release includes the ready-to-open showcase. Game world edits are generated from your own extracted installation.
 
 | Sample | Where to try it | Result |
 |---|---|---|
 | [Mission](mission/scripts/Mission.lua), [preload](mission/scripts/Preload.lua), [JSON](mission/data/Mission.json) | **Scripts** in the native SDK and the local [MoonSharp runner](mission/Check-Mission.ps1) | Valid source and an objective sequence driven by sample events |
+| [Harbor Workshop and Canal Canopies](showcase/build_art.py) | **Open project** in the native SDK | A dock, a skiff, a rigged robot with a look-around clip, a UV-mapped crate, and the original fabric art |
 | [Object, boat and character](models/build_samples.py) | **Assets → Import GLB** in the native SDK | Three editable project assets and a PNG for material or texture-pack experiments |
+| [Environment Lab](environment/) | Standalone WebGL | Water, sky, fog, lighting, lightning and editable GLSL |
 | [Fragment shader](shaders/CanalPulse.frag) | [Standalone WebGL preview](shaders/preview.html) | Animated cyan lines with a visible compile result |
 | [Texture pack manifest](texture-pack/mod.json) | **Textures** in the native SDK and **Playtest** | Runtime texture replacement for an atlas in your connected installation |
 | [Venice Bouncer](world/Build-VenicePatch.ps1) and [Splice fixture](world/valid.splice) | Native SDK and SafeHouse PAL native editor | A locally built map patch and a native script syntax check |
@@ -35,6 +37,21 @@ python .\models\build_samples.py .\generated
 - **Dock robot** is a static character blockout, with named meshes for body, faceplate and limbs. Import `dock-robot.glb` and inspect the scale and parts. To practice rigging, open the GLB in Blender, build an armature, skin the limbs and export the rigged result. The SDK keeps the file and previews the static mesh. Playable behavior and animation in Sly 3 need native integration.
 
 The Harbor project template brings six more sample meshes from the [design kit](../docs/SlyForge-Design-Kit/README.md). See the [model guide](../src/help/Models.en.md) for export settings and limits.
+
+## Harbor Workshop and Canal Canopies
+
+Open `Havenatelier.slyn` from the alpha showcase. Select the boat, robot or crates in **Scene** to inspect their placement. Under **Assets**, select `dock-robot` and enable **Skeleton**. The asset includes six named joints and the `Lookout` animation. The rig editor can export a modified GLB. The **Scripts** workspace opens the same editable Lua, preload and JSON files used by the mission sample runner.
+
+To regenerate the meshes and fabric from source, use Python 3 with Pillow installed. Run the second command after the first to include the crate and its albedo in the same folder.
+
+```powershell
+python .\models\build_samples.py .\generated
+python .\showcase\build_art.py .\generated
+```
+
+`Canal-Canopies.slyn` maps the generated `canal-canopy.png` to `64x64_6c8f881b0469d6e7.png`. In a matching PAL or USA installation, the replacement changes the foreground red awnings in Venice (`v_ext`) to turquoise and gold. Use **Assets → Textures** to inspect or edit the mapped PNG. Export the texture pack and use SafeHouse's mod manager to enable it.
+
+The workshop scene, rig and standard Lua callbacks run in the SDK or the companion runner. Bringing the robot to life as a Sly 3 actor would require a native model and gameplay adapter.
 
 ## Shader
 
