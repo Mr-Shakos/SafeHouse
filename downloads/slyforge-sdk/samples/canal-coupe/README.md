@@ -37,6 +37,8 @@ For your own GLB, name the body node `chassis` and the wheel nodes `wheel_front_
 
 ## What the sample uses
 
+Open the shared [VehicleSettings.json](VehicleSettings.json) on GitHub to see the settings used in both the PAL and USA projects. To change them, open the `.slyn` and edit **Vehicle settings** or `data/vehicles/VehicleSettings.json` in SlyForge.
+
 | File in the editable project | Purpose |
 | --- | --- |
 | `data/ModelBuilder/Canal-Coupe.json` | Model Builder source for the parts, materials, mount points and door motion |

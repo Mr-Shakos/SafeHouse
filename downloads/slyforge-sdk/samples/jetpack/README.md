@@ -30,6 +30,8 @@ Open **Values form** on the project overview to edit values through the sampleâ€
 
 ## Read the source
 
+Open the shared [jetpack.json](jetpack.json) on GitHub to see the settings used in both the PAL and USA projects. To change them, open the `.slyn` and edit **Jetpack JSON** in SlyForge.
+
 | File in the editable project | What it does |
 | --- | --- |
 | `gadget-definitions/jetpack.json` | Selects the `jetpack` behavior and defines fuel, heat, thrust, translated text, sound files and the model attachment. |
