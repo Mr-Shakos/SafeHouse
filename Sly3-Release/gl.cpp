@@ -342,7 +342,7 @@ void GLSHADER::Init(const char* vertexFile, const char* fragmentFile)
     m_fFullScreen = !std::strcmp(vertexFile, "shadowcombine.vert");
 }
 
-bool GL::FInit(int w, int h, bool fVisible, const char* title, std::string& error)
+bool GL::FInit(int w, int h, bool fVisible, const char* title, std::string& error, bool forceOpenGL)
 {
     if (!cane::initGlfw()) { error = "glfwInit failed (no display?)"; return false; }
     cane::input::installJoystickCallback();
@@ -357,7 +357,7 @@ bool GL::FInit(int w, int h, bool fVisible, const char* title, std::string& erro
     width = w;
     height = h;
     // (renderer.h) Vulkan when it is chosen and starts: the GL calls below then run on it; otherwise OpenGL
-    window = PwindowVulkan(w, h, fVisible, title);
+    window = forceOpenGL ? nullptr : PwindowVulkan(w, h, fVisible, title);
     if (!window) window = createWindow(5);
     std::string contextFailure;
 #if defined(__linux__) && !defined(__ANDROID__)

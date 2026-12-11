@@ -72,7 +72,7 @@ internal static class GltfMaterialEdit
         return WriteDocument(document, oldJsonSize, root);
     }
 
-    private static JsonObject ReadDocument(byte[] document, out int jsonSize)
+    internal static JsonObject ReadDocument(byte[] document, out int jsonSize)
     {
         if (document.Length < 20 || !document.AsSpan().StartsWith("glTF"u8) || !document.AsSpan(16, 4).SequenceEqual("JSON"u8))
             throw new InvalidDataException("Invalid binary glTF (.glb).");
@@ -81,7 +81,7 @@ internal static class GltfMaterialEdit
         return JsonNode.Parse(document.AsSpan(20, jsonSize))!.AsObject();
     }
 
-    private static byte[] WriteDocument(byte[] document, int oldJsonSize, JsonObject root)
+    internal static byte[] WriteDocument(byte[] document, int oldJsonSize, JsonObject root)
     {
         var json = JsonSerializer.SerializeToUtf8Bytes(root);
         var padded = checked((json.Length + 3) & ~3);

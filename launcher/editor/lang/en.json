@@ -6,6 +6,10 @@
   "script": "latin"
  },
  "strings": {
+  "Author": "Author",
+  "Enabled": "Enabled",
+  "Disabled": "Disabled",
+  "Mod details": "Mod details",
   "Could not import the mod: %s": "Could not import the mod: %s",
   " and %d more": " and %d more",
   "%.2f s (Dialog/lengths.json)": "%.2f s (Dialog/lengths.json)",

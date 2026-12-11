@@ -16,16 +16,18 @@ internal sealed class ScriptCompletion
     private readonly TextEditor editor;
     private readonly Func<bool> isJson;
     private readonly Func<bool> isEnglish;
+    private readonly Func<bool> isRuntimeSource;
     private CompletionWindow? active;
 
-    internal ScriptCompletion(TextEditor editor, Func<bool> isJson, Func<bool> isEnglish)
+    internal ScriptCompletion(TextEditor editor, Func<bool> isJson, Func<bool> isEnglish, Func<bool> isRuntimeSource, Func<bool>? canComplete = null)
     {
         this.editor = editor;
         this.isJson = isJson;
         this.isEnglish = isEnglish;
+        this.isRuntimeSource = isRuntimeSource;
         editor.PreviewKeyDown += (_, args) =>
         {
-            if (args.Key != Key.Space || Keyboard.Modifiers != ModifierKeys.Control || editor.IsReadOnly) return;
+            if (args.Key != Key.Space || Keyboard.Modifiers != ModifierKeys.Control || editor.IsReadOnly || canComplete?.Invoke() == false) return;
             args.Handled = true;
             Show();
         };
@@ -45,9 +47,10 @@ internal sealed class ScriptCompletion
         var json = isJson();
         var prefix = Regex.Match(prefixText, json ? @"[A-Za-z_][A-Za-z0-9_]*$" : @"[A-Za-z_][A-Za-z0-9_.]*$").Value;
         var keywords = json ? JsonValues : Keywords;
+        var api = json ? [] : isRuntimeSource() ? ScriptApi.Lua.Concat(ScriptApi.WorldReady) : ScriptApi.Lua;
         var local = Identifiers.Matches(editor.Text).Cast<Match>().Select(match => match.Value).Distinct(StringComparer.Ordinal);
         var rows = keywords.Select(word => new Suggestion(word, json ? "JSON literal" : "Lua keyword"))
-            .Concat(json ? [] : ScriptApi.Lua.Select(entry => new Suggestion(entry.Name,
+            .Concat(api.Select(entry => new Suggestion(entry.Name,
                 $"{entry.Signature}\n{(isEnglish() ? entry.English : entry.Dutch)}")))
             .Concat(local.Where(word => !keywords.Contains(word)).Select(word => new Suggestion(word, isEnglish() ? "In this file" : "In huidig bestand")))
             .DistinctBy(item => item.Text, StringComparer.Ordinal)

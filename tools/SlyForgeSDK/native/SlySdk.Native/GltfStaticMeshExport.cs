@@ -32,6 +32,16 @@ internal static class GltfStaticMeshExport
                     writer.Write((float)point.Z);
                 }
             }, [bounds.X, bounds.Y, bounds.Z], [bounds.X + bounds.SizeX, bounds.Y + bounds.SizeY, bounds.Z + bounds.SizeZ]);
+            if (geometry.Normals.Count == points.Count)
+                attributes["NORMAL"] = AddAccessor(5126, points.Count, "VEC3", 34962, () =>
+                {
+                    foreach (var normal in geometry.Normals)
+                    {
+                        writer.Write((float)normal.X);
+                        writer.Write((float)normal.Y);
+                        writer.Write((float)normal.Z);
+                    }
+                });
             if (geometry.TextureCoordinates.Count == points.Count)
                 attributes["TEXCOORD_0"] = AddAccessor(5126, points.Count, "VEC2", 34962, () =>
                 {

@@ -6,6 +6,10 @@
   "script": "japanese"
  },
  "strings": {
+  "Author": "作者",
+  "Enabled": "有効",
+  "Disabled": "無効",
+  "Mod details": "MODの詳細",
   "Could not import the mod: %s": "MODをインポートできませんでした: %s",
   "%d files: the text, %d dubs and cutscene sounds (%d of them WAV); %s before converting.": "%d 個のファイル: テキスト、吹き替えとムービー音声 %d 個（うち WAV %d 個）。変換前 %s。",
   "%d of %d WAV dubs converted to FLAC.": "WAV 吹き替え %d / %d 個を FLAC に変換しました。",

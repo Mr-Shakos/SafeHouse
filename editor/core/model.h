@@ -81,6 +81,8 @@ struct Scene {
 
 // .glb / .gltf / .fbx by the extension. Images referenced by the file are decoded (PNG / JPEG, embedded or beside it).
 bool load(const fs::path& path, Scene& scene, std::string& error);
+// Decodes only active-scene triangle geometry from a self-contained static GLB (up to 32 MiB).
+bool loadStaticGlb(const fs::path& path, std::size_t maxTriangles, Scene& scene, std::string& error);
 // A binary glTF 2.0 file: every mesh as one node (skinned meshes with the skeleton's joints), materials with their
 // images as PNG, the animations as joint channels. Joints are written as translation / rotation / scale (animated nodes
 // may not carry a matrix); a skeleton with one root joint names it as the skin's "skeleton".

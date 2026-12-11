@@ -39,18 +39,21 @@ public static class SafeHouseTexturePack
         return match.Success && int.TryParse(match.Groups[1].Value, out _) && int.TryParse(match.Groups[2].Value, out _);
     }
 
-    public static void Save(string filename, JsonObject sourceManifest, IReadOnlyDictionary<string, byte[]> replacements)
+    public static void Save(string filename, JsonObject sourceManifest, IReadOnlyDictionary<string, byte[]> replacements,
+        byte[]? cover = null)
     {
         ArgumentNullException.ThrowIfNull(sourceManifest);
         ArgumentNullException.ThrowIfNull(replacements);
-        if (replacements.Count is 0 or > 8191)
-            throw new InvalidDataException("Een texturepakket moet tussen 1 en 8.191 vervangingen bevatten.");
+        var maxReplacements = cover is null ? 8191 : 8190;
+        if (replacements.Count == 0 || replacements.Count > maxReplacements)
+            throw new InvalidDataException($"Een texturepakket moet tussen 1 en {maxReplacements:N0} vervangingen bevatten.");
 
         var manifest = CreateManifest(sourceManifest);
+        SafeHouseModCover.SetManifest(manifest, cover);
         var metadata = Encoding.UTF8.GetBytes(manifest.ToJsonString(ManifestJson) + "\n");
 
         var files = new SortedDictionary<string, byte[]>(StringComparer.Ordinal);
-        long size = metadata.Length;
+        long size = metadata.Length + (cover?.LongLength ?? 0L);
         foreach (var (basename, bytes) in replacements)
         {
             if (!IsTextureName(basename))
@@ -79,6 +82,7 @@ public static class SafeHouseTexturePack
                 using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
                 {
                     WriteEntry(archive, "mod.json", metadata, CompressionLevel.Fastest);
+                    SafeHouseModCover.WriteEntry(archive, cover);
                     foreach (var (name, bytes) in files)
                         WriteEntry(archive, "files/Textures/" + name, bytes, CompressionLevel.NoCompression);
                 }
@@ -109,7 +113,7 @@ public static class SafeHouseTexturePack
         var id = RequiredText(source, "id", 64);
         if (!Id.IsMatch(id) || id.EndsWith('.') || DeviceName.IsMatch(id))
             throw new InvalidDataException("Ongeldige SafeHouse-pakket-id.");
-        return new JsonObject
+        var manifest = new JsonObject
         {
             ["format"] = "safehouse-mod",
             ["format_version"] = 1,
@@ -121,6 +125,10 @@ public static class SafeHouseTexturePack
             ["author"] = RequiredText(source, "author", 120),
             ["description"] = RequiredText(source, "description", 16000, allowEmpty: true)
         };
+        if (source["category"] is JsonValue entry && entry.TryGetValue<string>(out var category)
+            && !string.IsNullOrWhiteSpace(category) && category.Length <= 64)
+            manifest["category"] = category;
+        return manifest;
     }
 
     private static void WriteEntry(ZipArchive archive, string name, byte[] bytes, CompressionLevel compression)

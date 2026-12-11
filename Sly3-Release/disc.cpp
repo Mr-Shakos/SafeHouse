@@ -331,6 +331,7 @@ void CDisc::ResolveModFiles()
     m_mpModPath.clear();
     m_setMod.clear();
     m_aidPackage.clear();
+    m_modLuaSources.clear();
     m_mpCustomTask.clear();
     m_adirModRoots.clear();
     auto addTasks = [&](const cane::mods::Manifest& pkg) {
@@ -350,17 +351,19 @@ void CDisc::ResolveModFiles()
             m_mpModPath[rel] = cane::utf8(e.path());
         }
     };
+    auto addPackage = [&](const cane::mods::Manifest& pkg) {
+        addRoot(pkg.filesDir());
+        m_aidPackage.push_back(pkg.id);
+        addTasks(pkg);
+        std::erase_if(m_modLuaSources, [&](const auto& source) { return source.first == pkg.id; });
+        if (pkg.hasLua()) m_modLuaSources.emplace_back(pkg.id, cane::utf8(pkg.luaPath()));
+    };
     const char* const szRegion = m_region == DISCREGION::Europe ? "Europe" : m_region == DISCREGION::Japan ? "Japan" : "USA";
     if (m_fDiscoverPackages && !m_dirMods.empty())
     {
         const cane::mods::Resolved r = cane::mods::discover(cane::path(m_dirMods) / cane::mods::kPackagesFolder, "sly3", szRegion, 0);
         for (const std::string& msg : r.messages) std::fprintf(stderr, "mods: package %s\n", msg.c_str());
-        for (const cane::mods::Manifest& pkg : r.packages)
-        {
-            addRoot(pkg.filesDir());
-            m_aidPackage.push_back(pkg.id);
-            addTasks(pkg);
-        }
+        for (const cane::mods::Manifest& pkg : r.packages) addPackage(pkg);
     }
     if (!m_dirMods.empty()) addRoot(cane::path(m_dirMods));
     for (const std::string& dirPkg : m_adirPackagesExtra)
@@ -373,9 +376,7 @@ void CDisc::ResolveModFiles()
             std::fprintf(stderr, "mods: package %s: skipped, %s\n", pkg.id.c_str(), why.c_str());
             continue;
         }
-        addRoot(pkg.filesDir());
-        m_aidPackage.push_back(pkg.id);
-        addTasks(pkg);
+        addPackage(pkg);
     }
     for (const std::string& id : m_aidPackage) std::printf("mods: package %s\n", id.c_str());
 }

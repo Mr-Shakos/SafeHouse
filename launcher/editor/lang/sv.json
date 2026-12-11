@@ -6,6 +6,10 @@
   "script": "latin"
  },
  "strings": {
+  "Author": "Upphovsperson",
+  "Enabled": "Aktiverad",
+  "Disabled": "Inaktiverad",
+  "Mod details": "Moddetaljer",
   "Could not import the mod: %s": "Kunde inte importera modden: %s",
   "%d files: the text, %d dubs and cutscene sounds (%d of them WAV); %s before converting.": "%d filer: texten, %d dubbningar och filmljud (%d av dem WAV); %s före konvertering.",
   "%d of %d WAV dubs converted to FLAC.": "%d av %d WAV-dubbningar konverterade till FLAC.",

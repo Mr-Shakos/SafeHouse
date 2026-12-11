@@ -828,6 +828,9 @@ int desktop(cane::LauncherBackend& backend, const ui::fixtures::Options* fixture
     gameLogos.clear();
     developerPictures.clear();
     for (auto& picture : ui::images().developers) picture = nullptr;
+#ifdef CANE_LAUNCHER_EDITOR
+    editorPage.releaseGraphics();
+#endif
     ImGui_ImplOpenGL3_Shutdown();
     ImGui_ImplGlfw_Shutdown();
     ImGui::DestroyContext();

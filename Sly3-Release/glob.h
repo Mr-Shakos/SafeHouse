@@ -93,6 +93,7 @@ struct SUBGLOB
     uint32_t cvtx = 0;
     uint32_t firstIndex = 0;        // triangles in GLOB::aindex
     uint32_t indexCount = 0;
+    uint32_t ishdFile = 0;          // shader index in the owning group's Graphics.bin
     // Renderer cache (render.cpp): the passes' GL states for one shader / SAA frame (checked against its owner, so
     // a copied SUBGLOB builds its own).
     mutable struct SUBGLOBGPU* pgpu = nullptr;

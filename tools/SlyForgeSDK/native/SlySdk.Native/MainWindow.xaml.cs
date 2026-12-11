@@ -3,6 +3,7 @@ using System.Globalization;
 using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
@@ -42,6 +43,7 @@ public partial class MainWindow : Window
     private readonly Dictionary<string, ImageSource> thumbnails = new(StringComparer.OrdinalIgnoreCase);
     private readonly Brush checker = MakeChecker();
     private readonly IHighlightingDefinition lua;
+    private readonly IHighlightingDefinition splice;
     private readonly IHighlightingDefinition markdown;
     private readonly ViewportGizmo gizmo;
     private readonly UiLocalization localization;
@@ -59,6 +61,16 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        OverviewPane.ActionRequested += Run;
+        OutputPane.LocationRequested += location => Try(() =>
+        {
+            if (projectSession != location.ProjectSession || project?.Entries.ContainsKey(location.File) != true) return;
+            OpenText(location.File);
+            EditorJump(location.Line);
+        });
+        ScriptGraphPane.JumpRequested += EditorJump;
+        ScriptGraphPane.ActiveFunctionChanged += SelectCaretFunction;
+        InitializeLuaDebugger();
         localization = new UiLocalization(Shell);
         var assembly = typeof(MainWindow).Assembly;
         var version = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0]
@@ -68,6 +80,7 @@ public partial class MainWindow : Window
         WelcomeVersion.Text = alpha ? $"Alpha · v{version}" : $"v{version}";
         gizmo = new ViewportGizmo(Viewport);
         lua = LoadHighlighting("Lua.xshd");
+        splice = LoadHighlighting("Splice.xshd");
         markdown = LoadHighlighting("Markdown.xshd");
         settings = LoadSettings();
         if (IsSmokeTest()) settings = new Settings();
@@ -80,6 +93,7 @@ public partial class MainWindow : Window
         };
         PreviewKeyDown += (_, e) =>
         {
+            if (TryToolbarShortcut(e)) return;
             if (e.Key == Key.F1 && Keyboard.Modifiers == ModifierKeys.None)
             {
                 e.Handled = true;
@@ -99,9 +113,15 @@ public partial class MainWindow : Window
                 Run("playtest");
                 return;
             }
-            if (Keyboard.Modifiers != ModifierKeys.Control) return;
-            if (e.Key == Key.F && (InAssetLibrary || current == "worlds"))
+            if (Keyboard.Modifiers == ModifierKeys.None && TryLuaDebuggerKey(e.Key))
             {
+                e.Handled = true;
+                return;
+            }
+            if (Keyboard.Modifiers != ModifierKeys.Control) return;
+            if (e.Key == Key.F && (InAssetLibrary || current is "worlds" or "scripts"))
+            {
+                if (restoreWorkspaceLayout is not null) ToggleEditorFocus();
                 var search = current == "worlds" && !showingWorldMap ? WorldObjectQuery : BrowserQuery;
                 search.Focus();
                 search.SelectAll();
@@ -113,9 +133,20 @@ public partial class MainWindow : Window
             e.Handled = true;
             Run(action);
         };
-        CodeEditor.TextArea.Caret.PositionChanged += (_, _) => CodePosition.Text = $"Ln {CodeEditor.TextArea.Caret.Line}, Col {CodeEditor.TextArea.Caret.Column}   UTF-8";
-        _ = new ScriptCompletion(CodeEditor, () => sourcePath?.EndsWith(".json", StringComparison.Ordinal) == true, () => settings.Language == "en");
-        Closing += (_, args) => { if (!ConfirmClose()) args.Cancel = true; };
+        CodeEditor.TextArea.Caret.PositionChanged += (_, _) =>
+        {
+            var caret = CodeEditor.TextArea.Caret;
+            CodePosition.Text = $"Ln {caret.Line}, Col {caret.Column}   UTF-8";
+            if (current == "scripts" && !loadingCode) ScriptGraphPane.SelectLine(caret.Line);
+        };
+        CodeEditor.Options.HighlightCurrentLine = true;
+        CodeEditor.TextArea.TextView.CurrentLineBackground = (Brush)FindResource("Selected");
+        CodeEditor.TextArea.TextView.CurrentLineBorder = null;
+        _ = new ScriptCompletion(CodeEditor, () => sourcePath is { } path && !IsLuaSource(path),
+            () => settings.Language == "en", () => sourcePath == SafeHouseLuaMods.ProjectSource,
+            () => !IsSpliceDocument && sourcePath is { } path && !IsNativeSource(path));
+        Closing += CloseAfterWorldEditor;
+        Closed += (_, _) => { scriptPreviewRequest?.Cancel(); StopNativeWorld(); };
         ready = true;
         ApplyPreferences();
         RefreshHome();
@@ -134,7 +165,27 @@ public partial class MainWindow : Window
                     switch (args[index])
                     {
                         case "--smoke-world-edits": await SmokeWorldEdits(output); break;
+                        case "--smoke-world-meshes":
+                            await SmokeWorldMeshes(output, args.Skip(index + 2).FirstOrDefault());
+                            break;
                         case "--smoke-rig": await SmokeRig(output); break;
+                        case "--smoke-assets": await SmokeAssets(output); break;
+                        case "--smoke-texturepack": await SmokeTexturePack(output); break;
+                        case "--smoke-script-panels": await SmokeScriptPanels(output); break;
+                        case "--smoke-splice": await SmokeOriginalSplice(output, args[index + 2], args[index + 3]); break;
+                        case "--smoke-splice-symbols": await SmokeOriginalSplice(output, args[index + 2], args[index + 3], symbolsOnly: true); break;
+                        case "--smoke-native-world-snapshot": await SmokeNativeWorldSnapshot(output, args[index + 2], args[index + 3], args[index + 4]); break;
+                        case "--smoke-native-world-view": await SmokeNativeWorldView(output, args[index + 2]); break;
+                        case "--smoke-project-creation": await SmokeProjectCreation(output); break;
+                        case "--smoke-lua-mod":
+                            await SmokeLuaMod(output, args[index + 2], args[index + 3]);
+                            break;
+                        case "--smoke-lua-debugger":
+                            await SmokeLuaDebugger(output, args[index + 2]);
+                            break;
+                        case "--smoke-workbench":
+                            await SmokeWorkbench(output, args.Skip(index + 2).FirstOrDefault());
+                            break;
                         default: await Smoke(output); break;
                     }
                     modified = false;
@@ -190,17 +241,25 @@ public partial class MainWindow : Window
         switch (action)
         {
             case "home": Show("home"); break;
+            case "overview": Show("overview"); break;
+            case "metadata": EditProjectMetadata(); break;
             case "new": NewProject(); break;
             case "open":
                 if (ConfirmClose() && OpenFile(T("Sly SDK-project of mod", "Sly SDK project or mod"),
                     T("Sly-projecten|*.slyn;*.sly3mod;*.zip", "Sly projects|*.slyn;*.sly3mod;*.zip")) is string file) Open(file);
                 break;
-            case "save": Save(false); break;
+            case "save":
+                if (nativeWorldSession is { Ready: true, Dirty: true }) CompleteNativeWorldAction("save");
+                else Save(false);
+                break;
             case "export":
-                if (worldEdits.Count > 0) ExportWorldMod();
+                if (nativeWorldSession is { Ready: true, Dirty: true }) CompleteNativeWorldAction("export");
+                else if (HasLuaMod) ExportLuaMod();
+                else if (worldEdits.Count > 0 || HasSpliceEdits || SafeHouseNativeWorldProject.HasSaved(project)) ExportWorldMod();
                 else if (textureMappings.Count > 0) ExportTexturePack();
                 else Save(true);
                 break;
+            case "runtime-lua": OpenLuaModStarter(); break;
             case "export-sdk-project": Save(true); break;
             case "scene": case "assets": case "textures": case "scripts": case "docs": case "worlds": Show(action); break;
             case "characters":
@@ -214,11 +273,12 @@ public partial class MainWindow : Window
             case "mission": OpenText(ScriptFiles[0]); break;
             case "preload": OpenText(ScriptFiles[1]); break;
             case "json": OpenText(ScriptFiles[2]); break;
+            case "import-script": ImportScript(); break;
             case "copy": CopyExample(); break;
             case "snippet":
                 if (!CodeEditor.IsReadOnly)
                 {
-                    var template = sourcePath?.EndsWith(".json", StringComparison.Ordinal) == true
+                    var template = sourcePath is { } path && !IsLuaSource(path)
                         ? "\"objective\": { \"id\": \"arrival\", \"complete\": false }"
                         : "\nlocal function on_event(context)\n  return context\nend\n";
                     CodeEditor.Document.Insert(CodeEditor.CaretOffset, template);
@@ -231,25 +291,40 @@ public partial class MainWindow : Window
             case "position": if (selected is not null) XPos.Focus(); break;
             case "rotation": if (selected is not null) YRot.Focus(); break;
             case "scale": if (selected is not null) Size.Focus(); break;
-            case "undo": ChangeHistory(false); break;
-            case "redo": ChangeHistory(true); break;
+            case "undo": if (!TryNativeHistory("undo")) ChangeHistory(false); break;
+            case "redo": if (!TryNativeHistory("redo")) ChangeHistory(true); break;
             case "validate": Validate(); break;
             case "playtest": StartPlaytest(); break;
+            case "lua-debug-start": StartLuaDebugger(); break;
+            case "lua-debug-breakpoint": ToggleLuaBreakpoint(); break;
+            case "lua-debug-continue": ResumeLuaDebugger(false); break;
+            case "lua-debug-step": ResumeLuaDebugger(true); break;
+            case "lua-debug-stop": CancelScriptPreview(); break;
             case "focus-editor": ToggleEditorFocus(); break;
             case "game-refresh": RefreshInstallations(); break;
             case "game-browse": BrowseInstallation(); break;
-            case "world-map": ShowWorldTab(map: true); break;
-            case "world-objects": ShowWorldTab(map: false); break;
+            case "world-live": Show("worlds"); ShowNativeWorldTab(); break;
+            case "browse-worlds": BrowseWorlds(); break;
+            case "world-live-save": SaveActiveNativeWorld(); break;
+            case "world-map":
+                Show("worlds");
+                ShowWorldTab(map: true);
+                if (WorldPreviewImage.Source is null && worldRender is null) worldPreviewTask = LoadWorldPreview(force: false);
+                break;
+            case "world-objects": Show("worlds"); ShowWorldTab(map: false); break;
             case "world-preview-refresh": RefreshWorldPreview(); break;
             case "world-preview-edit": worldPreviewTask = LoadWorldPreview(force: true, withEdits: true); break;
             case "world-edit-move": QueueWorldMove(); break;
             case "world-edit-undo": RemoveLastWorldMove(); break;
-            case "world-edit-export": ExportWorldMod(); break;
+            case "world-edit-export":
+                if (HasLuaMod) ExportLuaMod();
+                else ExportWorldMod();
+                break;
             case "smaller": ChangeScale(-1); break;
             case "larger": ChangeScale(1); break;
             case "default-font": settings.FontSize = 12; ApplyPreferences(); WriteSettings(); break;
             case "language-nl": case "language-en": settings.Language = action[^2..]; ApplyPreferences(); WriteSettings(); break;
-            case "clear": ConsoleRows.Items.Clear(); break;
+            case "clear": OutputPane.Clear(); break;
             case "rgba": case "r": case "g": case "b": case "a": TextureChannel(action); break;
             case "choose-image-editor": ChooseImageEditor(); break;
             case "texture-import": ImportTexture(); break;
@@ -269,8 +344,11 @@ public partial class MainWindow : Window
             case "material-apply": ApplySavedTexture(GetMaterialEdit()); break;
             case "rig-apply": ApplyRigJoint(); break;
             case "rig-export": ExportRigModel(); break;
+            default:
+                if (action.StartsWith(ScriptFileAction, StringComparison.Ordinal)) OpenText(action[ScriptFileAction.Length..]);
+                break;
         }
-    });
+    }, action is "validate" or "playtest" or "export" or "export-sdk-project" or "texture-export" or "world-edit-export");
 
     private bool InAssetLibrary => current is "assets" or "textures";
 
@@ -278,35 +356,52 @@ public partial class MainWindow : Window
     {
         if (current == "worlds" && page == "worlds") return;
         var previousPage = current;
+        if (previousPage == "assets" && page != "assets") SetRigTimelineSource(null);
         var wasLibrary = InAssetLibrary;
         if (previousPage != page && restoreWorkspaceLayout is not null) ToggleEditorFocus();
-        if (current == "worlds" && page != "worlds") CancelWorldRender();
+        if (previousPage == "worlds")
+        {
+            if (LiveWorldVisible) RestoreWorldInspector();
+            CancelWorldRender();
+        }
         gizmo.Detach();
         current = page;
+        UpdateToolbarSelection();
+        SetScriptOutputLayout(page == "scripts", previousPage == "worlds");
         Hub.Visibility = page == "home" ? Visibility.Visible : Visibility.Collapsed;
         Workspace.Visibility = page == "home" ? Visibility.Collapsed : Visibility.Visible;
         UpdateEditorFocusButton();
-        if (wasLibrary != InAssetLibrary || (page == "docs") != (previousPage == "docs"))
+        if (previousPage == "overview" || page == "overview") SetOverviewLayout(page == "overview");
+        if (page == "overview")
+        {
+            RefreshProjectOverview();
+            SelectWorkspaceInTree(page);
+            return;
+        }
+        if (previousPage == "overview" || wasLibrary != InAssetLibrary || (page == "docs") != (previousPage == "docs"))
         {
             BrowserColumn.Width = InAssetLibrary ? new GridLength(.78, GridUnitType.Star) : new GridLength(page == "docs" ? 247 : 184);
             PreviewColumn.Width = new GridLength(1, GridUnitType.Star);
         }
         if (page == "home") { RefreshHome(); return; }
         SceneWorkspace.Visibility = page is "scene" or "assets" ? Visibility.Visible : Visibility.Collapsed;
+        CharacterSourcePreview.Visibility = Visibility.Collapsed;
         TextureWorkspace.Visibility = page == "textures" ? Visibility.Visible : Visibility.Collapsed;
         WorldWorkspace.Visibility = page == "worlds" ? Visibility.Visible : Visibility.Collapsed;
         CodeWorkspace.Visibility = page is "scripts" or "docs" ? Visibility.Visible : Visibility.Collapsed;
+        WorkspaceTabTitle.Visibility = page == "scripts" ? Visibility.Collapsed : Visibility.Visible;
+        ScriptTabs.Visibility = page == "scripts" ? Visibility.Visible : Visibility.Collapsed;
         AssetCategories.Visibility = AssetFooter.Visibility = AssetTiles.Visibility = InAssetLibrary ? Visibility.Visible : Visibility.Collapsed;
-        BrowserRows.Visibility = InAssetLibrary ? Visibility.Collapsed : Visibility.Visible;
+        BrowserRows.Visibility = InAssetLibrary || page == "scripts" ? Visibility.Collapsed : Visibility.Visible;
+        ScriptFilesList.Visibility = ScriptResults.Visibility = page == "scripts" ? Visibility.Visible : Visibility.Collapsed;
         GalleryButtons.Visibility = InAssetLibrary ? Visibility.Visible : Visibility.Collapsed;
         GalleryImport.Visibility = GalleryAdd.Visibility = SurfacePreview.Visibility = page == "assets" ? Visibility.Visible : Visibility.Collapsed;
         ImportTextureButton.Visibility = page == "textures" ? Visibility.Visible : Visibility.Collapsed;
         AssetSourcePanel.Visibility = InAssetLibrary ? Visibility.Visible : Visibility.Collapsed;
-        PalMeshSourcePicker.Visibility = page == "assets" ? Visibility.Visible : Visibility.Collapsed;
-        if (previousPage != page && InAssetLibrary)
+        if (InAssetLibrary && (previousPage != page || BrowsingOriginalCharacters))
         {
             selecting = true;
-            AssetSource.SelectedIndex = 0;
+            AssetSource.SelectedIndex = 1;
             selecting = false;
         }
         GameTexturePages.Visibility = Visibility.Collapsed;
@@ -321,7 +416,7 @@ public partial class MainWindow : Window
             "assets" or "textures" => "Preview",
             "scripts" => "‹/›  Script Editor",
             "docs" => "≡  SDK.md",
-            "worlds" => T("▦  Wereldcatalogus", "▦  World browser"),
+            "worlds" => T("Wereldeditor", "Level editor"),
             _ => "◇  " + T("Scène-editor", "Scene editor")
         };
         selecting = true;
@@ -329,17 +424,16 @@ public partial class MainWindow : Window
         selecting = false;
         TransformPanel.Visibility = Visibility.Collapsed;
         TextureMappingPanel.Visibility = page == "textures" ? Visibility.Visible : Visibility.Collapsed;
-        TextureMappingStatus.Text = T($"{textureMappings.Count} game-textures gekoppeld", $"{textureMappings.Count} game textures mapped");
-        SymbolRows.Visibility = page == "scripts" ? Visibility.Visible : Visibility.Collapsed;
-        InspectorHeading.Text = page == "scripts" ? T("Symbolen", "Symbols") : "Inspector";
-        InspectorName.Text = "";
-        InspectorDetails.Text = "";
-        var lastWorld = activeWorld;
-        if (page == "worlds") ResetWorldSelection();
+        if (page == "textures") RefreshTexturePackRows();
+        SymbolPanel.Visibility = page == "scripts" ? Visibility.Visible : Visibility.Collapsed;
+        InspectorHeading.Text = "Inspector";
+        InspectorName.Visibility = InspectorDetails.Visibility = page == "scripts" ? Visibility.Collapsed : Visibility.Visible;
+        InspectorName.Text = InspectorDetails.Text = "";
         if (page is "scripts" or "docs")
         {
-            if (page == "scripts" && project is null) StartProject("Nieuw project", "Creator", false);
-            UseText(page == "docs" ? null : sourcePath ?? ScriptFiles[0]);
+            if (page == "scripts" && project is null) StartProject(T("Nieuw project", "New project"), "Creator", false, includeSourceExamples: false);
+            if (page == "scripts") UpdateScriptWorkspaceLanguage();
+            UseText(page == "docs" ? null : sourcePath ?? ProjectScriptPaths().FirstOrDefault());
         }
         if (page == "scene") DrawScene();
         if (InAssetLibrary)
@@ -348,7 +442,16 @@ public partial class MainWindow : Window
             ClearAssetPreview();
         }
         RefreshBrowser();
-        if (page == "worlds") SelectDefaultWorld(lastWorld);
+        if (page == "worlds")
+        {
+            DisplayWorld(activeWorld);
+            if (LiveWorldVisible && nativeWorldSession is not null) SetNativeWorldLayout();
+            else
+            {
+                ShowWorldTab(showingWorldMap);
+            }
+        }
+        SelectWorkspaceInTree(page);
     }
 
     private void UpdateLibraryLabels()
@@ -363,6 +466,7 @@ public partial class MainWindow : Window
         };
         BrowserPlaceholder.Text = current switch
         {
+            "assets" when BrowsingOriginalCharacters => T("Zoek personages…", "Search characters…"),
             "assets" => T("Zoek modellen…", "Search meshes…"),
             "textures" => T("Zoek textures…", "Search textures…"),
             "scripts" => T("Zoek in scripts…", "Search scripts…"),
@@ -370,12 +474,11 @@ public partial class MainWindow : Window
             _ => T("Zoeken…", "Search…")
         };
         System.Windows.Automation.AutomationProperties.SetName(BrowserQuery, BrowserPlaceholder.Text);
-        bool characters = current == "assets" && AssetSource.SelectedIndex == 2;
+        var characters = BrowsingOriginalCharacters;
         MeshesCategory.Style = (Style)FindResource(current == "assets" && !characters ? "Primary" : typeof(Button));
         TexturesCategory.Style = (Style)FindResource(current == "textures" ? "Primary" : typeof(Button));
         CharactersCategory.Style = (Style)FindResource(characters ? "Primary" : typeof(Button));
         CharactersCategory.Content = T("Personages", "Characters");
-        CharacterAssetChoice.Content = T("Lokale PAL-personages", "Local PAL characters");
         CharacterAssetChoice.Visibility = current == "assets" ? Visibility.Visible : Visibility.Collapsed;
         GalleryImport.Content = T("＋ Importeer GLB", "＋ Import GLB");
         GalleryAdd.Content = T("Voeg toe aan scène", "Add to scene");
@@ -389,83 +492,28 @@ public partial class MainWindow : Window
         TextureEditButton.Content = T("Bewerk in foto-editor…", "Edit in image editor…");
         ImportTextureButton.Content = T("＋ Importeer PNG…", "＋ Import PNG…");
         ChooseImageEditorMenu.Header = T("Foto-editor kiezen…", "Choose image editor…");
-        AssetLibraryChoice.Content = current == "assets" ? T("Project, SDK en getextureerde PAL-modellen", "Project, SDK and textured PAL models")
-            : T("Project en SDK", "Project and SDK");
-        GameAssetChoice.Content = current == "assets" ? T("Lokale PAL-meshexports", "Local PAL mesh exports")
-            : T("Originele SafeHouse-textures", "Original SafeHouse textures");
-        PalMeshSourcePicker.ToolTip = T("Kies map met PAL-meshexports", "Choose folder with PAL mesh exports");
+        UpdateTexturePackLabels();
+        UpdateAssetSourceLabels();
         AssetInspectorHeading.Text = T("Eigenschappen", "Properties");
     }
 
-    private void NewProject()
-    {
-        if (!ConfirmClose()) return;
-        var dialog = new Window { Owner = this, Title = T("Nieuw modproject", "New mod project"), Width = 430, SizeToContent = SizeToContent.Height,
-            ResizeMode = ResizeMode.NoResize, WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = (Brush)FindResource("Panel"), Foreground = Foreground };
-        var panel = new StackPanel { Margin = new Thickness(18) };
-        dialog.Content = panel;
-        panel.Children.Add(new TextBlock { Text = T("Project maken", "Create project"), FontSize = 21, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 12) });
-        panel.Children.Add(new TextBlock { Text = T("Naam", "Name") });
-        var name = new TextBox { Text = T("Havenproject", "Harbor project"), MaxLength = 80, Margin = new Thickness(0, 3, 0, 8) }; panel.Children.Add(name);
-        panel.Children.Add(new TextBlock { Text = T("Maker", "Author") });
-        var author = new TextBox { Text = Environment.UserName, MaxLength = 80, Margin = new Thickness(0, 3, 0, 8) }; panel.Children.Add(author);
-        panel.Children.Add(new TextBlock { Text = T("Projectsjabloon", "Project template") });
-        var template = new ComboBox
-        {
-            ItemsSource = new[] { T("Oefenscène · Harbor Workshop", "Practice scene · Harbor Workshop"),
-                T("Leeg project", "Blank project"), T("Eerste speelbare mod · texture", "First playable mod · texture") },
-            SelectedIndex = 0, Margin = new Thickness(0, 3, 0, 6)
-        };
-        panel.Children.Add(template);
-        var hint = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = (Brush)FindResource("Muted"),
-            Margin = new Thickness(0, 0, 0, 12) };
-        panel.Children.Add(hint);
-        var create = new Button { Content = T("Project maken", "Create project"), IsDefault = true, Style = (Style)FindResource("Primary"), HorizontalAlignment = HorizontalAlignment.Right };
-        const string sampleTarget = "128x128_000daebd420aebeb.png";
-        var textureExampleAvailable = activeInstallation is { } demoGame
-            && File.Exists(Path.Combine(demoGame.DataDirectory, "Textures", sampleTarget));
-        void DescribeTemplate()
-        {
-            create.IsEnabled = template.SelectedIndex != 2 || textureExampleAvailable;
-            hint.Text = template.SelectedIndex switch
-            {
-                0 => T("Open een ingerichte scène met modellen om plaatsing, materialen en projectexport te oefenen.", "Open a populated scene to practice placement, materials and project export."),
-                2 when textureExampleAvailable => T("Koppel een demo-PNG aan een bestaande gametextuur. Daarna kun je meteen F5 gebruiken.", "Map a demo PNG to an original game texture and press F5 to test it."),
-                2 => T("Kies eerst PAL of USA met geëxporteerde PNG-textures op het startscherm.", "First select PAL or USA with exported PNG textures on the welcome screen."),
-                _ => T("Begin met een lege scène en drie bewerkbare bronbestanden.", "Start with an empty scene and three editable source files.")
-            };
-        }
-        template.SelectionChanged += (_, _) => DescribeTemplate();
-        DescribeTemplate();
-        create.Click += (_, _) => { if (!string.IsNullOrWhiteSpace(name.Text) && !string.IsNullOrWhiteSpace(author.Text)) dialog.DialogResult = true; };
-        panel.Children.Add(create);
-        if (dialog.ShowDialog() != true) return;
-        StartProject(name.Text.Trim(), author.Text.Trim(), template.SelectedIndex == 0);
-        if (template.SelectedIndex == 2)
-        {
-            RegisterTextureMapping(sampleTarget, new BrowserItem("dark-wood-albedo", Path.Combine(Assets, "Textures", "dark-wood-albedo.png")));
-            Show("textures");
-            BrowserQuery.Text = sampleTarget;
-        }
-        else
-        {
-            Show("scene");
-            Dispatcher.InvokeAsync(FitModels, DispatcherPriority.Loaded);
-        }
-        Save(false);
-    }
-
-    private void StartProject(string name, string author, bool demo)
+    private void StartProject(string name, string author, bool demo, bool includeSourceExamples = true)
     {
         project = ProjectArchive.Create(name, author, "");
+        projectSession++;
+        ResetOverviewActivity();
+        ResetScriptDocuments();
         if (activeInstallation is { } installation) project.Manifest["regions"] = new JsonArray(installation.Region);
         projectPath = sourcePath = null;
         scene.Clear(); shapes.Clear(); thumbnails.Clear(); undo.Clear(); redo.Clear(); selected = null;
         textureMappings.Clear();
         worldEdits.Clear();
-        project.SetText(ScriptFiles[0], MissionTemplate);
-        project.SetText(ScriptFiles[1], "local Assets = {}\n\nfunction Assets.on_preload()\n    return { \"data/NativeScene.json\" }\nend\n\nreturn Assets\n");
-        project.SetText(ScriptFiles[2], "{\n  \"id\": \"harbor-demo\",\n  \"objectives\": [\"arrival\"]\n}\n");
+        if (includeSourceExamples)
+        {
+            project.SetText(ScriptFiles[0], MissionTemplate);
+            project.SetText(ScriptFiles[1], "local Assets = {}\n\nfunction Assets.on_preload()\n    return { \"data/NativeScene.json\" }\nend\n\nreturn Assets\n");
+            project.SetText(ScriptFiles[2], "{\n  \"id\": \"harbor-demo\",\n  \"objectives\": [\"arrival\"]\n}\n");
+        }
         if (demo)
         {
             AddDemo("stone-parapet.glb", "Stone parapet", -2.0, 0, -2.0, 90, 1);
@@ -511,8 +559,19 @@ public partial class MainWindow : Window
         project.SetText(TextureMapPath, JsonSerializer.Serialize(textureMappings, new JsonSerializerOptions { WriteIndented = true }));
         project.SetText("editor/session.json", JsonSerializer.Serialize(new { workspace = current, version = 1 }));
         project.Save(file, includeEditor: !export);
-        if (!export) { projectPath = file; modified = false; RegisterRecent(file, project.Name); }
-        Log($"{(export ? T("Mod geëxporteerd", "Mod exported") : T("Project opgeslagen", "Project saved"))} · {file}");
+        if (export)
+        {
+            RecordPackageExport(file);
+            LogBuild(T($"SDK-projectpakket geëxporteerd · {file}", $"SDK project package exported · {file}"));
+        }
+        else
+        {
+            projectPath = file;
+            modified = false;
+            RegisterRecent(file, project.Name);
+            RefreshProjectOverview();
+            Log(T($"Project opgeslagen · {file}", $"Project saved · {file}"));
+        }
     }
 
     private void Open(string file)
@@ -523,6 +582,9 @@ public partial class MainWindow : Window
         if (entities.Count == 0 && archive.Entries.ContainsKey("assets/scene.glb"))
             entities.Add(new SceneItem(Guid.NewGuid().ToString("N"), archive.Name, "assets/scene.glb", new Placement(0, 0, 0, 0, 1)));
         project = archive;
+        projectSession++;
+        ResetOverviewActivity();
+        ResetScriptDocuments();
         LoadWorldEdits();
         textureMappings.Clear();
         var storedMappings = archive.ReadText(TextureMapPath);
@@ -535,8 +597,24 @@ public partial class MainWindow : Window
         UpdatePlaytestControls();
         Title = $"Sly SDK — {archive.Name}";
         if (projectPath is not null) RegisterRecent(file, archive.Name);
-        UpdateTree(); Show("scene");
-        Dispatcher.InvokeAsync(FitModels, DispatcherPriority.Loaded);
+        ResetWorldSelection();
+        UpdateTree();
+        var savedGame = installedGames.FirstOrDefault(game => SafeHouseNativeWorldProject.Count(archive, game) > 0);
+        var savedWorld = savedGame?.Worlds.FirstOrDefault(world => SafeHouseNativeWorldProject.Count(archive, savedGame, world) > 0);
+        if (SafeHouseWorldEditorModule.IsInstalled && savedGame is not null && savedWorld is not null)
+        {
+            if (activeInstallation != savedGame) UseInstallation(savedGame);
+            Show("worlds");
+            OpenWorldSelection(savedWorld);
+            selecting = true;
+            try { SyncWorldBrowserSelection(); }
+            finally { selecting = false; }
+        }
+        else
+        {
+            Show(scene.Count > 0 ? "scene" : "overview");
+            if (scene.Count > 0) Dispatcher.InvokeAsync(FitModels, DispatcherPriority.Loaded);
+        }
         Log(T($"Project geopend · {archive.Name}", $"Project opened · {archive.Name}"));
     }
 
@@ -556,30 +634,84 @@ public partial class MainWindow : Window
 
     private void UpdateTree()
     {
-        var selection = (ProjectTree.SelectedItem as TreeViewItem)?.Tag as string;
         updatingProjectTree = true;
-        ProjectTree.Items.Clear();
-        var root = new TreeViewItem { Header = project?.Name ?? "Project", IsExpanded = true };
-        TreeViewItem folder(string label, bool expanded)
+        try
         {
-            var item = new TreeViewItem { Header = label, IsExpanded = expanded }; root.Items.Add(item); return item;
+            ProjectTree.Items.Clear();
+            var root = ExplorerNode(project?.Name ?? "Project", "FolderIcon", color: "Warning");
+            root.IsExpanded = true;
+            TreeViewItem Folder(string label, string icon)
+            {
+                var item = ExplorerNode(label, icon, color: "Muted");
+                item.IsExpanded = true;
+                root.Items.Add(item);
+                return item;
+            }
+
+            root.Items.Add(ExplorerNode(T("Projectoverzicht", "Project overview"), "OverviewIcon", "overview"));
+            worldTreeFolder = Folder(T("Werelden", "Worlds"), "WorldIcon");
+            worldTreeFolder.Items.Add(ExplorerNode(T("Open een level", "Open a level"), "SearchIcon", "browse-worlds",
+                T("Kies een origineel level uit de gekoppelde Sly 3-installatie.", "Choose an original level from the connected Sly 3 installation.")));
+            worldTreeFolder.Items.Add(ExplorerNode(T("Projectscène", "Project scene"), "MeshIcon", "scene",
+                T("Open de scène met je eigen projectmodellen.", "Open the scene with your project models.")));
+            activeLevelBranch = null;
+            UpdateActiveWorldTree();
+
+            var assets = Folder("Assets", "MeshIcon");
+            assets.Items.Add(ExplorerNode(T("Personages", "Characters"), "CharacterIcon", "characters"));
+            assets.Items.Add(ExplorerNode(T("Modellen", "Models"), "MeshIcon", "assets"));
+            assets.Items.Add(ExplorerNode(T("Texturen", "Textures"), "TextureIcon", "textures"));
+            var code = Folder("Scripts", "CodeIcon");
+            code.ContextMenu = CreateSourceMenu();
+            var files = ProjectScriptPaths().ToArray();
+            if (files.Length == 0) code.Items.Add(ExplorerNode(T("Scripteditor", "Script editor"), "CodeIcon", "scripts"));
+            foreach (var file in files)
+                code.Items.Add(ExplorerNode(Path.GetFileName(file), "DocumentIcon", ScriptFileAction + file, file));
+            var docs = Folder(T("Documentatie", "Documentation"), "BookIcon");
+            docs.Items.Add(ExplorerNode("SDK.md", "DocumentIcon", "docs"));
+            docs.Items.Add(ExplorerNode("API.md", "DocumentIcon", "help-api"));
+            ProjectTree.Items.Add(root);
         }
-        void entry(TreeViewItem parent, string label, string action)
+        finally { updatingProjectTree = false; }
+        SelectWorkspaceInTree(current);
+    }
+
+    private TreeViewItem? worldTreeFolder, activeLevelBranch;
+
+    private TreeViewItem ExplorerNode(string label, string icon, string? action = null, string? tooltip = null, string color = "AccentHover")
+    {
+        var item = new TreeViewItem
         {
-            var item = new TreeViewItem { Header = label, Tag = action, IsSelected = action == selection };
-            if (item.IsSelected) parent.IsExpanded = true;
-            parent.Items.Add(item);
+            Header = new ExplorerEntry(label, (Geometry)FindResource(icon), (Brush)FindResource(color)),
+            HeaderTemplate = (DataTemplate)ProjectTree.FindResource("ExplorerEntry"), Tag = action, ToolTip = tooltip ?? label
+        };
+        System.Windows.Automation.AutomationProperties.SetName(item, label);
+        return item;
+    }
+
+    private void UpdateActiveWorldTree()
+    {
+        if (worldTreeFolder is null || Equals(activeLevelBranch?.Tag, activeWorld)) return;
+        var updating = updatingProjectTree;
+        updatingProjectTree = true;
+        try
+        {
+            if (activeLevelBranch is not null) worldTreeFolder.Items.Remove(activeLevelBranch);
+            activeLevelBranch = null;
+            if (activeWorld is not { } world || activeInstallation is not { } game) return;
+            var level = ExplorerNode(world.Code, "WorldIcon", tooltip: $"{GameLabel(game)} · {world.Code}");
+            level.Tag = world;
+            level.IsExpanded = worldTreeFolder.IsExpanded = true;
+            if (WorldLiveTab.IsEnabled)
+                level.Items.Add(ExplorerNode(T("3D-editor", "3D editor"), "ViewportIcon", "world-live", WorldLiveTab.ToolTip as string));
+            level.Items.Add(ExplorerNode(T("Objecten", "Objects"), "ObjectsIcon", "world-objects",
+                T("Doorzoek wereldgroepen en open hun originele Splice-scripts.", "Search world groups and open their original Splice scripts.")));
+            if (File.Exists(game.RuntimePath))
+                level.Items.Add(ExplorerNode(T("Kaartpreview", "Map preview"), "TextureIcon", "world-map"));
+            worldTreeFolder.Items.Add(level);
+            activeLevelBranch = level;
         }
-        var world = folder(T("Werelden", "Worlds"), true);
-        entry(world, T("Projectscène", "Project scene"), "scene");
-        entry(world, T("Originele werelden", "Original worlds"), "worlds");
-        var assets = folder("Assets", true); entry(assets, T("GLB-modellen", "GLB models"), "assets"); entry(assets, "Textures", "textures");
-        var code = folder("Scripts", true); entry(code, "Mission.lua", "mission"); entry(code, "Preload.lua", "preload"); entry(code, "Mission.json", "json");
-        var docs = folder(T("Documentatie", "Documentation"), true);
-        entry(docs, "SDK.md", "docs");
-        entry(docs, "API.md", "help-api");
-        ProjectTree.Items.Add(root);
-        updatingProjectTree = false;
+        finally { updatingProjectTree = updating; }
     }
 
     private void NavigateTree(object sender, RoutedPropertyChangedEventArgs<object> e)
@@ -595,36 +727,19 @@ public partial class MainWindow : Window
         {
             IndexGameTextures();
         }
-        else if (BrowsingPalMeshes)
-        {
-            IndexPalMeshes();
-        }
-        else if (current == "assets" && AssetSource.SelectedIndex == 2)
-        {
-            AddPalModels();
-        }
+        else if (BrowsingPalMeshes || BrowsingOriginalCharacters) ReadLinkedGameModels();
         else if (InAssetLibrary)
         {
             bool meshes = current == "assets";
             var extension = meshes ? ".glb" : ".png";
-            var projectAssets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             if (project is not null)
             {
                 foreach (var path in project.Entries.Keys.Where(path => path.StartsWith("assets/", StringComparison.OrdinalIgnoreCase)
                     && path.EndsWith(extension, StringComparison.OrdinalIgnoreCase)).Order(StringComparer.OrdinalIgnoreCase))
                 {
-                    projectAssets.Add(path);
                     AddTile(Path.GetFileNameWithoutExtension(path), path, "Project", fromProject: true);
                 }
             }
-            foreach (var file in Directory.EnumerateFiles(Path.Combine(Assets, meshes ? "Models" : "Textures"), "*" + extension).Order(StringComparer.OrdinalIgnoreCase))
-            {
-                var name = Path.GetFileName(file);
-                var relative = (meshes ? "assets/models/" : "assets/textures/") + name;
-                if (projectAssets.Contains(relative)) continue;
-                AddTile(Path.GetFileNameWithoutExtension(name), file, "SDK");
-            }
-            if (meshes) AddPalModels();
         }
         else if (current == "scene") browser.AddRange(scene.Select(item => new BrowserItem(item.Name, item.Id)));
         else if (current == "worlds") browser.AddRange(GetWorlds().Select(world =>
@@ -640,13 +755,7 @@ public partial class MainWindow : Window
         browser.Add(item with { Thumbnail = AssetThumbnail(item) });
     }
 
-    private void AddPalModels()
-    {
-        foreach (var model in ReadPalModelCatalog())
-            AddTile(model.Label, model.Value, model.Source);
-    }
-
-    private List<BrowserItem> ReadPalModelCatalog()
+    private List<BrowserItem> ReadPalModelCatalog(IReadOnlySet<string> linkedWorlds)
     {
         var models = new List<BrowserItem>();
         var catalogRoot = Path.Combine(Local, "PAL Catalog");
@@ -659,9 +768,14 @@ public partial class MainWindow : Window
             {
                 if (!row.TryGetProperty("file", out var path) || !row.TryGetProperty("name", out var label)
                     || path.ValueKind != JsonValueKind.String || label.ValueKind != JsonValueKind.String) continue;
+                if (!MatchesPalCatalogSource(row, linkedWorlds)) continue;
                 var file = Path.GetFullPath(Path.Combine(catalogRoot, path.GetString()!));
                 if (Path.GetRelativePath(catalogRoot, file).StartsWith("..", StringComparison.Ordinal) || !File.Exists(file)) continue;
-                models.Add(new BrowserItem(label.GetString()!, file, Source: "Sly 3 PAL"));
+                if (!Path.GetExtension(file).Equals(".glb", StringComparison.OrdinalIgnoreCase)
+                    && !Path.GetExtension(file).Equals(".gltf", StringComparison.OrdinalIgnoreCase)) continue;
+                var target = row.GetProperty("target").GetString()!;
+                models.Add(new BrowserItem(label.GetString()!, file, Source: "Sly 3 PAL",
+                    CatalogTarget: target["sly3:pal:".Length..]));
             }
         });
         return models;
@@ -686,42 +800,26 @@ public partial class MainWindow : Window
             selecting = false;
             AssetTiles.SelectedItem = matches.FirstOrDefault(item => item.Value == previous?.Value) ?? matches.FirstOrDefault();
             if (matches.Length == 0) ClearAssetPreview();
-            AssetCount.Text = PagedAssetSource
-                ? (total == 0 ? "0" : $"{gameTexturePage * GameTexturePageSize + 1:N0}–{gameTexturePage * GameTexturePageSize + matches.Length:N0} / {total:N0}")
-                : $"{matches.Length} / {total} assets";
-            AssetEmpty.Text = BrowsingGameTextures && activeInstallation is null
-                ? T("Koppel SafeHouse op het startscherm om speltexturen te zien.", "Connect SafeHouse on the welcome screen to view game textures.")
-                : BrowsingGameTextures && gameTextureFiles.Length == 0
-                    ? T("Exporteer in SafeHouse de textures van deze installatie als PNG en open deze bron opnieuw.",
-                        "Export this installation's textures as PNG in SafeHouse, then reopen this source.")
-                : BrowsingPalMeshes && palMeshFiles.Count == 0
-                    ? T("Kies met ‘…’ een map met lokale PAL-meshexports.", "Use ‘…’ to choose a folder with local PAL mesh exports.")
-                    : T("Geen assets gevonden.", "No assets found.");
-            AssetEmpty.Visibility = matches.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+            assetMatchTotal = total;
+            UpdateAssetSummary(matches.Length);
             return;
         }
         selecting = true;
         if (current == "scripts")
         {
-            var found = new List<BrowserItem>();
-            foreach (var file in ScriptFiles)
-            {
-                if (query.Length == 0) { found.Add(new BrowserItem(Path.GetFileName(file), file)); continue; }
-                var lines = project?.ReadText(file).Split('\n') ?? [];
-                for (int line = 0; line < lines.Length && found.Count < 120; line++)
-                    if (lines[line].Contains(query, StringComparison.OrdinalIgnoreCase)) found.Add(new BrowserItem($"{Path.GetFileName(file)}:{line + 1}  {lines[line].Trim()}", file, line + 1));
-            }
-            BrowserRows.ItemsSource = found;
+            FilterScriptFiles(query);
         }
         else if (current == "docs")
         {
             BrowserRows.ItemsSource = browser.Where(item => HelpMatches(item, query)).ToArray();
             BrowserRows.SelectedItem = BrowserRows.Items.Cast<BrowserItem>().FirstOrDefault(item => item.Value == helpChapter);
         }
-        else BrowserRows.ItemsSource = browser.Where(item => item.Label.Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray();
+        else
+        {
+            BrowserRows.ItemsSource = browser.Where(item => item.Label.Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray();
+            if (current == "worlds") SyncWorldBrowserSelection();
+        }
         selecting = false;
-        if (current == "worlds" && BrowserRows.SelectedItem is null)
-            DisplayWorld(null);
     }
 
     private void SelectBrowser(object sender, SelectionChangedEventArgs e)
@@ -735,7 +833,8 @@ public partial class MainWindow : Window
             else if (InAssetLibrary)
             {
                 ClearAssetPreview();
-                if (current == "assets") PreviewAsset(item);
+                if (item.Actor is { } actor) DisplayCharacterSource(item, actor);
+                else if (current == "assets") PreviewAsset(item);
                 else LoadTexture(item);
             }
             else if (current == "scripts") { OpenText(item.Value); if (item.Line != 0) EditorJump(item.Line); }
@@ -794,9 +893,12 @@ public partial class MainWindow : Window
     private void ClearAssetPreview()
     {
         SceneVisual.Content = null;
+        CharacterSourcePreview.Visibility = Visibility.Collapsed;
+        if (current == "assets") SceneWorkspace.Visibility = Visibility.Visible;
         Viewport.Children.Remove(SelectionBox);
         SetWireframe(null);
         rigPreview = null;
+        SetRigTimelineSource(null);
         UpdateRigPanel();
         TextureImage.Source = null;
         texture = null;
@@ -812,18 +914,23 @@ public partial class MainWindow : Window
         AssetInspector.Visibility = Visibility.Collapsed;
         AssetFacts.ItemsSource = null;
         InspectorName.Text = InspectorDetails.Text = "";
+        InspectorDetails.ToolTip = null;
         WorkspaceTitle.Text = "Preview";
     }
 
     private void PreviewAsset(BrowserItem item, bool frame = true, bool announce = true)
     {
+        if (!frame && rigAnimationPose is not null)
+        {
+            RefreshRigAnimationVisual();
+            return;
+        }
         var parts = ReadAsset(item);
         var wireframe = WireFlag.IsChecked == true ? new Point3DCollection() : null;
         SceneVisual.Content = Render(parts, null, Matrix3D.Identity, wireframe);
         SetWireframe(wireframe);
         if (!frame) return;
 
-        FitModels();
         InspectorName.Text = item.Source == "Sly 3 PAL" ? item.Label : Path.GetFileName(item.Value);
         WorkspaceTitle.Text = $"Preview · {item.Label}";
         var bounds = SceneVisual.Content.Bounds;
@@ -840,19 +947,21 @@ public partial class MainWindow : Window
         GalleryAdd.IsEnabled = item.FromProject || IsPalObj(item) || IsGltf(item) || item.Value.EndsWith(".glb", StringComparison.OrdinalIgnoreCase);
         ShowMaterials(parts);
         ReadRigPreview(item);
+        FitModels();
         if (announce) Log(T($"Asset geopend · {item.Label}", $"Asset opened · {item.Label}"));
     }
 
     private void RefreshAssetLanguage()
     {
-        AssetEmpty.Text = T("Geen assets gevonden.", "No assets found.");
-        TextureMappingStatus.Text = T($"{textureMappings.Count} game-textures gekoppeld", $"{textureMappings.Count} game textures mapped");
+        UpdateAssetSummary(AssetTiles.Items.Count);
+        if (current == "textures") RefreshTexturePackRows();
         if (current == "assets" && AssetTiles.SelectedItem is BrowserItem item && SceneVisual.Content is not null)
         {
             var camera = Viewport.Camera;
             PreviewAsset(item, announce: false);
             Viewport.Camera = camera;
         }
+        else if (BrowsingOriginalCharacters) RefreshBrowser();
         else if (current == "textures" && texture is { } bitmap && textureAsset is { } selected)
             ShowTextureDetails(selected, bitmap);
     }
@@ -892,7 +1001,7 @@ public partial class MainWindow : Window
         var data = File.ReadAllBytes(file);
         if (data.Length > 128 * 1024 * 1024) throw new InvalidDataException(T("GLB is groter dan 128 MB.", "The GLB exceeds 128 MB."));
         var parsed = GltfModels.Read(data);
-        if (project is null) StartProject("Nieuw project", "Creator", false);
+        if (project is null) StartProject(T("Nieuw project", "New project"), "Creator", false, includeSourceExamples: false);
         var asset = "assets/models/" + Guid.NewGuid().ToString("N")[..8] + "-" + SafeName(Path.GetFileNameWithoutExtension(file)) + ".glb";
         project!.Entries[asset] = data;
         shapes[asset] = parsed;
@@ -945,6 +1054,14 @@ public partial class MainWindow : Window
         {
             NearPlaneDistance = Math.Max(.005, radius / 100), FarPlaneDistance = Math.Max(150, radius * 60)
         };
+        if (current == "assets")
+        {
+            Viewport.UpdateLayout();
+            var margin = radius * .08;
+            var paddedBounds = new Rect3D(bounds.X - margin, bounds.Y - margin, bounds.Z - margin,
+                bounds.SizeX + 2 * margin, bounds.SizeY + 2 * margin, bounds.SizeZ + 2 * margin);
+            Viewport.ZoomExtents(paddedBounds, 0);
+        }
     }
 
     private Model3DGroup Render(IReadOnlyList<GltfModels.Part> parts, SceneItem? item, Matrix3D transform, Point3DCollection? wireframe = null)
@@ -1036,7 +1153,7 @@ public partial class MainWindow : Window
         if (!ready) return;
         if (GridFlag.IsChecked == true && !Viewport.Children.Contains(WorldGrid)) Viewport.Children.Add(WorldGrid);
         if (GridFlag.IsChecked == false) Viewport.Children.Remove(WorldGrid);
-        if (current == "assets" && AssetTiles.SelectedItem is BrowserItem item) Try(() => PreviewAsset(item, frame: false));
+        if (current == "assets" && AssetTiles.SelectedItem is BrowserItem { Actor: null } item) Try(() => PreviewAsset(item, frame: false));
         else if (current == "scene") Try(DrawScene);
     }
 
@@ -1126,6 +1243,7 @@ public partial class MainWindow : Window
         TextureZoom.Value = 1;
         TextureChannel("rgba");
         ShowTextureDetails(item, bitmap);
+        HighlightTextureMapping(item);
         Log(T($"Texture geopend · {InspectorName.Text}", $"Texture opened · {InspectorName.Text}"));
     }
 
@@ -1170,12 +1288,12 @@ public partial class MainWindow : Window
             throw new InvalidDataException(T("Selecteer een originele SafeHouse-texture met formaat <breedte>x<hoogte>_<hash>.png.",
                 "Choose an original SafeHouse texture named <width>x<height>_<hash>.png."));
         var pixels = replacement.FromProject ? project!.Entries[replacement.Value] : ReadEditPng(replacement.Value);
-        if (project is null) StartProject("Texturepack", "Creator", false);
+        if (project is null) StartProject(T("Texturepack", "Texture pack"), "Creator", false, includeSourceExamples: false);
         var asset = "assets/textures/" + target.ToLowerInvariant();
         project!.Entries[asset] = pixels;
         thumbnails.Remove(asset);
         textureMappings[target] = asset;
-        TextureMappingStatus.Text = T($"{textureMappings.Count} game-textures gekoppeld\n{target}", $"{textureMappings.Count} game textures mapped\n{target}");
+        if (current == "textures") RefreshTexturePackRows(target);
         modified = true;
         UpdatePlaytestControls();
         Log(T($"Texture gekoppeld · {Path.GetFileName(replacement.Value)} → {target}", $"Texture mapped · {Path.GetFileName(replacement.Value)} → {target}"));
@@ -1193,6 +1311,9 @@ public partial class MainWindow : Window
     {
         if (project is null || textureMappings.Count == 0) throw new InvalidOperationException(T("Koppel eerst een vervanging aan een game-texture.",
             "Map a replacement to a game texture first."));
+        if (textureMappings.Values.Any(asset => !project.Entries.ContainsKey(asset)))
+            throw new InvalidDataException(T("Vervang of ontkoppel de ontbrekende PNG's voordat je exporteert.",
+                "Replace or unmap missing PNGs before exporting."));
         var picker = new SaveFileDialog { FileName = SafeName(project.Name) + "-textures.sly3mod", Filter = "Sly 3 texturepack|*.sly3mod", DefaultExt = ".sly3mod" };
         if (picker.ShowDialog(this) != true) return;
         WriteTexturePack(picker.FileName);
@@ -1201,8 +1322,9 @@ public partial class MainWindow : Window
     private void WriteTexturePack(string file)
     {
         var replacements = textureMappings.ToDictionary(pair => pair.Key, pair => project!.Entries[pair.Value], StringComparer.OrdinalIgnoreCase);
-        SafeHouseTexturePack.Save(file, project!.Manifest, replacements);
-        Log(T($"SafeHouse-texturepack geëxporteerd · {replacements.Count} textures · {file}",
+        SafeHouseTexturePack.Save(file, project!.Manifest, replacements, SafeHouseModCover.ReadFrom(project!));
+        RecordPackageExport(file);
+        LogBuild(T($"SafeHouse-texturepack geëxporteerd · {replacements.Count} textures · {file}",
             $"SafeHouse texture pack exported · {replacements.Count} textures · {file}"));
     }
 
@@ -1241,38 +1363,52 @@ public partial class MainWindow : Window
 
     private void OpenText(string file)
     {
-        if (project is null) StartProject("Nieuw project", "Creator", false);
+        if (project is null) StartProject(T("Nieuw project", "New project"), "Creator", false, includeSourceExamples: false);
         if (current != "scripts") Show("scripts");
-        UseText(file);
+        if (current != "scripts") return;
+        if (CodeEditor.IsReadOnly || sourcePath != file) UseText(file);
+        if (BrowserQuery.Text.Length == 0) FilterRows();
+        SelectWorkspaceInTree("scripts");
     }
 
     private void UseText(string? file)
     {
+        var document = file is null ? null : GetScriptDocument(file);
         loadingCode = true;
-        if (file is not null) sourcePath = file;
-        var docs = file is null;
-        CodeEditor.IsReadOnly = docs;
+        var docs = current == "docs";
+        if (!docs) sourcePath = file;
+        CodeEditor.IsReadOnly = file is null;
         CodeEditor.WordWrap = docs;
-        ScriptTabs.Visibility = docs ? Visibility.Collapsed : Visibility.Visible;
-        HelpFileLabel.Visibility = docs ? Visibility.Visible : Visibility.Collapsed;
-        HelpFileLabel.Text = $"Help / {helpChapter}.{settings.Language}.md";
-        InsertButton.Visibility = docs ? Visibility.Collapsed : Visibility.Visible;
-        CodeEditor.SyntaxHighlighting = docs ? markdown : file!.EndsWith(".lua") ? lua : HighlightingManager.Instance.GetDefinition("JSON");
-        CodeEditor.Text = docs ? HelpSource(helpChapter) : project?.ReadText(file!) ?? "";
+        HelpFileLabel.Text = docs ? $"Help / {helpChapter}.{settings.Language}.md"
+            : file?.Replace("/", " / ") ?? T("Maak of importeer een bronbestand", "Create or import a source file");
+        var nativeSplice = file is not null && SafeHouseSpliceScripts.IsSource(file);
+        var nativeCpp = file is not null && IsNativeSource(file);
+        ImportScriptButton.Visibility = NewSourceButton.Visibility = docs ? Visibility.Collapsed : Visibility.Visible;
+        InsertButton.Visibility = file is null || nativeSplice || nativeCpp ? Visibility.Collapsed : Visibility.Visible;
+        CodeSourceLanguage.Text = docs ? "Markdown" : file is null ? "" : nativeSplice ? "Splice · Sly 3" : nativeCpp ? "C++ · SafeHouse"
+            : file == SafeHouseLuaMods.ProjectSource ? "Lua · SafeHouse API 1" : IsLuaSource(file) ? "Lua 5.2" : "JSON";
+        CodeEditor.SyntaxHighlighting = docs ? markdown : file is null ? null : nativeSplice ? splice : nativeCpp
+            ? HighlightingManager.Instance.GetDefinitionByExtension(".cpp") : IsLuaSource(file) ? lua : HighlightingManager.Instance.GetDefinition("JSON");
+        if (!docs)
+            ScriptTabItems.ItemsSource = (file is null ? ProjectScriptPaths() : ProjectScriptPaths().Append(file).Distinct(StringComparer.Ordinal))
+                .Select(path => new SourceTab(Path.GetFileName(path), path, file == path)).ToArray();
+        SetCodeDocument(document, docs ? HelpSource(helpChapter) : "");
         CopyButton.Visibility = docs && CodeEditor.Text.Contains("```", StringComparison.Ordinal) ? Visibility.Visible : Visibility.Collapsed;
-        CodeEditor.Document.UndoStack.ClearAll();
-        CodeEditor.ScrollToHome();
-        WorkspaceTitle.Text = docs ? $"≡  {HelpTitle(HelpChapters.Single(chapter => chapter.Id == helpChapter))}" : "‹/›  " + file;
+        WorkspaceTitle.Text = docs ? $"≡  {HelpTitle(HelpChapters.Single(chapter => chapter.Id == helpChapter))}" : T("‹/›  Scripteditor", "‹/›  Script Editor");
         loadingCode = false;
         UpdateSymbols();
+        UpdateScriptGraphSource();
+        UpdateLuaDebuggerControls();
+        UpdateSpliceEditorControl();
     }
 
     private void CodeChanged(object sender, EventArgs e)
     {
         if (!ready || loadingCode || CodeEditor.IsReadOnly || sourcePath is null || project is null) return;
         project.SetText(sourcePath, CodeEditor.Text);
-        modified = true; UpdateSymbols();
-        if (BrowserQuery.Text.Length > 0) FilterRows();
+        modified = true;
+        if (IsLuaDebugDocument) UpdateLuaDebuggerControls();
+        QueueScriptAnalysis();
     }
 
     private static IHighlightingDefinition LoadHighlighting(string name)
@@ -1282,17 +1418,14 @@ public partial class MainWindow : Window
         return HighlightingLoader.Load(reader, HighlightingManager.Instance);
     }
 
-    private void UpdateSymbols()
+    private void EditorJump(int line)
     {
-        if (current != "scripts") return;
-        InspectorName.Text = sourcePath is null ? "" : Path.GetFileName(sourcePath);
-        InspectorDetails.Text = sourcePath?.EndsWith(".lua") == true ? "Lua 5.2 · UTF-8" : "JSON · UTF-8";
-        SymbolRows.ItemsSource = CodeEditor.Document.Lines.Select(line => (line.LineNumber, Match: Regex.Match(CodeEditor.Document.GetText(line), @"^\s*(?:local\s+)?function\s+([\w:.]+)\s*\(([^)]*)\)")))
-            .Where(item => item.Match.Success).Select(item => new BrowserItem($"ƒ  {item.Match.Groups[1].Value}({item.Match.Groups[2].Value})", "", item.LineNumber)).ToArray();
+        line = Math.Clamp(line, 1, CodeEditor.Document.LineCount);
+        CodeEditor.ScrollToLine(line);
+        CodeEditor.CaretOffset = CodeEditor.Document.GetLineByNumber(line).Offset;
+        CodeEditor.Focus();
+        CodeEditor.TextArea.Caret.BringCaretToView();
     }
-
-    private void JumpSymbol(object sender, SelectionChangedEventArgs e) { if (SymbolRows.SelectedItem is BrowserItem item) EditorJump(item.Line); }
-    private void EditorJump(int line) { CodeEditor.ScrollToLine(line); CodeEditor.TextArea.Caret.Line = line; CodeEditor.Focus(); }
     private void CopyExample()
     {
         var code = CodeEditor.SelectedText;
@@ -1307,19 +1440,38 @@ public partial class MainWindow : Window
 
     private void Validate()
     {
-        if (project is null) { Log(T("Open eerst een project.", "Open a project first.")); return; }
-        var parser = new Script(CoreModules.None);
-        foreach (var file in ScriptFiles)
+        if (project is null) { LogBuild(T("Open eerst een project.", "Open a project first."), OutputLevel.Warning); return; }
+        lastValidationPassed = false;
+        try
         {
-            var source = project.ReadText(file);
-            if (source.Length == 0) continue;
-            if (file.EndsWith(".lua")) parser.LoadString(source, null, file);
-            else using (JsonDocument.Parse(source)) { }
+            var parser = new Script(CoreModules.None);
+            foreach (var file in ProjectScriptPaths())
+            {
+                if (SafeHouseSpliceScripts.IsSource(file) || IsNativeSource(file)) continue;
+                try
+                {
+                    var source = project.ReadText(file);
+                    if (source.Length == 0) continue;
+                    if (IsLuaSource(file)) parser.LoadString(source, null, file);
+                    else using (JsonDocument.Parse(source)) { }
+                }
+                catch (Exception issue) when (issue is SyntaxErrorException or JsonException or DecoderFallbackException)
+                {
+                    throw new InvalidDataException($"{file}: {issue.Message}", issue);
+                }
+            }
+            foreach (var item in scene)
+                if (!project.Entries.ContainsKey(item.Asset)) throw new InvalidDataException(T("Ontbrekende GLB: ", "Missing GLB: ") + item.Asset);
+            lastValidationPassed = true;
         }
-        foreach (var item in scene)
-            if (!project.Entries.ContainsKey(item.Asset)) throw new InvalidDataException(T("Ontbrekende GLB: ", "Missing GLB: ") + item.Asset);
-        Log(T($"Controle geslaagd · {scene.Count} scène-objecten · Lua/JSON syntactisch geldig.",
+        finally { RefreshProjectOverview(); }
+        LogBuild(T($"Controle geslaagd · {scene.Count} scène-objecten · Lua/JSON syntactisch geldig.",
             $"Validation passed · {scene.Count} scene objects · Lua and JSON syntax valid."));
+        if (SafeHouseSpliceScripts.Origins(project).Length > 0)
+            LogBuild(T("Controleer originele Splice-bronnen in de editor. Een runtime-export valideert alle gewijzigde Splice-bronnen.",
+                "Check original Splice sources in the editor. A runtime export validates all changed Splice sources."));
+        if (ProjectScriptPaths().Any(IsNativeSource))
+            LogBuild(T("C++-bron wordt met de SafeHouse-codebase gebouwd.", "Build C++ source with the SafeHouse codebase."));
     }
 
     private async Task Smoke(string output)
@@ -1361,11 +1513,11 @@ public partial class MainWindow : Window
                 var previousHeight = Shell.RowDefinitions[4].Height;
                 Run("focus-editor");
                 await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-                if (BrowserColumn.ActualWidth != 0 || ConsoleRows.IsVisible || !WorldMapPane.IsVisible || activeWorld != sampleWorld)
+                if (BrowserColumn.ActualWidth != 0 || OutputPane.IsVisible || !WorldMapPane.IsVisible || activeWorld != sampleWorld)
                     throw new InvalidOperationException("De vergrote wereldeditor verliest de kaart of toont de zijpanelen.");
                 await Capture(Path.Combine(output, "world-expanded-Europe.png"));
                 Run("focus-editor");
-                if (!ConsoleRows.IsVisible || BrowserColumn.Width != previousWidth || Shell.RowDefinitions[4].Height != previousHeight)
+                if (!OutputPane.IsVisible || BrowserColumn.Width != previousWidth || Shell.RowDefinitions[4].Height != previousHeight)
                     throw new InvalidOperationException("De vergrote editor herstelt de paneelindeling niet.");
             }
             ShowWorldTab(map: false);
@@ -1401,6 +1553,7 @@ public partial class MainWindow : Window
         if (Lines.Points.Count != 0) throw new InvalidOperationException("Wireframe blijft zichtbaar na uitschakelen.");
         await Capture(Path.Combine(output, "02-scene.png"));
         Show("assets");
+        AssetSource.SelectedIndex = 0;
         if (ProjectTree.Items[0] is TreeViewItem root)
         {
             var meshes = root.Items.OfType<TreeViewItem>().SelectMany(folder => folder.Items.OfType<TreeViewItem>())
@@ -1438,7 +1591,9 @@ public partial class MainWindow : Window
         Run("add");
         if (scene.Count != originalObjects + 1 || project.Entries.Count != originalEntries || scene[^1].Asset != "assets/models/vault-door.glb")
             throw new InvalidOperationException("Het plaatsen van een projectmodel moet dezelfde bron gebruiken.");
+        project.Entries["assets/textures/dark-wood-albedo.png"] = File.ReadAllBytes(Path.Combine(Assets, "Textures", "dark-wood-albedo.png"));
         Show("textures");
+        AssetSource.SelectedIndex = 0;
         if (texture is not { PixelWidth: 512 }) throw new InvalidOperationException("Originele kittexture ontbreekt.");
         TextureChannel("r");
         if (activeInstallation is { } testInstallation && Directory.Exists(Path.Combine(testInstallation.DataDirectory, "Textures")))
@@ -1507,12 +1662,15 @@ public partial class MainWindow : Window
             throw new InvalidOperationException("De contextacties voor recente projecten ontbreken.");
         await Capture(Path.Combine(output, "07-start-1280.png"));
         Show("textures");
+        AssetSource.SelectedIndex = 0;
         BrowserQuery.Text = Target;
         if (activeInstallation is not null && (tiles.Items.Count != 1 || texture is not { PixelWidth: 512 } || textureAsset is not { FromProject: true }))
             throw new InvalidOperationException("De opgeslagen projecttexture ontbreekt in het raster.");
         BrowserQuery.Clear();
         await Capture(Path.Combine(output, "08-textures-1280.png"));
-        Show("assets");
+        if (installedGames.FirstOrDefault(game => game.Region == "Europe") is { } palInstall) UseInstallation(palInstall);
+        Run("characters");
+        await AwaitCharacterLibrary();
         if (tiles.Items.Cast<BrowserItem>().FirstOrDefault(item => item.Label == "Doberman Guard") is { } pal)
         {
             tiles.SelectedItem = pal;
@@ -1539,7 +1697,7 @@ public partial class MainWindow : Window
                     throw new InvalidOperationException("Het oorspronkelijke glTF-model is niet als draagbare GLB met vervangende texture opgeslagen.");
             }
         }
-        if (FindPalMeshDirectory() is not null)
+        if (activeInstallation is { Region: "Europe" } && FindPalMeshDirectory() is not null)
         {
             AssetSource.SelectedIndex = 1;
             BrowserQuery.Text = "v_door_apt";
@@ -1576,20 +1734,37 @@ public partial class MainWindow : Window
         UpdateInstallationControls();
     }
 
-    private void Log(string message, bool error = false)
+    private void Log(string message, bool error = false) =>
+        AppendOutput(message, error ? OutputLevel.Error : OutputLevel.Info, false);
+
+    private void LogBuild(string message, OutputLevel level = OutputLevel.Info) => AppendOutput(message, level, true);
+
+    private void AppendOutput(string message, OutputLevel level, bool build)
     {
         Status.Text = message;
-        var row = new ListBoxItem { Content = $"[{DateTime.Now:HH:mm:ss}]  {(error ? "[Error]" : "[Info] ")}  {message}", Foreground = (Brush)FindResource(error ? "Failure" : "Muted"), Padding = new Thickness(2) };
-        ConsoleRows.Items.Add(row);
-        while (ConsoleRows.Items.Count > 120) ConsoleRows.Items.RemoveAt(0);
-        ConsoleRows.ScrollIntoView(row);
+        OutputPane.Append(message, level, build);
     }
 
-    private void Try(Action action) { try { action(); } catch (Exception issue) { Log(issue.Message, true); } }
+    private void Try(Action action, bool build = false)
+    {
+        try { action(); }
+        catch (Exception issue) { AppendOutput(issue.Message, OutputLevel.Error, build); }
+    }
     private string? OpenFile(string title, string filter) { var picker = new OpenFileDialog { Title = title, Filter = filter, CheckFileExists = true }; return picker.ShowDialog(this) == true ? picker.FileName : null; }
-    private bool ConfirmClose() => !modified || MessageBox.Show(this, T("Niet-opgeslagen wijzigingen verlaten?", "Leave unsaved changes?"), "Sly SDK", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
+    private bool ConfirmClose()
+    {
+        if (!CanCloseNativeWorld()) return false;
+        if (modified && MessageBox.Show(this, T("Niet-opgeslagen wijzigingen verlaten?", "Leave unsaved changes?"),
+                "Sly SDK", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return false;
+        if (LiveWorldVisible) ShowWorldTab(map: true);
+        StopNativeWorld();
+        return true;
+    }
     private static Settings LoadSettings() { try { return File.Exists(Preferences) ? JsonSerializer.Deserialize<Settings>(File.ReadAllText(Preferences)) ?? new() : new(); } catch (Exception issue) when (issue is IOException or JsonException) { return new(); } }
-    private static bool IsSmokeArgument(string argument) => argument is "--smoke" or "--smoke-world-edits" or "--smoke-rig";
+    private static bool IsSmokeArgument(string argument) =>
+        argument is "--smoke" or "--smoke-world-edits" or "--smoke-world-meshes" or "--smoke-rig" or "--smoke-workbench" or "--smoke-script-panels" or "--smoke-assets"
+            or "--smoke-texturepack" or "--smoke-lua-mod" or "--smoke-lua-debugger" or "--smoke-splice" or "--smoke-splice-symbols"
+            or "--smoke-native-world-snapshot" or "--smoke-native-world-view" or "--smoke-project-creation";
     private static bool IsSmokeTest() => Environment.GetCommandLineArgs().Any(IsSmokeArgument);
     private void WriteSettings() { if (IsSmokeTest()) return; Directory.CreateDirectory(Local); File.WriteAllText(Preferences, JsonSerializer.Serialize(settings)); }
     private string T(string nl, string en) => settings.Language == "en" ? en : nl;
@@ -1600,15 +1775,33 @@ public partial class MainWindow : Window
         if (uiLanguage == settings.Language) return;
         uiLanguage = settings.Language;
         localization.Apply(uiLanguage == "en");
+        if (nativeWorldSession is { } session) Try(() => WriteNativeWorldLanguage(session));
+        OutputPane.SetLanguage(uiLanguage == "en");
+        ScriptGraphPane.SetLanguage(uiLanguage == "en");
+        UpdateScriptPreviewControls();
+        UpdateOverviewLanguage();
+        UpdateToolbarLanguage();
         UpdateActionTooltips();
         ExportSdkProjectMenu.Header = T("Exporteer SDK-projectpakket…", "Export SDK project package…");
+        RuntimeLuaMenu.Header = T("Lua-wereldhook toevoegen", "Add Lua world hook");
         UpdateEditorFocusButton();
         LanguageNl.IsChecked = settings.Language == "nl";
         LanguageEn.IsChecked = settings.Language == "en";
         RefreshHome(); UpdateTree(); UpdateLibraryLabels();
         if (current == "docs") { RefreshBrowser(); UseText(null); }
         if (current == "scene") WorkspaceTitle.Text = "◇  " + T("Scène-editor", "Scene editor");
-        if (current == "scripts") InspectorHeading.Text = T("Symbolen", "Symbols");
+        if (current == "worlds")
+        {
+            WorkspaceTitle.Text = T("Wereldeditor", "Level editor");
+            DisplayWorld(activeWorld);
+        }
+        if (current == "scripts")
+        {
+            WorkspaceTitle.Text = T("‹/›  Scripteditor", "‹/›  Script Editor");
+            UpdateScriptWorkspaceLanguage();
+            UpdateSymbols();
+            FilterRows();
+        }
         if (current == "worlds")
         {
             WorkspaceTitle.Text = T("▦  Wereldcatalogus", "▦  World browser");
@@ -1625,7 +1818,12 @@ public partial class MainWindow : Window
     private static Matrix3D Matrix(Placement place) { var matrix = Matrix3D.Identity; matrix.Scale(new Vector3D(place.Scale, place.Scale, place.Scale)); matrix.Rotate(new Quaternion(new Vector3D(0, 1, 0), place.Rotation)); matrix.Translate(new Vector3D(place.X, place.Y, place.Z)); return matrix; }
 
     private sealed record Recent(string Name, string Path);
-    private sealed record BrowserItem(string Label, string Value, int Line = 0, ImageSource? Thumbnail = null, string Source = "", bool FromProject = false);
+    private sealed record ExplorerEntry(string Label, Geometry Icon, Brush Color);
+    private sealed record BrowserItem(string Label, string Value, int Line = 0, ImageSource? Thumbnail = null, string Source = "",
+        bool FromProject = false, string? CatalogTarget = null, SafeHouseCharacterIndex.Actor? Actor = null)
+    {
+        public bool IsSourceRecord => Actor is not null;
+    }
     private sealed record AssetFact(string Label, string Value);
     private sealed record Placement(double X, double Y, double Z, double Rotation, double Scale);
     private sealed class SceneItem(string id, string name, string asset, Placement place)

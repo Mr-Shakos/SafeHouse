@@ -10,6 +10,7 @@
 #include "../native_dialog.h"
 #include "../ui/widgets.h"
 #include "mod_archive.h"
+#include "mod_covers.h"
 
 #include "core/project.h"
 #include "core/spawn.h"
@@ -21,6 +22,7 @@
 #include <future>
 #include <map>
 #include <string>
+#include <tuple>
 #include <vector>
 
 namespace cane::ui {
@@ -34,6 +36,7 @@ public:
     }
 
     void open() { m_loaded = false; }
+    void releaseGraphics() { m_modCovers.clear(); }
 
     void draw() {
         namespace ce = cane::editor;
@@ -100,9 +103,11 @@ public:
             ImGui::SameLine(0, px(8));
             if (button(tr("Play unmodified"), Tone::Secondary)) playTest(std::to_string(e.record), {});
             if (sly3()) {
-                ImGui::SameLine(0, px(8));
                 const char* const kViews[] = {tr("Groups"), tr("Gameplay data")};
-                segmented("ed-view", &m_view, kViews, std::min(px(300), ImGui::GetContentRegionAvail().x));   // (long labels: within the card)
+                const float tabsMin = 2 * std::max(measure(fonts().tab, kViews[0]).x, measure(fonts().tab, kViews[1]).x) + px(26);
+                const float rowEnd = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
+                if (rowEnd - ImGui::GetItemRectMax().x >= tabsMin + px(8)) ImGui::SameLine(0, px(8));
+                segmented("ed-view", &m_view, kViews, std::min(std::max(px(300), tabsMin), ImGui::GetContentRegionAvail().x));
             }
             gap(6);
             if (sly3() && m_view == 1) {
@@ -200,16 +205,7 @@ private:
         ImGui::EndDisabled();
         if (m_modImport.valid()) caption(tr("Importing mod package…"));
         else if (m_packages.empty()) caption(tr("No installed mod packages."));
-        for (std::size_t i = 0; i < m_packages.size(); ++i) {
-            Pkg& k = m_packages[i];
-            ImGui::PushID(int(i));
-            bool on = k.enabled;
-            const bool toggled = ImGui::Checkbox("##on", &on);
-            ImGui::SameLine();
-            ImGui::TextUnformatted(k.label.c_str());
-            ImGui::PopID();
-            if (toggled) { setEnabled(k, on); break; }
-        }
+        drawPackageCards();
         if (!m_conflicts.empty()) {
             gap(6);
             caption(tr("Mod conflicts"), color::warning);
@@ -288,10 +284,100 @@ private:
         std::size_t parts = 0;
     };
     struct Pkg {
-        fs::path dir;
-        std::string label;
+        fs::path dir, cover;
+        std::string name, id, version, author, description, warning;
         bool enabled = true;
     };
+
+    void drawPackageCards() {
+        if (m_packages.empty()) return;
+        gap(5);
+        const auto flags = ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_PadOuterX;
+        if (!ImGui::BeginTable("ed-package-cards", 3, flags)) return;
+        ImGui::TableSetupColumn("package art", ImGuiTableColumnFlags_WidthFixed, px(120));
+        ImGui::TableSetupColumn("package information", ImGuiTableColumnFlags_WidthStretch);
+        const auto toggleWidth = std::max(measure(fonts().body, tr("Enabled")).x, measure(fonts().body, tr("Disabled")).x);
+        ImGui::TableSetupColumn("package state", ImGuiTableColumnFlags_WidthFixed, toggleWidth + px(42));
+        Pkg* change = nullptr;
+        bool newState = false;
+        for (auto& package : m_packages) {
+            const auto directoryId = utf8(package.dir);
+            ImGui::PushID(directoryId.c_str());
+            ImGui::TableNextRow(ImGuiTableRowFlags_None, px(87));
+            ImGui::TableSetColumnIndex(0);
+            const bool openFromCover = drawPackageCover(package.cover, {px(112), px(70)}, true);
+            ImGui::TableSetColumnIndex(1);
+            textWrapped(package.name.c_str(), fonts().tab, color::text);
+            std::string subtitle = package.version.empty() ? "" : std::string(tr("Version")) + " " + package.version;
+            if (!package.author.empty()) {
+                if (!subtitle.empty()) subtitle += " · ";
+                subtitle += package.author;
+            }
+            if (!subtitle.empty()) caption(subtitle.c_str());
+            if (!package.warning.empty()) caption(package.warning.c_str(), color::warning);
+            if (button(tr("Mod details"), Tone::Quiet, {0, px(28)}, Icon::Info) || openFromCover)
+                ImGui::OpenPopup(tr("Mod details"));
+            drawPackageDetails(package);
+
+            ImGui::TableSetColumnIndex(2);
+            ImGui::SetCursorPosY(ImGui::GetCursorPosY() + px(17));
+            bool enabled = package.enabled;
+            const auto toggle = std::string(enabled ? tr("Enabled") : tr("Disabled")) + "###mod-enabled";
+            if (ImGui::Checkbox(toggle.c_str(), &enabled)) {
+                change = &package;
+                newState = enabled;
+            }
+            ImGui::PopID();
+        }
+        ImGui::EndTable();
+        if (change) setEnabled(*change, newState);
+    }
+
+    bool drawPackageCover(const fs::path& path, ImVec2 size, bool interactive) {
+        bool clicked = false;
+        if (interactive) clicked = ImGui::InvisibleButton("mod-cover", size);
+        else ImGui::Dummy(size);
+        if (!ImGui::IsItemVisible()) return false;
+        auto* dl = ImGui::GetWindowDrawList();
+        const auto from = ImGui::GetItemRectMin();
+        const auto to = ImGui::GetItemRectMax();
+        const auto center = ImVec2{(from.x + to.x) * 0.5f, (from.y + to.y) * 0.5f};
+        const float radius = px(7);
+        const bool highlighted = interactive && (ImGui::IsItemHovered() || ImGui::IsItemFocused());
+        dl->AddRectFilled(from, to, ink(color::raised), radius);
+        if (const auto* picture = m_modCovers.get(path)) {
+            const float width = std::min(size.x, size.y * picture->aspect());
+            const float height = width / picture->aspect();
+            dl->AddImageRounded(picture->im(), {center.x - width * 0.5f, center.y - height * 0.5f},
+                {center.x + width * 0.5f, center.y + height * 0.5f}, {0, 0}, {1, 1}, IM_COL32_WHITE, radius);
+        } else drawIcon(dl, Icon::Disc, center, px(28), ink(color::muted));
+        dl->AddRect(from, to, ink(highlighted ? color::accent : color::border), radius, 0, px(1));
+        if (highlighted && ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tr("Mod details"));
+        return clicked;
+    }
+
+    void drawPackageDetails(const Pkg& package) {
+        const char* title = tr("Mod details");
+        if (!ImGui::IsPopupOpen(title)) return;
+        const auto screen = ImGui::GetMainViewport()->WorkSize;
+        ImGui::SetNextWindowSize({std::min(px(520), screen.x * 0.90f), std::min(px(430), screen.y * 0.84f)}, ImGuiCond_Appearing);
+        bool open = true;
+        if (!ImGui::BeginPopupModal(title, &open, ImGuiWindowFlags_NoSavedSettings)) return;
+        drawPackageCover(package.cover, {std::min(px(420), ImGui::GetContentRegionAvail().x), px(140)}, false);
+        gap(7);
+        textWrapped(package.name.c_str(), fonts().tab, color::text);
+        if (!package.version.empty()) caption((std::string(tr("Version")) + " · " + package.version).c_str());
+        if (!package.author.empty()) caption((std::string(tr("Author")) + " · " + package.author).c_str());
+        if (!package.id.empty()) caption(package.id.c_str());
+        if (!package.description.empty()) {
+            gap(5);
+            textWrapped(package.description.c_str(), fonts().body);
+        }
+        if (!package.warning.empty()) caption(package.warning.c_str(), color::warning);
+        gap(8);
+        if (button(tr("Close"), Tone::Quiet)) ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
+    }
 
     static const char* modPickerTitle() { return tr("Choose a mod archive"); }
 
@@ -413,11 +499,22 @@ private:
             cane::mods::Manifest m;
             std::string error;
             if (cane::mods::readManifest(e.path(), m, error)) {
-                k.label = m.name + "  (" + m.id + " " + m.version + ")";
-                if (const std::string why = cane::mods::mismatch(m, m_inst.game, m_inst.region, m_inst.filesFormat); !why.empty()) k.label += "  - " + why;
-            } else k.label = folder + "  - " + error;
-            m_packages.push_back(k);
+                k.cover = modCoverPath(m);
+                k.id = std::move(m.id);
+                k.name = m.name.empty() ? k.id : std::move(m.name);
+                k.version = std::move(m.version);
+                k.author = std::move(m.author);
+                k.description = std::move(m.description);
+                k.warning = cane::mods::mismatch(m, m_inst.game, m_inst.region, m_inst.filesFormat);
+            } else {
+                k.name = folder;
+                k.warning = std::move(error);
+            }
+            m_packages.push_back(std::move(k));
         }
+        std::sort(m_packages.begin(), m_packages.end(), [](const Pkg& a, const Pkg& b) {
+            return std::tie(a.name, a.dir) < std::tie(b.name, b.dir);
+        });
         m_conflicts = cane::mods::findPackageConflicts(modsDir() / cane::mods::kPackagesFolder,
             m_inst.game, m_inst.region, m_inst.filesFormat, 20);
     }
@@ -492,6 +589,7 @@ private:
     std::vector<Proj> m_projects;
     std::vector<Pkg> m_packages;
     std::vector<cane::mods::PackageConflict> m_conflicts;
+    ModCoverCache m_modCovers;
     filedialog::Async m_modPicker;
     bool m_modPickerOpen = false;
     std::future<cane::mods::Manifest> m_modImport;

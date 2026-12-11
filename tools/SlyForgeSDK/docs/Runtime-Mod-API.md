@@ -1,6 +1,6 @@
 # SlyForge runtime mod API for Sly 3
 
-This specification covers SafeHouse's native Sly 3 runtime. A mod can alter a world by supplying compatible game data, or eventually by asking the running game to perform an explicitly supported operation. A SlyForge project contains editable source. The SDK builds a separate, region-compatible `.sly3mod` that SafeHouse can install.
+This specification covers SafeHouse's native Sly 3 runtime. A mod can alter a world by supplying compatible game data or use supported runtime hooks. A SlyForge project contains editable source. The SDK builds a separate, region-compatible `.sly3mod` that SafeHouse can install.
 
 ## What works today
 
@@ -8,8 +8,10 @@ This specification covers SafeHouse's native Sly 3 runtime. A mod can alter a wo
 |---|---|---|
 | Verified | Import and enable or disable `.sly3mod` packages. Report overlapping replacement paths and which package wins. | SafeHouse launcher. The runtime reads the extracted, enabled package. |
 | Verified | Replace an original texture by its exact size and hash, or move an existing world object. Keep source installation files intact. | SlyForge SDK exports replacement files. SafeHouse loads them. |
+| Verified | Receive `world.ready` in Lua and show an authored HUD message. | SafeHouse Lua API 1 in the original `v_ext` on PAL and USA. The SDK builds the [Venice Watch sample](../samples/runtime/VeniceWatch.lua). |
+| Verified | Pause the Lua world hook, step, read scalar locals and the call stack, and jump to a runtime error. | SlyForge's debugger and the actual SafeHouse game in the isolated PAL preview. |
 | Native support | Override localized text and language files. Author links from existing use objects to a task, existing script or state machine. Validate original Splice. Preserve progress for editor-created tasks. | SafeHouse runtime and native world editor. These workflows need their own SDK integration and end-to-end fixtures before they receive a verified badge. |
-| SDK authoring | Import authored GLB, inspect a rig and preview a joint move, edit materials, and validate Lua and JSON syntax. | The SDK. A modified GLB is still an authoring asset until a compatible converter or runtime adapter exists. |
+| SDK authoring | Import authored GLB, edit materials and bind positions, play animations, edit existing translation keys and save the edited GLB. | The SDK. An edited rig or clip is an authoring asset until the corresponding runtime adapter exists. |
 | In progress | Direct SDK authoring for native links and a library of callable, documented native capabilities. | The underlying editor commands and examples already exist. An entry becomes available in the SDK when its wrapper, diagnostics and Playtest fixture pass. |
 | Design | New HUD widgets, contextual in-game Mods actions, character replacement or spawning via a supported adapter, custom animation registration, first-class scripted object actions, built-in gadget notifications, ship and boss authoring. | The runtime contracts and acceptance tests below are proposals. Existing packages cannot call these proposed hooks. |
 
@@ -45,26 +47,41 @@ For a pure texture example, use the same package structure with `files/Textures/
 
 Use the install's exact `Europe` or `USA` value, file paths and source hashes. A format-1 Sly 3 runtime currently passes `0` as its expected `files_format` when resolving packages. A generated hash records the expected source, but this runtime path does not enforce it. For world edits, the SDK and launcher must report edition, converted-format and hash mismatches before Playtest or export claims compatibility. Native `--world-check` checks the conversion against the original disc.
 
-## First hook and first authoring tool
+## Executable Lua package
 
-1. **Ship a native link recipe first.** In an existing world, select a use object and connect it to an existing task, an existing script, or an object's state machine. The native editor accepts `link:task:TASK_OID:STATE`, `link:script:SCRIPT_OID` and `link:sm:OBJECT_OID:MACHINE:STATE`. It validates selections in `FAddLink`. Expose those typed choices and the matching target browser in SlyForge. Build the resulting world part in an isolated editor project, run native Splice validation if applicable, then verify the interaction in the game. [Editor commands](../../../editor/game/editor_shell.inc) · [Link validation](../../../editor/game/editor_options.inc)
-2. **Add a small opt-in runtime hook.** The first executable API should provide one `world.ready` event, a read-only world snapshot and one named HUD text slot. An authored mod can show its own objective reminder in a specific scene without changing mission progress. Dispatch the event after the successful world load and native initialization have completed. Copy the event data into a queue and run callbacks on the main thread at the established update safe point. [World transition](../../../Sly3-Release/transition.cpp) · [Game loop](../../../Sly3-Release/game.cpp) · [HUD widgets](../../../Sly3-Release/hudwidget.cpp)
-3. **Support native mission events next.** Queue `task.changed` after the actual Sly 3 state change in `SetTaskState3`, during the same controlled dispatch phase. Provide the task and job identities, prior and resulting states and world generation. A mod can then connect its HUD reminder or a contextual activation action to a real native objective. [Sly 3 task state](../../../Sly3-Release/game/task3.cpp)
+The SDK local source `scripts/Runtime.lua` becomes `scripts/main.lua` in a ZIP-based `.sly3mod`. The package uses the ordinary metadata plus these fields.
+
+```json
+{
+  "format_version": 2,
+  "runtime": { "api": 1, "entry": "scripts/main.lua" },
+  "cover": "cover.png"
+}
+```
+
+`cover` is optional. Its PNG and `mod.json` live at the package root. The enabled loader calls `on_world_ready(context)` when the selected world has loaded successfully. The module returns the table that contains the function. `context` contains `world`, `record` and `region`. Return a string of up to 80 printable ASCII characters for the HUD or `nil` for no message. Each package has its own VM and the instruction and allocation limits are enforced in the native callback. [Runtime implementation](../../../Sly3-Release/modlua.cpp)
+
+The SDK checks `--mod-api-version` for `sly3-lua-api:1` before Playtest. The debugger checks `--mod-lua-debug-version` as a separate capability. The debugger runs the same native hook as Playtest and attaches only to the project package in the isolated preview session. Use the Lua workflow in [the SDK handbook](../src/help/Scripts.en.md).
+
+## Next native mission tools
+
+1. **Expose the native link tools.** In an existing world, select a use object and connect it to an existing task, an existing script, or an object's state machine. The native editor accepts `link:task:TASK_OID:STATE`, `link:script:SCRIPT_OID` and `link:sm:OBJECT_OID:MACHINE:STATE`. It validates selections in `FAddLink`. Expose those typed choices and the matching target browser in SlyForge. Build the resulting world part in an isolated editor project, run native Splice validation if applicable, then verify the interaction in the game. [Editor commands](../../../editor/game/editor_shell.inc) · [Link validation](../../../editor/game/editor_options.inc)
+2. **Support native mission events.** Queue `task.changed` after the actual Sly 3 state change in `SetTaskState3`, during the same controlled dispatch phase. Provide the task and job identities, prior and resulting states and world generation. A mod can then connect its HUD reminder or a contextual activation action to a real native objective. [Sly 3 task state](../../../Sly3-Release/game/task3.cpp)
 
 A callback is observational at first. Requests to change game state go to a command queue, validate again against the current world, and execute at the next safe point. This keeps callbacks out of native object creation, transition and task-update stacks.
 
 ## Runtime and package contract
 
-- **Compatibility.** Keep format 1 for ordinary overlays. Add an explicitly negotiated package version for required executable capabilities. A legacy runtime must reject a package that requires hooks before applying any part of it. Optional enhancements can use an independently declared fallback only when the format-1 package itself remains playable. Negotiate protocol and per-domain versions with the runtime during SDK validation and Playtest. An unknown JSON key in an old manifest provides no compatibility guarantee.
+- **Compatibility.** Format 1 serves ordinary overlays and format 2 declares executable Lua API 1. The loader checks supported versions before applying the package. Future capabilities also need explicit negotiation between the SDK and the running game during Playtest.
 - **Names and references.** Use a unique package ID such as `author.venice-workshop`. Prefix every new logical asset, menu action, recipe and widget ID with that package ID. Resolve native objects by game, edition, converted installation, world record/code and native object identity. Validate expected group/class when available. Resolve native task, animation and gadget IDs through an edition-specific adapter or verified alias table. Logical IDs never become unrestricted paths.
 - **Loading.** Before launch, validate safe relative paths, the manifest game and region, matching source-world guards, dependency versions and the package's declared capabilities. Resolve package order before registering any assets or hooks. A later file overlay wins under existing SafeHouse rules. A file-level collision covers the whole replacement part even when the mods edit different objects. Reject duplicate new logical IDs and explain missing or disabled dependencies. Show winning and losing package names in the launcher and API diagnostics.
 - **Isolation.** Playtest creates a separate profile with its own save and package folders. The runtime treats installation files as read-only. Compiled packages must contain their manifest and requested overlay, with no machine-specific absolute paths. Save state, when introduced, is namespaced by package and schema version in the isolated slot or the game's existing mod sidecar. Disabling a package stops its hooks on the next launch and leaves base saves intact.
-- **Execution.** Splice stays the native world script format. SDK Lua syntax checking currently uses MoonSharp. If a runtime VM is selected, give each opted-in package its own bounded environment, load only contained resources, expose an allowlisted typed API, and exclude arbitrary process, active filesystem, shell, native-pointer and network access. Set execution and memory budgets. A fault disables the offending callback for the session, keeps the game running and logs the package, hook and call site.
+- **Execution.** Splice stays the native world script format. SDK Lua syntax checking currently uses MoonSharp. The SafeHouse Lua API 1 VM executes the optional entry in a separate, bounded environment per package. It exposes the world hook and selected standard libraries. A fault disables the package's hook for the session and logs a location when Lua can supply one.
 - **Lifetime.** A world has a generation ID. Despawn and transition invalidate handles, queued actions targeting the old generation, and world-scoped HUD elements. Suppress gameplay-changing mod actions in boot, transitions, incompatible scripted sequences or unsupported multiplayer modes. Return a localized reason so the SDK and game can report the same restriction.
 
 ## Domain contracts and shipping checks
 
-Every proposed entry below needs a real runtime handler, a discoverable contract, an authoring example and separate PAL and USA Playtest evidence. The SDK can show the corresponding reference page before then with a design label.
+Each proposed extension below needs a real runtime handler, a discoverable contract, an authoring example and separate PAL and USA Playtest evidence. The world-ready HUD message is the existing first implementation of the HUD contract.
 
 | Domain | Proposed first contract | Existing engine owner | Acceptance for a supported badge |
 |---|---|---|---|
@@ -102,4 +119,4 @@ Starters should offer a short first-success path and leave detailed inspection a
 - A searchable reference entry should show its status, execution environment, compatible editions and minimum runtime, parameters and units, suggested editable values, expected errors, conflicts, and a linked fixture. The same catalogue should drive hover tooltips, API completion, generated forms and Playtest checks.
 - Use the exact capabilities registered for the selected target to drive SDK completion and diagnostics. Validate JSON shape and cross-references against that catalogue, use MoonSharp for SDK Lua syntax, and report native `scriptcheck` diagnostics for Splice. Preserve the native command's source line when available. Run authoring examples through an SDK test harness and game examples in an isolated SafeHouse profile before marking them verified.
 - Put each workflow on a repeatable path. Start with a preset, bind an engine asset or native object through a filtered picker, run the correct validator, show changed paths and detected conflicts, test in an isolated profile, then export. Have the validator say which checks ran in the SDK, native editor and actual game.
-- The first launchable examples should be the present texture replacement and Venice object move. The first hook example can be an existing use linked to a quest task, followed by the proposed HUD reminder once its game runtime exists. Keep authored GLB, Lua and JSON source examples clearly labeled as SDK examples until their corresponding native adapters are verified. [Authoring samples](../samples/README.md)
+- Start with the texture replacement, Venice object move and Venice Watch world hook. Each authoring sample describes where it can be run and which native capability it uses. [Authoring samples](../samples/README.md)

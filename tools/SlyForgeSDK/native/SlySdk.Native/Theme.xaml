@@ -47,6 +47,12 @@
         <Setter Property="Background"><Setter.Value><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#6145AD" Offset="0"/><GradientStop Color="#45347F" Offset="1"/></LinearGradientBrush></Setter.Value></Setter>
         <Setter Property="BorderBrush" Value="#9B79EF"/><Setter Property="FontWeight" Value="SemiBold"/>
     </Style>
+    <Style x:Key="PlaytestAction" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+        <Setter Property="Background"><Setter.Value><LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+            <GradientStop Color="#284632" Offset="0"/><GradientStop Color="#203126" Offset="1"/>
+        </LinearGradientBrush></Setter.Value></Setter>
+        <Setter Property="BorderBrush" Value="#426D4E"/>
+    </Style>
     <Style x:Key="Quiet" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"><Setter Property="Background" Value="Transparent"/><Setter Property="BorderBrush" Value="Transparent"/><Setter Property="HorizontalContentAlignment" Value="Left"/></Style>
     <Style x:Key="ToolbarIcon" TargetType="Button" BasedOn="{StaticResource Quiet}">
         <Setter Property="MinWidth" Value="30"/>

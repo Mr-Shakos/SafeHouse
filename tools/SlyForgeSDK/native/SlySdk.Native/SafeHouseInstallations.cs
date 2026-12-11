@@ -11,6 +11,7 @@ internal static class SafeHouseInstallations
     private const string ManifestName = "extraction_manifest.json";
     private static readonly string[] GameFolders = ["sly3", "sly3-pal", "sly3-usa", "sly3-europe"];
     private static readonly StringComparer Paths = StringComparer.OrdinalIgnoreCase;
+    internal static readonly string BundledRuntimePath = Path.Combine(AppContext.BaseDirectory, "WorldEditor", RuntimeName);
 
     internal sealed record World(int Record, string Code);
 
@@ -41,7 +42,9 @@ internal static class SafeHouseInstallations
             else if (TryParse(saved, linkedRuntime) is { } manual)
                 installed.Insert(0, manual with { RuntimePath = manual.RuntimePath ?? LauncherRuntime(launcher) });
         }
-        return installed.DistinctBy(entry => entry.Region, StringComparer.OrdinalIgnoreCase).ToArray();
+        var bundled = ExistingRuntime(BundledRuntimePath);
+        return installed.DistinctBy(entry => entry.Region, StringComparer.OrdinalIgnoreCase)
+            .Select(entry => bundled is null ? entry : entry with { RuntimePath = bundled }).ToArray();
     }
 
     internal static IReadOnlyList<Installation> DiscoverProfile(string profileDirectory, string? launcherDirectory)
@@ -110,7 +113,8 @@ internal static class SafeHouseInstallations
         if (worlds.Count == 0)
             throw new InvalidDataException("Geen uitgepakte wereldbestanden gevonden bij dit Sly 3-manifest.");
 
-        var runtime = ExistingRuntime(runtimePath) ?? PortableRuntime(PortableRoot(manifest)) ?? LauncherRuntime(directory);
+        var runtime = ExistingRuntime(runtimePath) ?? ExistingRuntime(BundledRuntimePath)
+            ?? PortableRuntime(PortableRoot(manifest)) ?? LauncherRuntime(directory);
         return new Installation(manifest, directory, region, runtime, worlds.AsReadOnly());
     }
 

@@ -33,6 +33,7 @@
 #include "game/sly3.h"
 #include "game/cond3.h"
 #include "../platform/platform.h"
+#include <charconv>
 #include "../platform/save_profile.h"
 
 #include <chrono>
@@ -479,6 +480,26 @@ static int GlSelfTestCommand(const std::string& out)
 
 int main(int argc, char** argv)
 {
+    if (argc == 2 && !std::strcmp(argv[1], "--mod-api-version")) {
+        std::puts("sly3-lua-api:1");
+        return 0;
+    }
+    if (argc == 2 && !std::strcmp(argv[1], "--mod-lua-debug-version")) {
+        std::puts("sly3-lua-debug:1");
+        return 0;
+    }
+#if SLY3_EDITOR
+    if (argc == 2 && !std::strcmp(argv[1], "--editor-static-mesh-version")) {
+        std::puts("sly3-editor-static-mesh:1");
+        return 0;
+    }
+#ifdef _WIN32
+    if (argc == 2 && !std::strcmp(argv[1], "--editor-sdk-host-version")) {
+        std::puts("sly3-editor-sdk-host:1");
+        return 0;
+    }
+#endif
+#endif
     cane::crash::install("Sly3-Release");
     SetRendererRelaunch(argc, argv);   // (renderer.h: a Vulkan error in the first seconds restarts on OpenGL)
     // the mods' audio tools (audiomod.cpp: --make-music, --make-vpk, --make-vag, --export-wav): no game data needed
@@ -499,6 +520,15 @@ int main(int argc, char** argv)
     bool fModsGiven = false, fLanguagesGiven = false;
     std::vector<std::string> adirModPackage;   // --mod-package DIR (repeatable): loaded last (platform/mod_package.h)
     EDITOROPTS eo;   // --editor W (editor.h: the map editor's 3D view, desktop builds; shared with Sly 2)
+    const auto editorArgText = [&](int option)
+    {
+#ifdef _WIN32
+        static const auto utf8Args = cane::arguments(argc, argv);
+        if (utf8Args.size() == std::size_t(argc - 1) && utf8Args[std::size_t(option - 1)] == argv[option])
+            return utf8Args[std::size_t(option)];
+#endif
+        return std::string(argv[option + 1]);
+    };
     bool fNoModPackages = false;               // --no-mod-packages: not the mods folder's Packages/
     LANGIMPORT limport;
     const char* command = nullptr;
@@ -692,8 +722,23 @@ int main(int argc, char** argv)
             if (!w.empty() && w.find_first_not_of("0123456789") == std::string::npos) eo.record = std::atoi(w.c_str());
             else eo.world = w;   // (a world by its name: the editor looks it up)
         }
-        else if (!std::strcmp(argv[i], "--editor-project") && i + 1 < argc) eo.project = argv[++i];
-        else if (!std::strcmp(argv[i], "--editor-do") && i + 1 < argc) eo.script = argv[++i];
+        else if (!std::strcmp(argv[i], "--editor-project") && i + 1 < argc) eo.project = editorArgText(i++);
+        else if (!std::strcmp(argv[i], "--editor-do") && i + 1 < argc) eo.script = editorArgText(i++);
+#if defined(_WIN32) && SLY3_EDITOR
+        else if (!std::strcmp(argv[i], "--editor-parent-hwnd"))
+        {
+            if (i + 1 >= argc) { std::fprintf(stderr, "missing --editor-parent-hwnd value\n"); return 2; }
+            const std::string_view value = argv[++i];
+            const auto result = std::from_chars(value.data(), value.data() + value.size(), eo.sdkParentWindow);
+            if (result.ec != std::errc{} || result.ptr != value.data() + value.size() || eo.sdkParentWindow == 0)
+            { std::fprintf(stderr, "invalid --editor-parent-hwnd (use a nonzero decimal window handle)\n"); return 2; }
+        }
+        else if (!std::strcmp(argv[i], "--editor-sdk-dir"))
+        {
+            if (i + 1 >= argc) { std::fprintf(stderr, "missing --editor-sdk-dir value\n"); return 2; }
+            eo.sdkDirectory = editorArgText(i++);
+        }
+#endif
         else if (!std::strcmp(argv[i], "--editor-hidden")) eo.fHidden = true;
         else if (!std::strcmp(argv[i], "--editor-language") && i + 1 < argc) eo.language = argv[++i];
         else if (!std::strcmp(argv[i], "--editor-size") && i + 1 < argc) std::sscanf(argv[++i], "%dx%d", &eo.width, &eo.height);

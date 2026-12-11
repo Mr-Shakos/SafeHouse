@@ -1,9 +1,12 @@
 # SlyForge SDK source samples
 
-The samples use original authoring files. Open an editable `.slyn` in the Windows SDK, import a playable `.sly3mod` in SafeHouse, or open a standalone preview in your browser. The SlyForge SDK alpha release includes the ready-to-open showcase. Game world edits are generated from your own extracted installation.
+Use your own Sly 3 extraction to build the game examples. Save the editable project as `.slyn`, test it from the SDK, and export a `.sly3mod` for SafeHouse.
 
 | Sample | Where to try it | Result |
 |---|---|---|
+| [Outback Lanterns](world/Outback-Lanterns.md) | **Worlds → o_cave_a** and the Lighting tab | Duplicate an original light, give the copy a violet tint, and save a playable cave patch |
+| [Venice Watch](runtime/VeniceWatch.lua) | **Tools → Add Lua world hook** and **Playtest** | The actual PAL or USA game calls the Lua hook and shows a HUD message in Venice |
+| [Pirates ship workshop](pirates/) | Sly 3 PAL world data | A source recipe that applies JSON placement and maximum-health settings to a stock galleon |
 | [Mission](mission/scripts/Mission.lua), [preload](mission/scripts/Preload.lua), [JSON](mission/data/Mission.json) | **Scripts** in the native SDK and the local [MoonSharp runner](mission/Check-Mission.ps1) | Valid source and an objective sequence driven by sample events |
 | [Harbor Workshop and Canal Canopies](showcase/build_art.py) | **Open project** in the native SDK | A dock, a skiff, a rigged robot with a look-around clip, a UV-mapped crate, and the original fabric art |
 | [Object, boat and character](models/build_samples.py) | **Assets → Import GLB** in the native SDK | Three editable project assets and a PNG for material or texture-pack experiments |
@@ -11,9 +14,17 @@ The samples use original authoring files. Open an editable `.slyn` in the Window
 | [Fragment shader](shaders/CanalPulse.frag) | [Standalone WebGL preview](shaders/preview.html) | Animated cyan lines with a visible compile result |
 | [Texture pack manifest](texture-pack/mod.json) | **Textures** in the native SDK and **Playtest** | Runtime texture replacement for an atlas in your connected installation |
 | [Venice Bouncer](world/Build-VenicePatch.ps1) and [Splice fixture](world/valid.splice) | Native SDK and SafeHouse PAL native editor | A locally built map patch and a native script syntax check |
-| [Pirates ship workshop](pirates/) | SafeHouse PAL native editor | A source recipe that applies JSON placement and maximum-health settings to a stock galleon |
 
 See the [Sly 3 runtime API specification](../docs/Runtime-Mod-API.md) for the engine entry points, planned project starters and the checks each new in-game capability needs before shipping.
+
+## Venice Watch
+
+1. Connect your PAL or USA installation and a SafeHouse runtime with Lua API 1. Create a project and choose **Tools → Add Lua world hook**. The SDK opens this sample as `scripts/Runtime.lua`.
+2. Select `v_ext` in the script workspace and press **F5**. After Venice loads, the game displays the lookout reminder across the top of the screen.
+3. To inspect the running script, set a breakpoint on the `if` line with **F9** and start **Debug (F6)**. Use **Step (F10)** or **Continue (F8)**. The live debugger requires a runtime that reports `sly3-lua-debug:1`.
+4. Choose **Project details** to give your mod a name, description and PNG cover. Save your editable project as `.slyn`. Choose **Export SafeHouse mod…** and import the new `.sly3mod` in SafeHouse. Toggle the package and restart to check the HUD effect.
+
+This source sample uses the installed level and contains no retail scripts or assets. Change the text returned by the hook to make your own result. Follow the [Lua and Splice guide](../src/help/Scripts.en.md).
 
 ## Mission, preload and JSON
 

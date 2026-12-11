@@ -604,7 +604,8 @@ std::unique_ptr<SW> PswUpdateTransition(std::unique_ptr<SW> psw)
     // file is read (0x14F440: the option sets' progress fallback 0x1500F0 and the tasks read the record; frontend.h)
     OnGameRecordBeforeLoad3(req.flags);
     t.iepCur = IepisodeForTransition3(iwrec, req.flags);
-    if (fk.cb && !FLoadWorldFile(psw.get(), fk, "", &cbRead, &cbFile))
+    t.fWorldDataLoaded = fk.cb && FLoadWorldFile(psw.get(), fk, "", &cbRead, &cbFile);
+    if (fk.cb && !t.fWorldDataLoaded)
         std::fprintf(stderr, "transition: world record %d did not load\n", iwrec);
     if (psw->nScreenMode3 == 2) t.iepCur = sly3::EP_MultiPlayer;
     OnReplayWorldLoaded(iwrec, req.flags);   // (QoL Replay Jobs: the front end / the title end a replay)

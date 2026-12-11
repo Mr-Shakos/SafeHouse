@@ -110,8 +110,10 @@ bool FDecodeModPng(const std::string& name, const std::string& path, const cane:
 
 // The cache's threads (texmod.h): one lists the folders, one writes the cache's records. SLY2N_TEXTHREADS=0: none
 // (both on the game thread, when first needed).
+bool s_fSynchronousEditor = false;
 int CTexThreads()
 {
+    if (s_fSynchronousEditor) return 0;
     static const int s_c = std::getenv("SLY2N_TEXTHREADS") ? std::clamp(std::atoi(std::getenv("SLY2N_TEXTHREADS")), 0, 1) : 1;
     return s_c;
 }
@@ -310,6 +312,7 @@ int s_fCacheSetting = cane::settings::kTextureCacheDefault;
 // The cache is on unless Settings.ini's [Graphics] Texture Cache is Off; SLY2N_TEXCACHE=0 / 1 decides for a run.
 bool FTextureCacheOn()
 {
+    if (s_fSynchronousEditor) return false;
     if (const char* sz = std::getenv("SLY2N_TEXCACHE")) return std::atoi(sz) != 0;
     return s_fCacheSetting != 0;
 }
@@ -330,6 +333,11 @@ struct MODSTATE
 };
 MODSTATE& ModState()
 {
+    if (s_fSynchronousEditor)
+    {
+        static MODSTATE editor;
+        return editor;
+    }
     static MODSTATE* const s_p = new MODSTATE;   // (never destroyed: the worker threads use it until the process ends)
     return *s_p;
 }
@@ -348,7 +356,7 @@ CModStore& Mods()
 {
     MODSTATE& st = ModState();
     std::call_once(st.once, [&st] {
-        RegisterQuitTexMods();
+        if (!s_fSynchronousEditor) RegisterQuitTexMods();
         if (st.fStarted.load()) st.thread.join();
         else InitModState();
         st.fUsed.store(true);
@@ -366,6 +374,7 @@ void ReloadTextureModsFrom(const std::vector<std::string>& adirMods)
 }
 void SetTextureCacheDirectory(const std::string& dir) { s_dirCache = dir; }
 void SetTextureCacheEnabled(bool f) { s_fCacheSetting = f ? 1 : 0; }
+void UseSynchronousEditorTextureMods() { s_fSynchronousEditor = true; }
 void StartTextureMods()
 {
     MODSTATE& st = ModState();
@@ -482,6 +491,11 @@ struct STREAM
 };
 STREAM& Stream()
 {
+    if (s_fSynchronousEditor)
+    {
+        static STREAM editor;
+        return editor;
+    }
     static STREAM* const s_p = new STREAM;   // (never destroyed: the workers use it until the process ends)
     return *s_p;
 }

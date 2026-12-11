@@ -322,7 +322,7 @@ class CEditor
 {
 public:
     explicit CEditor(const EDITOROPTS& eo) : m_eo(eo) {}
-    int Run();
+    int Run(std::string* sdkError = nullptr);
 
 private:
     // the world
@@ -572,6 +572,7 @@ private:
     int m_waitScript = 2;
     std::string m_shotPending;
     bool m_fQuit = false;
+    bool m_fLibraryRun = false;
     std::vector<ce::TextString> m_atext;
     std::string m_textLanguage;
     int m_igroupScript = -1;
@@ -790,10 +791,10 @@ private:
     void ReloadWorldOpts();
     void ApplyFogPreview();
     void SetLightOption(LO* pl, int eopid, const void* pv, std::size_t cb);
-    void RelightView();
     void MoveLightTo(LO* pl, const glm::vec3& pos);
     int AddLight(const glm::vec3& pos);
 #endif
+    void RelightView();
     bool FLightValues(LO* plo, glm::vec3& hsv, float& strength, glm::vec2& falloff) const;
     void DrawLightingTab();
     bool FLightingVerb(const std::string& verb, const std::string& arg);

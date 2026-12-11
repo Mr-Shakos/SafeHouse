@@ -6,6 +6,10 @@
   "script": "latin"
  },
  "strings": {
+  "Author": "Autor",
+  "Enabled": "Activado",
+  "Disabled": "Desactivado",
+  "Mod details": "Detalles del mod",
   "Could not import the mod: %s": "No se pudo importar el mod: %s",
   "%d files: the text, %d dubs and cutscene sounds (%d of them WAV); %s before converting.": "%d archivos: el texto, %d doblajes y sonidos de escenas (%d de ellos WAV); %s antes de convertir.",
   "%d of %d WAV dubs converted to FLAC.": "%d de %d doblajes WAV convertidos a FLAC.",

@@ -6,6 +6,10 @@
   "script": "latin"
  },
  "strings": {
+  "Author": "Autor",
+  "Enabled": "Włączony",
+  "Disabled": "Wyłączony",
+  "Mod details": "Szczegóły moda",
   "Could not import the mod: %s": "Nie udało się zaimportować moda: %s",
   "%d files: the text, %d dubs and cutscene sounds (%d of them WAV); %s before converting.": "Pliki: %d — tekst, %d dubbingów i dźwięków przerywników (%d w WAV); %s przed konwersją.",
   "%d of %d WAV dubs converted to FLAC.": "Przekonwertowano do FLAC %d z %d dubbingów WAV.",

@@ -6,6 +6,10 @@
   "script": "latin"
  },
  "strings": {
+  "Author": "Forfatter",
+  "Enabled": "Aktiveret",
+  "Disabled": "Deaktiveret",
+  "Mod details": "Modoplysninger",
   "Could not import the mod: %s": "Moddet kunne ikke importeres: %s",
   "%d files: the text, %d dubs and cutscene sounds (%d of them WAV); %s before converting.": "%d filer: teksten, %d dubs og mellemsekvenslyde (%d af dem WAV); %s før konvertering.",
   "%d of %d WAV dubs converted to FLAC.": "%d af %d WAV-dubs konverteret til FLAC.",

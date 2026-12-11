@@ -6,6 +6,10 @@
   "script": "cyrillic"
  },
  "strings": {
+  "Author": "Автор",
+  "Enabled": "Включено",
+  "Disabled": "Выключено",
+  "Mod details": "Сведения о моде",
   "Could not import the mod: %s": "Не удалось импортировать мод: %s",
   "%d files: the text, %d dubs and cutscene sounds (%d of them WAV); %s before converting.": "Файлов: %d — текст, %d озвучек и звуков роликов (%d из них WAV); %s до преобразования.",
   "%d of %d WAV dubs converted to FLAC.": "Преобразовано в FLAC: %d из %d озвучек WAV.",

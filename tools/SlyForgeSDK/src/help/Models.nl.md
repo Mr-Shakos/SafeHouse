@@ -6,7 +6,7 @@ De native Windows-versie van Sly SDK opent zelfstandige glTF 2.0-bestanden (`.gl
 
 1. Kies **Bestand → Nieuw project…** en selecteer **Oefenscène**. Bewaar het project als `Harbor.slyn`.
 2. Selecteer in **Werelden → Projectscène** de **Wooden crate**. Verplaats de kist langs X, draai haar om de verticale Y-as of pas de uniforme schaal aan. Bevestig wijzigingen in de inspector met **Pas toe**. Met **Kader alles** zet je de hele opstelling weer in beeld.
-3. Kies **Assets → GLB-modellen**. Selecteer een tegel en bekijk het model, de afmetingen, materialen en eventueel het UV-raster. Gebruik **Voeg toe aan scène** om bijvoorbeeld een tweede **wooden-barrel** in de projectscène te plaatsen.
+3. Kies **Assets → GLB-modellen** en stel de bron in op **Projectbestanden**. Bekijk een model, zijn afmetingen, materialen en eventueel het UV-raster. Gebruik **Voeg toe aan scène** om bijvoorbeeld een tweede **wooden-barrel** in de projectscène te plaatsen.
 4. Sla op met **Ctrl+S** en open het project opnieuw om de plaatsen te controleren. De demo heeft zeven plaatsingen uit zes originele voorbeeldmodellen van de ontwerpkit. De kit bevat ook losse PNG's. De meegeleverde GLB's hebben eenvoudige materiaalkleuren en bevatten geen UV's of armaturen.
 
 ## Van Blender naar de SDK
@@ -18,19 +18,31 @@ De native Windows-versie van Sly SDK opent zelfstandige glTF 2.0-bestanden (`.gl
 
 De GLB-preview leest de actieve glTF-scène en gebruikt de lokale knooppunttransformaties. Voor import in een project moeten de buffers en afbeeldingen in het GLB-bestand zitten. De limiet voor een GLB is 128 MB. [Native GLB-lezer](../../native/SlySdk.Native/GltfModels.cs) · [glTF 2.0-specificatie](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html)
 
+## Vervang een statisch spelmodel
+
+1. Koppel op **Start** een SafeHouse-installatie met een runtime die Sly 3-modelimport ondersteunt. Open in **Werelden → Spelwerelden** een level en kies **Objecten**.
+2. Selecteer een compatibel **ALO**-object. In PAL kun je in `v_ext` zoeken naar OID `137905` en de bron `v_door_apt` kiezen. Bij een gedeelde bron ziet elk exemplaar in die wereld de modelwissel.
+3. Kies **Importeer GLB…** onder **Statisch model vervangen**, of kies een model uit je project en klik **Koppel projectmodel**. Gebruik een zelfstandige GLB van maximaal 32 MiB en 32.768 driehoeken, zonder skelet, animatieclips of morph targets. De vervanging gebruikt een geschikt bestaand materiaal en behoudt de oorspronkelijke botsing.
+4. Sla op als `.slyn`. Gebruik **Playtest (F5)** of **Exporteer wereldmod…**. SafeHouse schrijft de nieuwe geometrie naar een afzonderlijk wereldonderdeel in de `.sly3mod`. Met **Wis modelwissel** verwijder je de koppeling uit het project. De geïmporteerde GLB blijft beschikbaar.
+
 ## Skeletten en personages
 
 Bewaar in Blender de armature, skin weights en animatieclips samen met de mesh. Geef clips en joints stabiele namen. Houd bij het aanpassen van een model dat al een rig heeft de bestaande jointhiërarchie en de rusthouding aan. Controleer daarna in Blender of de gewijzigde mesh goed vervormt tijdens een clip.
 
-Open een model met een rig in **Assets** en kies **Skelet**. Selecteer een bot, wijzig de lokale X-, Y- of Z-coördinaat en kies **Pas botpositie toe**. De SDK vervormt de preview met de gewichten en bindmatrices uit het model en bewaart de wijziging in je projectkopie. Kies **Exporteer model als GLB…** om de kopie in Blender te openen. Het afspelen en bewerken van animatieclips gebeurt in Blender. Voor speelbare Sly 3-animaties is ondersteuning in de game nodig.
+1. Kies **Assets → Personages** met PAL of USA als gekoppelde installatie. De lijst gebruikt originele personagerecords uit de geïnstalleerde werelden. Een lokale 3D-export krijgt een modelpreview. Bij een bronrecord zie je de wereld, groep, klasse en het OID. Open met PAL bijvoorbeeld **Sly Cooper** als zijn lokale export beschikbaar is. Gebruik **Projectbestanden** voor een eigen GLB met een skelet en clips.
+2. Selecteer onder de viewport een clip, bijvoorbeeld `PAL_Sly_ASEG307` of `PAL_Sly_ASEG308`. Gebruik afspelen, pauzeren of herhalen. Sleep de tijdschuif om een pose te bekijken. Met **Skelet** zie je de botten meebewegen. Selecteer in de inspector een bot om de tijden van zijn sleutels op de tijdlijn te zien.
+3. Kies een bot met **Positiesleutels** en selecteer een bestaande sleutel. De preview springt naar het exacte tijdstip. Wijzig de lokale X-, Y- of Z-positie en kies **Pas sleutel toe**. Speel de gewijzigde clip af om de vervorming te controleren. **Herstel origineel** zet die sleutel terug naar de waarden van de oorspronkelijke clip.
+4. Kies **Ruststand** om de basispositie van een bot te wijzigen. Gebruik **Pas botpositie toe** om de wijziging op te slaan. Sla het project op als `.slyn` of kies **Exporteer model als GLB…** om het model met zijn aangepaste clip in Blender te openen. Bewerk rotatie-, schaal- en timingsleutels in Blender.
 
-Voor inspectie van een eigen PAL-installatie gebruikt de SDK bovendien de lokale catalogus in `%LOCALAPPDATA%/SlyModTools/PAL Catalog`. De voorbereidende tool `Build-LocalPalCatalog.ps1` vereist lokale SafeHouse- en Sly3Recomp-bronnen, de eigen PAL-data, MSVC en de lokale Python-textuurdecoders. Bij een gevulde catalogus verschijnen Bentley, Murray en Doberman Guard onder **GLB-modellen**. Bentley's lokale GLTF bevat de geëxporteerde ASEG 535-clip. Doberman toont het lichaam en gezicht met de oorspronkelijke oogtextuur op haar startframe. De WPF-weergave toont beide statisch. Deze lokale GLTF-catalogusbestanden zijn bedoeld voor inspectie. De installer levert voorbeeldmodellen uit de ontwerpkit. [Lokale PAL-catalogus bouwen](../../tools/Build-LocalPalCatalog.ps1)
+De preview ondersteunt glTF-kanalen voor positie, rotatie en schaal met `LINEAR` of `STEP`. Voor een aangepaste animatie in de game is een koppeling met de Sly 3-runtime nodig.
+
+De SDK leest de lokale PAL-catalogus in `%LOCALAPPDATA%/SlyModTools/PAL Catalog`. `Build-LocalPalCatalog.ps1` gebruikt je lokale SafeHouse- en Sly3Recomp-bronnen, PAL-data, MSVC en de lokale Python-textuurdecoders. De personages en clips die je ziet, hangen af van de exports in je eigen catalogus. [Lokale PAL-catalogus bouwen](../../tools/Build-LocalPalCatalog.ps1)
 
 ## Schepen, kanonnen en losse objecten
 
 Maak je eerste eigen boot als een projectasset. Bouw in Blender de romp, het dek, de mast en twee kanonnen als aparte meshonderdelen. Zet de oorsprong van de romp op de gewenste plaatsingshoogte. Voor een afzonderlijk te bewegen kanon plaats je de oorsprong op zijn draaipunt en exporteer je het ook als aparte GLB. Importeer de romp en kanonnen afzonderlijk als je hun plaatsingen onafhankelijk wilt aanpassen in de SDK. Controleer de verhoudingen door ze naast de kist in de havendemo te zetten.
 
-Open voor vergelijking **Werelden → Originele werelden** met een gekoppelde SafeHouse Sly 3-installatie. Zoek naar de piratenwerelden `p_ext`, `p_at_sea`, `p_dive` en `p_island_map` als die in je installatie staan. Open **Objecten** en filter op de naam, groep of klasse die de installatie weergeeft. Noteer de wereldcode, groep en object-ID van een bestaand schip. De index in de SDK is alleen-lezen.
+Open voor vergelijking **Werelden → Spelwerelden** met een gekoppelde SafeHouse Sly 3-installatie. Zoek naar de piratenwerelden `p_ext`, `p_at_sea`, `p_dive` en `p_island_map` als die in je installatie staan. Open **Objecten** en filter op de naam, groep of klasse die de installatie weergeeft. Noteer de wereldcode, groep en object-ID van een bestaand schip. De index in de SDK is alleen-lezen.
 
 In de SafeHouse-bron beschrijft `Sly3-Release/game/ship3.h` zeilschepen als klasse `0x58`. In `Sly3-Release/game/ship3.cpp` staan ook dekkanonnen, hun loopmondingen, besturing en gevechten. Roeiboten hebben een eigen klasse `0x53` in `Sly3-Release/game/rowboat3.h`. Een GLB-mesh uit je eigen project krijgt pas vaargedrag als een runtime-integratie het model verbindt met een passende gameklasse, objectreferenties, botsing en gedrag. Geef de visuele onderdelen duidelijke namen zodat je de juiste koppelingen later kunt controleren.
 

@@ -19,7 +19,7 @@ public partial class MainWindow
 
     private void EnsureAssetProject()
     {
-        if (project is null) StartProject(T("Nieuw modproject", "New mod project"), Environment.UserName, false);
+        if (project is null) StartProject(T("Nieuw modproject", "New mod project"), Environment.UserName, false, includeSourceExamples: false);
     }
 
     private void ChooseImageEditor()
@@ -33,6 +33,10 @@ public partial class MainWindow
 
     private void BeginTextureEdit(BrowserItem item, MaterialSwatch? material = null)
     {
+        if (material is null && IsGameTexture(item) && textureMappings.TryGetValue(Path.GetFileName(item.Value), out var mapped)
+            && project?.Entries.ContainsKey(mapped) == true)
+            item = ShowMappedTexture(mapped);
+
         if (!File.Exists(settings.ImageEditor)) ChooseImageEditor();
         if (!File.Exists(settings.ImageEditor)) return;
         if (textureEdit is { } previous && ReferenceEquals(previous.Project, project) && previous.Source.Value == item.Value
@@ -157,6 +161,7 @@ public partial class MainWindow
             UpdateTextureEditControls();
         }
         else if (current == "assets") DisplayMaterial();
+        if (current == "textures") RefreshTexturePackRows();
         Log(T("Bewerkte PNG opgenomen in je modproject.", "Edited PNG added to your mod project."));
     }
 
@@ -181,8 +186,12 @@ public partial class MainWindow
     {
         if (!ready || selecting || !InAssetLibrary) return;
         gameTexturePage = 0;
+        selecting = true;
+        BrowserQuery.Clear();
+        selecting = false;
         UpdateLibraryLabels();
         RefreshBrowser();
+        SelectWorkspaceInTree(current);
     }
 
     private void PageGameTextures(int change)
@@ -215,43 +224,76 @@ public partial class MainWindow
 
     private void UpdateAssetStatus()
     {
-        var meshes = Directory.GetFiles(Path.Combine(Assets, "Models"), "*.glb").Length;
-        var textures = Directory.GetFiles(Path.Combine(Assets, "Textures"), "*.png").Length;
-        AssetStatus.Text = T($"SDK-demo · {meshes} modellen · {textures} textures", $"SDK demo · {meshes} models · {textures} textures");
+        AssetStatus.Visibility = project is not null ? Visibility.Visible : Visibility.Collapsed;
+        if (project is { } archive)
+        {
+            var assets = archive.Entries.Keys.Where(path => path.StartsWith("assets/", StringComparison.OrdinalIgnoreCase));
+            var meshes = assets.Count(path => path.EndsWith(".glb", StringComparison.OrdinalIgnoreCase));
+            var textures = assets.Count(path => path.EndsWith(".png", StringComparison.OrdinalIgnoreCase));
+            AssetStatus.Text = T($"Project · {meshes} modellen · {textures} texturen", $"Project · {meshes} models · {textures} textures");
+        }
         IndexGameTextures();
-        IndexPalMeshes();
-        var previews = ReadPalModelCatalog().Count;
-        var gameText = activeInstallation is null ? "" : T(
-            $"SafeHouse · {gameTextureFiles.Length:N0} originele textures",
-            $"SafeHouse · {gameTextureFiles.Length:N0} original textures");
-        var modelText = T($"Lokale PAL-assets · {previews} getextureerde modellen · {palMeshFiles.Count:N0} meshexports",
-            $"Local PAL assets · {previews} textured models · {palMeshFiles.Count:N0} mesh exports");
-        GameAssetStatus.Text = string.IsNullOrEmpty(gameText) ? modelText : gameText + "\n" + modelText;
+        if (activeInstallation is not { } game)
+        {
+            GameAssetStatus.Text = "";
+            return;
+        }
+
+        var gameText = T($"{gameTextureFiles.Length:N0} speltexturen", $"{gameTextureFiles.Length:N0} game textures");
+        var modelText = T("Geen lokale modelexports", "No local model exports");
+        if (game.Region == "Europe")
+        {
+            var worlds = PalWorldCodes(game);
+            var characterCount = ReadPalModelCatalog(worlds).Count;
+            var meshCount = LinkedPalObjects(worlds).Count();
+            if (characterCount + meshCount > 0)
+                modelText = T($"{meshCount:N0} OBJ · {characterCount:N0} personages", $"{meshCount:N0} OBJ · {characterCount:N0} characters");
+        }
+
+        GameAssetStatus.Text = $"{gameText} · {modelText}";
     }
 
     private BrowserItem[] FilterAssetRows(string query, out int total)
     {
-        var paged = PagedAssetSource;
-        GameTexturePages.Visibility = paged ? Visibility.Visible : Visibility.Collapsed;
-        if (!paged)
+        bool Matches(BrowserItem item) => item.Label.Contains(query, StringComparison.OrdinalIgnoreCase)
+            || item.Source.Contains(query, StringComparison.OrdinalIgnoreCase)
+            || Path.GetFileName(item.Value).Contains(query, StringComparison.OrdinalIgnoreCase)
+            || (item.Actor is { } actor && actor.Group.Contains(query, StringComparison.OrdinalIgnoreCase));
+
+        if (!PagedAssetSource)
         {
+            GameTexturePages.Visibility = Visibility.Collapsed;
             total = browser.Count;
-            return browser.Where(item => item.Label.Contains(query, StringComparison.OrdinalIgnoreCase)
-                || item.Source.Contains(query, StringComparison.OrdinalIgnoreCase)
-                || Path.GetFileName(item.Value).Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray();
+            return browser.Where(Matches).ToArray();
         }
-        BrowserItem[] filtered = BrowsingGameTextures
-            ? gameTextureFiles.Where(path => Path.GetFileName(path).Contains(query, StringComparison.OrdinalIgnoreCase))
-                .Select(path => new BrowserItem(Path.GetFileNameWithoutExtension(path), path, Source: "SafeHouse")).ToArray()
-            : palMeshFiles.Where(mesh => mesh.Label.Contains(query, StringComparison.OrdinalIgnoreCase)
-                || mesh.World.Contains(query, StringComparison.OrdinalIgnoreCase))
-                .Select(mesh => new BrowserItem(mesh.Label, mesh.Path, Source: $"PAL OBJ · {mesh.World}")).ToArray();
+
+        if (BrowsingGameTextures)
+        {
+            var files = query.Length == 0 ? gameTextureFiles : gameTextureFiles
+                .Where(path => Path.GetFileName(path).Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray();
+            total = files.Length;
+            var start = SetGameAssetPage(total);
+            return files.Skip(start).Take(GameTexturePageSize).Select(path =>
+            {
+                var item = new BrowserItem(Path.GetFileNameWithoutExtension(path), path, Source: "SafeHouse");
+                return item with { Thumbnail = AssetThumbnail(item) };
+            }).ToArray();
+        }
+
+        var filtered = (BrowsingPalMeshes ? browser.Concat(linkedPalMeshes) : browser).Where(Matches).ToArray();
         total = filtered.Length;
+        var first = SetGameAssetPage(total);
+        return filtered.Skip(first).Take(GameTexturePageSize)
+            .Select(item => IsPalObj(item) || item.Actor is not null ? item : item with { Thumbnail = AssetThumbnail(item) }).ToArray();
+    }
+
+    private int SetGameAssetPage(int total)
+    {
         gameTexturePage = Math.Min(gameTexturePage, Math.Max(0, total - 1) / GameTexturePageSize);
+        GameTexturePages.Visibility = total > GameTexturePageSize ? Visibility.Visible : Visibility.Collapsed;
         GameTexturePrevious.IsEnabled = gameTexturePage > 0;
         GameTextureNext.IsEnabled = (gameTexturePage + 1) * GameTexturePageSize < total;
-        var batch = filtered.Skip(gameTexturePage * GameTexturePageSize).Take(GameTexturePageSize);
-        return BrowsingGameTextures ? batch.Select(item => item with { Thumbnail = AssetThumbnail(item) }).ToArray() : batch.ToArray();
+        return gameTexturePage * GameTexturePageSize;
     }
 
     private void SetTextureFileMenu(object sender, ContextMenuEventArgs e)

@@ -70,6 +70,7 @@ public:
     void SetPartReader(std::function<bool(const std::string& rel, std::vector<uint8_t>& ab)> pfn) { m_pfnPartRead = std::move(pfn); }
     // The packages FOpen loaded (ids, in load order).
     [[nodiscard]] const std::vector<std::string>& AidPackages() const { return m_aidPackage; }
+    [[nodiscard]] const std::vector<std::pair<std::string, std::string>>& ModLuaSources() const { return m_modLuaSources; }
     // (PC: the map editor's new jobs) The loaded packages' custom tasks (mod.json "custom_tasks", mod_package.h): the
     // package that lists task oid of world (SzWorldName's name); "" when none does. FCustomTasks: any package lists one.
     [[nodiscard]] bool FCustomTasks() const { return !m_mpCustomTask.empty(); }
@@ -201,6 +202,7 @@ private:
     bool m_fDiscoverPackages = true;
     std::vector<std::string> m_adirPackagesExtra;
     std::vector<std::string> m_aidPackage;
+    std::vector<std::pair<std::string, std::string>> m_modLuaSources;
     std::map<std::pair<std::string, int>, std::string> m_mpCustomTask;   // (FCustomTasks)
     std::vector<std::string> m_adirModRoots;
     std::map<uint32_t, FILEENT> m_mpsectorWorldParts;   // (Sly 3, OpenWorldParts) the worlds' indices by their sector

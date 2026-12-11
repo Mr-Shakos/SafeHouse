@@ -7,7 +7,8 @@ namespace SlySdk.Native;
 
 internal static class GltfRig
 {
-    internal sealed record Joint(int Node, string Label, Point3D LocalPosition, Point3D Position, Point3D? ParentPosition);
+    internal sealed record Joint(int Node, string Label, Point3D LocalPosition, Point3D Position,
+        Point3D? ParentPosition, int? ParentNode);
     internal sealed record Rig(int Skins, Joint[] Joints, string[] Clips);
 
     internal static Rig? Read(Stream source)
@@ -35,10 +36,7 @@ internal static class GltfRig
             var root = document.RootElement;
             if (!root.TryGetProperty("skins", out var skins) || skins.GetArrayLength() == 0) return null;
             var nodes = root.GetProperty("nodes");
-            var parents = Enumerable.Repeat(-1, nodes.GetArrayLength()).ToArray();
-            for (int id = 0; id < parents.Length; id++)
-                if (nodes[id].TryGetProperty("children", out var children))
-                    foreach (var child in children.EnumerateArray()) parents[child.GetInt32()] = id;
+            var parents = GltfSkinning.ReadParents(nodes);
             var joints = skins.EnumerateArray().SelectMany(skin => skin.GetProperty("joints").EnumerateArray())
                 .Select(joint => joint.GetInt32()).Distinct().ToHashSet();
             var matrices = new Dictionary<int, Matrix3D>();
@@ -50,8 +48,9 @@ internal static class GltfRig
                 for (int depth = 0; parent >= 0 && !joints.Contains(parent) && depth < 256; depth++)
                     parent = parents[parent];
                 var local = GltfModels.NodeTransform(nodes[id]).Transform(new Point3D());
+                var belongsToRig = parent >= 0 && joints.Contains(parent);
                 return new Joint(id, $"[{id}] {name ?? $"Joint {id}"}", local, Position(id),
-                    parent >= 0 && joints.Contains(parent) ? Position(parent) : null);
+                    belongsToRig ? Position(parent) : null, belongsToRig ? parent : null);
             }).ToArray();
             var clips = root.TryGetProperty("animations", out var animations)
                 ? animations.EnumerateArray().Select((clip, index) => clip.TryGetProperty("name", out var name)

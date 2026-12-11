@@ -14,10 +14,10 @@ namespace SlySdk.Native;
 public sealed class ProjectArchive
 {
     private const string ManifestPath = "mod.json";
-    private const int MaxManifestSize = 512 * 1024;
-    private const int MaxEntrySize = 128 * 1024 * 1024;
-    private const long MaxArchiveSize = 512L * 1024 * 1024;
-    private const int MaxEntryCount = 8192;
+    internal const int MaxManifestSize = 512 * 1024;
+    internal const int MaxEntrySize = 128 * 1024 * 1024;
+    internal const long MaxArchiveSize = 512L * 1024 * 1024;
+    internal const int MaxEntryCount = 8192;
     private static readonly UTF8Encoding Utf8 = new(false, true);
     private static readonly JsonSerializerOptions ManifestJson = new() { WriteIndented = true };
     private static readonly DateTimeOffset PackageDate = new(1980, 1, 1, 0, 0, 0, TimeSpan.Zero);
@@ -48,6 +48,7 @@ public sealed class ProjectArchive
     public string Author => Text(Manifest["author"]) ?? string.Empty;
     public string Version => Text(Manifest["version"]) ?? string.Empty;
     public string Description => Text(Manifest["description"]) ?? string.Empty;
+    public string Category => Text(Manifest["category"]) ?? "custom";
     public string Cover => Text(Manifest["cover"]) ?? string.Empty;
     public string Game => Text(Manifest["game"]) ?? string.Empty;
     public IReadOnlyList<string> Regions => Manifest["regions"] is JsonArray values
@@ -55,48 +56,70 @@ public sealed class ProjectArchive
         : Array.Empty<string>();
 
     public bool UpdateMetadata(string name, string author, string version, string description)
-    {
-        name = name.Trim();
-        author = author.Trim();
-        version = version.Trim();
-        var proposed = (JsonObject)Manifest.DeepClone();
-        AssignMetadata(proposed, name, author, version, description);
-        ValidateEditableMetadata(proposed);
-        if (Text(Manifest["name"]) == name && Text(Manifest["author"]) == author
-            && Text(Manifest["version"]) == version && Text(Manifest["description"]) == description)
-            return false;
+        => UpdateMetadata(name, author, version, description, null);
 
-        ValidateEntries(Entries, EncodeManifest(proposed).Length);
-        AssignMetadata(Manifest, name, author, version, description);
-        return true;
+    internal bool UpdateMetadata(string name, string author, string version, string description, CoverChange? cover, string? category = null)
+    {
+        var proposed = (JsonObject)Manifest.DeepClone();
+        AssignMetadata(proposed, name.Trim(), author.Trim(), version.Trim(), description);
+        if (category is not null) proposed["category"] = category;
+        ValidateEditableMetadata(proposed);
+        return ApplyChanges(proposed, cover);
     }
 
     public bool SetCover(string path, byte[] bytes)
     {
+        ArgumentNullException.ThrowIfNull(path);
         ArgumentNullException.ThrowIfNull(bytes);
-        ValidatePath(path);
-        if (!CoverPath.IsMatch(path))
-            throw new InvalidDataException("Een cover moet als assets/project/cover-{hash}.png of .jpg worden opgeslagen.");
-        if (bytes.Length is 0 or > MaxEntrySize)
-            throw new InvalidDataException("De cover valt buiten de projectlimiet.");
-
-        var alreadyPresent = Entries.TryGetValue(path, out var existing);
-        if (alreadyPresent && !bytes.AsSpan().SequenceEqual(existing))
-            throw new InvalidDataException($"Het coverpad '{path}' bevat al een ander bestand.");
-        if (alreadyPresent && Cover == path)
-            return false;
-
-        var proposed = (JsonObject)Manifest.DeepClone();
-        proposed["cover"] = path;
-        var entries = alreadyPresent ? Entries : Entries.Append(KeyValuePair.Create(path, bytes));
-        ValidateEntries(entries, EncodeManifest(proposed).Length);
-        if (!alreadyPresent)
-            Entries.Add(path, (byte[])bytes.Clone());
-        Manifest["cover"] = path;
-        return true;
+        return ApplyChanges((JsonObject)Manifest.DeepClone(), new CoverChange(path, bytes));
     }
 
-    public bool RemoveCover() => Manifest.Remove("cover");
+    public bool RemoveCover() => ApplyChanges((JsonObject)Manifest.DeepClone(), new CoverChange(null, null));
+
+    internal sealed record CoverChange(string? Path, byte[]? Bytes);
+
+    private bool ApplyChanges(JsonObject proposed, CoverChange? cover)
+    {
+        var previousPath = Cover;
+        var newPath = cover?.Path;
+        byte[]? newBytes = null;
+        if (cover is not null)
+        {
+            if (newPath is null) proposed.Remove("cover");
+            else
+            {
+                ValidatePath(newPath);
+                if (!CoverPath.IsMatch(newPath))
+                    throw new InvalidDataException("Een cover moet als assets/project/cover-{hash}.png of .jpg worden opgeslagen.");
+                if (cover.Bytes is not { Length: > 0 and <= MaxEntrySize } bytes)
+                    throw new InvalidDataException("De cover valt buiten de projectlimiet.");
+                if (!Entries.TryGetValue(newPath, out var existing))
+                    newBytes = bytes;
+                else if (!bytes.AsSpan().SequenceEqual(existing))
+                    throw new InvalidDataException($"Het coverpad '{newPath}' bevat al een ander bestand.");
+                proposed["cover"] = newPath;
+            }
+        }
+        if (newBytes is null && JsonNode.DeepEquals(Manifest, proposed)) return false;
+
+        var discardPrevious = cover is not null && previousPath != newPath && CoverPath.IsMatch(previousPath);
+        IEnumerable<KeyValuePair<string, byte[]>> entries = Entries;
+        if (discardPrevious) entries = entries.Where(entry => entry.Key != previousPath);
+        if (newPath is not null && newBytes is not null) entries = entries.Append(KeyValuePair.Create(newPath, newBytes));
+        ValidateEntries(entries, EncodeManifest(proposed).Length);
+
+        if (newPath is not null && newBytes is not null) Entries.Add(newPath, (byte[])newBytes.Clone());
+        if (discardPrevious) Entries.Remove(previousPath);
+        if (cover is not null)
+        {
+            if (newPath is null) Manifest.Remove("cover");
+            else Manifest["cover"] = newPath;
+        }
+        AssignMetadata(Manifest, Text(proposed["name"])!, Text(proposed["author"])!,
+            Text(proposed["version"])!, Text(proposed["description"])!);
+        if (Text(proposed["category"]) is { } category) Manifest["category"] = category;
+        return true;
+    }
 
     public static ProjectArchive Create(string name, string author, string description)
     {
@@ -204,6 +227,18 @@ public sealed class ProjectArchive
         if (string.Equals(path, ManifestPath, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("Gebruik het aparte projectmanifest om mod.json te bewerken.");
         Entries[path] = Utf8.GetBytes(text);
+    }
+
+    internal bool ReplaceEntries(string folder, IReadOnlyDictionary<string, byte[]> updated)
+    {
+        var current = Entries.Where(entry => entry.Key.StartsWith(folder, StringComparison.Ordinal)).ToArray();
+        if (updated.Count == current.Length && current.All(entry => updated.TryGetValue(entry.Key, out var bytes)
+            && entry.Value.AsSpan().SequenceEqual(bytes))) return false;
+        ValidateEntries(Entries.Where(entry => !entry.Key.StartsWith(folder, StringComparison.Ordinal))
+            .Concat(updated), EncodeManifest(Manifest).Length);
+        foreach (var entry in current) Entries.Remove(entry.Key);
+        foreach (var entry in updated) Entries.Add(entry.Key, entry.Value);
+        return true;
     }
 
     public void Save(string file, bool includeEditor = true)
@@ -392,7 +427,7 @@ public sealed class ProjectArchive
         return DeviceName.IsMatch(device.TrimEnd(' '));
     }
 
-    private static string[] ValidatePath(string path)
+    internal static string[] ValidatePath(string path)
     {
         if (path.Length is 0 or > 512 || path.Any(c => char.IsControl(c) || "\\<>:\"|?*".Contains(c)))
             throw new InvalidDataException($"Ongeldig projectpad '{path}'.");

@@ -23,7 +23,9 @@ internal static class SafeHouseWorldEditing
 
     internal static async Task<Result> BuildOverlay(
         SafeHouseInstallations.Installation installation, SafeHouseInstallations.World world,
-        IReadOnlyList<Move> moves, string outputPath, CancellationToken cancellationToken = default)
+        IReadOnlyList<Move> moves, string outputPath, CancellationToken cancellationToken = default,
+        IReadOnlyList<SafeHouseWorldMeshes.Resolved>? meshes = null,
+        SafeHouseNativeWorldProject.Snapshot? nativeProject = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (!File.Exists(installation.RuntimePath))
@@ -31,8 +33,9 @@ internal static class SafeHouseWorldEditing
         if (!installation.Worlds.Contains(world))
             throw new InvalidDataException("This world does not belong to the selected SafeHouse installation.");
         var changes = moves.ToArray();
-        if (changes.Length is 0 or > 150)
-            throw new InvalidDataException("Queue between 1 and 150 object moves per world export.");
+        var models = meshes?.ToArray() ?? [];
+        if (changes.Length + models.Length is 0 or > 150)
+            throw new InvalidDataException("Queue between 1 and 150 object edits per world export.");
         foreach (var move in changes)
         {
             if (move.Oid <= 0 || !float.IsFinite((float)move.X) || !float.IsFinite((float)move.Y) || !float.IsFinite((float)move.Z)
@@ -46,6 +49,9 @@ internal static class SafeHouseWorldEditing
         var relative = Path.GetRelativePath(installation.DataDirectory, target);
         if (!Path.IsPathRooted(relative) && !relative.StartsWith($"..{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
             throw new InvalidDataException("Save the world overlay outside the original installation.");
+        if (models.Length > 0)
+            await SafeHousePlaytest.RequireCapability(installation, "--editor-static-mesh-version", "sly3-editor-static-mesh:1",
+                "Connect a SafeHouse runtime with Sly 3 static mesh import support on Welcome.", cancellationToken).ConfigureAwait(false);
         var session = Directory.CreateTempSubdirectory(SessionPrefix);
         try
         {
@@ -56,8 +62,15 @@ internal static class SafeHouseWorldEditing
             var profile = Path.Combine(session.FullName, "Profile");
             Directory.CreateDirectory(mods);
             Directory.CreateDirectory(profile);
+            if (nativeProject is not null)
+            {
+                if (nativeProject.World != world)
+                    throw new InvalidDataException("The saved Map Editor project is for a different world.");
+                SafeHouseNativeWorldProject.Write(nativeProject, Path.Combine(session.FullName, "world-overlay"));
+            }
+            var modelCommands = SafeHouseWorldMeshes.Stage(models, world.Code, session.FullName);
             var start = EditorStart(installation.RuntimePath!, installation.DataDirectory, world.Record, session.FullName,
-                profile, mods, MakeCommands(changes, package));
+                profile, mods, MakeCommands(changes, modelCommands, package));
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(TimeSpan.FromSeconds(90));
             using var process = Process.Start(start) ?? throw new InvalidOperationException("The SafeHouse editor could not start.");
@@ -76,9 +89,11 @@ internal static class SafeHouseWorldEditing
             var stderr = await errors.ConfigureAwait(false);
             if (process.ExitCode != 0 || !File.Exists(package))
                 throw new InvalidDataException(
-                    $"The SafeHouse editor could not export {world.Code} (exit code {process.ExitCode}). {LastLine(stderr)}");
+                    $"The SafeHouse editor could not export {world.Code} (exit code {process.ExitCode}). " +
+                    (SafeHouseWorldMeshes.ReadFailure(stdout) ?? LastLine(stderr)));
             VerifyMoves(changes, stdout);
             var parts = ReadChangedParts(package, world, installation.Region);
+            if (models.Length > 0) SafeHouseWorldMeshes.Verify(models, stdout, parts);
             if (!SavedParts.Match(stdout).Success)
                 throw new InvalidDataException("The SafeHouse editor did not confirm that it saved the changed world parts.");
 
@@ -97,7 +112,7 @@ internal static class SafeHouseWorldEditing
         finally { CleanSession(session); }
     }
 
-    private static ProcessStartInfo EditorStart(string executable, string data, int record, string session, string profile,
+    internal static ProcessStartInfo EditorStart(string executable, string data, int record, string session, string profile,
         string mods, string commands)
     {
         var start = new ProcessStartInfo(executable)
@@ -116,11 +131,11 @@ internal static class SafeHouseWorldEditing
         return start;
     }
 
-    private static string MakeCommands(IEnumerable<Move> changes, string package)
+    private static string MakeCommands(IEnumerable<Move> changes, IEnumerable<string> models, string package)
     {
         var commands = changes.Select(move => FormattableString.Invariant(
             $"select:{move.Oid};selprint;move:{(float)move.X:R},{(float)move.Y:R},{(float)move.Z:R};selprint"));
-        return string.Join(";", commands) + $";save;zip:{package};quit";
+        return string.Join(";", commands.Concat(models).Append($"save;zip:{package};quit"));
     }
 
     private static void VerifyMoves(IEnumerable<Move> changes, string stdout)

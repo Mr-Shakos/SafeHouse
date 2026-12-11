@@ -34,8 +34,8 @@ Section "${PRODUCT_NAME}"
     ${If} $0 == ""
         WriteRegStr HKCU "Software\Classes\.slyn" "" "SlySDK.Project"
     ${EndIf}
-    WriteRegStr HKCU "Software\Classes\SlySDK.Project" "" "Sly SDK project"
-    WriteRegStr HKCU "Software\Classes\SlySDK.Project\DefaultIcon" "" "$INSTDIR\SlySdk.exe,0"
+    WriteRegStr HKCU "Software\Classes\SlySDK.Project" "" "SlyForge project"
+    WriteRegStr HKCU "Software\Classes\SlySDK.Project\DefaultIcon" "" '$\"$INSTDIR\SlyForge.Project.ico$\",0'
     WriteRegStr HKCU "Software\Classes\SlySDK.Project\shell\open\command" "" '$\"$INSTDIR\SlySdk.exe$\" $\"%1$\"'
     CreateShortcut "$SMPROGRAMS\Sly SDK.lnk" "$INSTDIR\SlySdk.exe"
     System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'

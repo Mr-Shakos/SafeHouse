@@ -7,7 +7,7 @@ namespace SlySdk.Native;
 public partial class MainWindow
 {
     private Action? restoreWorkspaceLayout;
-    private bool CanFocusEditor => current is "worlds" or "scene";
+    private bool CanFocusEditor => current is "worlds" or "scene" or "scripts";
 
     private void UpdateEditorFocusButton()
     {
@@ -34,7 +34,7 @@ public partial class MainWindow
                 .Select(column => (Column: column, column.Width, column.MinWidth)).ToArray();
             var rows = new[] { Shell.RowDefinitions[3], Shell.RowDefinitions[4] }
                 .Select(row => (Row: row, row.Height)).ToArray();
-            var panels = Workspace.Children.OfType<UIElement>().Where(panel => Grid.GetColumn(panel) != 4)
+            var panels = Workspace.Children.OfType<UIElement>().Where(panel => panel != PreviewDock)
                 .Concat(Shell.Children.OfType<UIElement>().Where(panel => Grid.GetRow(panel) is 3 or 4))
                 .Select(panel => (Panel: panel, panel.Visibility)).ToArray();
             restoreWorkspaceLayout = () =>
@@ -47,6 +47,7 @@ public partial class MainWindow
             foreach (var (row, _) in rows) row.Height = new GridLength(0);
             foreach (var (panel, _) in panels) panel.Visibility = Visibility.Collapsed;
         }
+        if (current == "worlds" && LiveWorldVisible) UpdateLiveWorldColumns();
         UpdateEditorFocusButton();
         if (current == "scene") Dispatcher.InvokeAsync(RefreshSelectionBox, DispatcherPriority.Background);
     }

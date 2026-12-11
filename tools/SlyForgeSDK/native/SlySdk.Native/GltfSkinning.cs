@@ -40,13 +40,44 @@ internal sealed class GltfSkinning
         }
     }
 
+    internal sealed record SkinBinding(int[] Joints, Matrix3D[] InverseBind)
+    {
+        internal Matrix3D[] Palette(Func<int, Matrix3D> world)
+        {
+            var matrices = new Matrix3D[Joints.Length];
+            for (int joint = 0; joint < matrices.Length; joint++)
+            {
+                // WPF uses row vectors. Applying inverse bind then the joint world transform yields world-space positions.
+                var matrix = InverseBind[joint];
+                matrix.Append(world(Joints[joint]));
+                matrices[joint] = matrix;
+            }
+            return matrices;
+        }
+    }
+
+    internal static Point3D TransformVertex(Point3D vertex, Matrix3D world, Matrix3D[]? palette,
+        Weights? first, Weights? second, int index)
+    {
+        if (palette is null || first is not { } influences) return world.Transform(vertex);
+        var blended = new Vector3D();
+        double total = 0;
+        influences.Accumulate(vertex, palette, index, ref blended, ref total);
+        second?.Accumulate(vertex, palette, index, ref blended, ref total);
+        var posed = total > 0 ? (Point3D)(blended / total) : world.Transform(vertex);
+        if (!double.IsFinite(posed.X) || !double.IsFinite(posed.Y) || !double.IsFinite(posed.Z))
+            throw new InvalidDataException("A posed mesh vertex is not finite.");
+        return posed;
+    }
+
     private readonly JsonElement nodes;
     private readonly JsonElement skins;
     private readonly JsonElement accessors;
     private readonly Func<int, int, int, AccessorView> getAccessor;
     private readonly int[] parents;
     private readonly Matrix3D?[] jointWorld;
-    private readonly Dictionary<int, Matrix3D[]> palettes = [];
+    private readonly Dictionary<int, SkinBinding> bindings = [];
+    private readonly Dictionary<SkinBinding, Matrix3D[]> palettes = [];
 
     internal GltfSkinning(JsonElement root, Func<int, int, int, AccessorView> getAccessor)
     {
@@ -54,9 +85,14 @@ internal sealed class GltfSkinning
         skins = root.GetProperty("skins");
         accessors = root.GetProperty("accessors");
         this.getAccessor = getAccessor;
-        parents = new int[nodes.GetArrayLength()];
-        Array.Fill(parents, -1);
+        parents = ReadParents(nodes);
         jointWorld = new Matrix3D?[parents.Length];
+    }
+
+    internal static int[] ReadParents(JsonElement nodes)
+    {
+        var parents = new int[nodes.GetArrayLength()];
+        Array.Fill(parents, -1);
         for (int parent = 0; parent < parents.Length; parent++)
         {
             if (!nodes[parent].TryGetProperty("children", out var children)) continue;
@@ -68,16 +104,25 @@ internal sealed class GltfSkinning
                 parents[index] = parent;
             }
         }
+        return parents;
     }
 
     internal Matrix3D[]? Palette(JsonElement node)
     {
+        if (Binding(node) is not { } binding) return null;
+        if (!palettes.TryGetValue(binding, out var saved))
+            palettes[binding] = saved = binding.Palette(joint => World(joint, 0));
+        return saved;
+    }
+
+    internal SkinBinding? Binding(JsonElement node)
+    {
         if (!node.TryGetProperty("skin", out var skin)) return null;
         var index = skin.GetInt32();
-        if (palettes.TryGetValue(index, out var saved)) return saved;
+        if (bindings.TryGetValue(index, out var saved)) return saved;
         var definition = skins[index];
-        var joints = definition.GetProperty("joints");
-        var matrices = new Matrix3D[joints.GetArrayLength()];
+        var joints = definition.GetProperty("joints").EnumerateArray().Select(joint => joint.GetInt32()).ToArray();
+        var matrices = new Matrix3D[joints.Length];
         AccessorView? inverseBind = null;
         if (definition.TryGetProperty("inverseBindMatrices", out var accessor))
         {
@@ -91,13 +136,13 @@ internal sealed class GltfSkinning
 
         for (int joint = 0; joint < matrices.Length; joint++)
         {
-            var matrix = inverseBind is { } source ? ReadMatrix(source.Row(joint, 64)) : Matrix3D.Identity;
-            // WPF uses row vectors. Applying inverse bind then the joint world transform writes world-space positions directly.
-            matrix.Append(World(joints[joint].GetInt32(), 0));
-            matrices[joint] = matrix;
+            if (joints[joint] < 0 || joints[joint] >= parents.Length)
+                throw new InvalidDataException("A palette joint has an invalid hierarchy index.");
+            matrices[joint] = inverseBind is { } source ? ReadMatrix(source.Row(joint, 64)) : Matrix3D.Identity;
         }
-        palettes.Add(index, matrices);
-        return matrices;
+        saved = new SkinBinding(joints, matrices);
+        bindings.Add(index, saved);
+        return saved;
     }
 
     internal Weights? ReadWeights(JsonElement attributes, int set, int vertices)

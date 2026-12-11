@@ -6,6 +6,10 @@
   "script": "korean"
  },
  "strings": {
+  "Author": "작성자",
+  "Enabled": "활성화",
+  "Disabled": "비활성화",
+  "Mod details": "모드 정보",
   "Could not import the mod: %s": "모드를 가져올 수 없습니다: %s",
   " and %d more": " 외 %d개",
   "%.2f s (Dialog/lengths.json)": "%.2f초 (Dialog/lengths.json)",

@@ -29,19 +29,14 @@ internal static class SafeHouseWorldPreview
             };
             foreach (var argument in new[] {
                 "--data-dir", installation.DataDirectory, "--user-dir", profile, "--mods", Path.Combine(profile, "Mods"),
-                "--headless", "--world", world.Record.ToString(CultureInfo.InvariantCulture),
-                "--frames", "120", "--renderer", "opengl", "--screenshot", output, "--size", "1200x720" })
+                "--world", world.Record.ToString(CultureInfo.InvariantCulture), "--frames", "120", "--screenshot", output })
                 start.ArgumentList.Add(argument);
+            ConfigureRenderer(start, world, "1200x720");
             if (modDirectory is null) start.ArgumentList.Add("--no-mod-packages");
             else
             {
                 start.ArgumentList.Add("--mod-package");
                 start.ArgumentList.Add(modDirectory);
-            }
-            if (world.Code == "v_ext")
-            {
-                start.ArgumentList.Add("--camera");
-                start.ArgumentList.Add("-3000,0,1800,0,-25");
             }
             start.Environment.Remove("SLY3_MOD_PACKAGE");
 
@@ -71,10 +66,24 @@ internal static class SafeHouseWorldPreview
             var image = BitmapFrame.Create(imageFile, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
             if (image.PixelWidth != 1200 || image.PixelHeight != 720 || !HasVisibleScene(image))
                 throw new InvalidDataException("SafeHouse returned a blank level preview.");
-            image.Freeze();
-            return image;
+            // A decoded frame still refers to its thread-affine decoder when a later caller encodes it.
+            var pixels = new WriteableBitmap(image);
+            pixels.Freeze();
+            return pixels;
         }
         finally { CleanScratch(scratch); }
+    }
+
+    internal static void ConfigureRenderer(ProcessStartInfo start, SafeHouseInstallations.World world, string size)
+    {
+        start.ArgumentList.Add("--headless");
+        start.ArgumentList.Add("--renderer");
+        start.ArgumentList.Add("opengl");
+        start.ArgumentList.Add("--size");
+        start.ArgumentList.Add(size);
+        if (world.Code != "v_ext") return;
+        start.ArgumentList.Add("--camera");
+        start.ArgumentList.Add("-3000,0,1800,0,-25");
     }
 
     private static bool HasVisibleScene(BitmapSource image)

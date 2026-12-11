@@ -309,6 +309,7 @@ void LoadGlobMesh0FromBrx(GLOBSET* pglobset, int iglob, int csub, bool fDraw, CB
         for (const ENT& ent : aent)
         {
             SUBGLOB sub;
+            sub.ishdFile = ent.ishd;
             sub.pshd = PshdFromIndex(static_cast<int>(ent.ishd));
             if (!sub.pshd) ++g_globstats.cnoshd;
             sub.grf = ent.grf;

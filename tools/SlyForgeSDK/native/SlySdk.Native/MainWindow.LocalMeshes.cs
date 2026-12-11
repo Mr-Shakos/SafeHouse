@@ -1,4 +1,5 @@
 using System.IO;
+using System.Text.Json;
 using System.Windows;
 using Microsoft.Win32;
 
@@ -8,10 +9,12 @@ public partial class MainWindow
 {
     private string? indexedMeshDirectory, previewedObj;
     private IReadOnlyList<LocalPalMeshes.Entry> palMeshFiles = [];
+    private BrowserItem[] linkedPalMeshes = [];
     private IReadOnlyList<GltfModels.Part> objPreview = [];
 
     private bool BrowsingPalMeshes => current == "assets" && AssetSource.SelectedIndex == 1;
-    private bool PagedAssetSource => BrowsingGameTextures || BrowsingPalMeshes;
+    private bool BrowsingOriginalCharacters => current == "assets" && AssetSource.SelectedIndex == 2;
+    private bool PagedAssetSource => BrowsingGameTextures || BrowsingPalMeshes || BrowsingOriginalCharacters;
     private static bool IsPalObj(BrowserItem item) => !item.FromProject && Path.GetExtension(item.Value)
         .Equals(".obj", StringComparison.OrdinalIgnoreCase);
     private static bool IsGltf(BrowserItem item) => Path.GetExtension(item.Value).Equals(".gltf", StringComparison.OrdinalIgnoreCase);
@@ -36,6 +39,40 @@ public partial class MainWindow
         }
         indexedMeshDirectory = directory;
     }
+
+    private void ReadLinkedGameModels()
+    {
+        linkedPalMeshes = [];
+        if (BrowsingOriginalCharacters)
+        {
+            ReadCharacterLibrary();
+            return;
+        }
+        if (activeInstallation is not { Region: "Europe" } pal) return;
+
+        var worlds = PalWorldCodes(pal);
+        browser.AddRange(ReadPalModelCatalog(worlds));
+        linkedPalMeshes = LinkedPalObjects(worlds)
+            .Select(item => new BrowserItem(item.Mesh.Label, item.Mesh.Path, Source: $"PAL OBJ · {item.World}"))
+            .ToArray();
+    }
+
+    private static HashSet<string> PalWorldCodes(SafeHouseInstallations.Installation pal) =>
+        pal.Worlds.Select(world => world.Code).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+    private IEnumerable<(LocalPalMeshes.Entry Mesh, string World)> LinkedPalObjects(IReadOnlySet<string> worlds)
+    {
+        IndexPalMeshes();
+        var rootWorld = Path.GetFileName(Path.TrimEndingDirectorySeparator(indexedMeshDirectory ?? ""));
+        return palMeshFiles.Select(mesh => (Mesh: mesh, World: mesh.World.Length > 0 ? mesh.World : rootWorld))
+            .Where(item => worlds.Contains(item.World));
+    }
+
+    private static bool MatchesPalCatalogSource(JsonElement row, IReadOnlySet<string> linkedWorlds) =>
+        row.TryGetProperty("world", out var world) && world.ValueKind == JsonValueKind.String
+        && world.GetString() is { } code && linkedWorlds.Contains(code)
+        && row.TryGetProperty("target", out var target) && target.ValueKind == JsonValueKind.String
+        && target.GetString()!.StartsWith($"sly3:pal:{code}:", StringComparison.OrdinalIgnoreCase);
 
     private void ChoosePalMeshes()
     {

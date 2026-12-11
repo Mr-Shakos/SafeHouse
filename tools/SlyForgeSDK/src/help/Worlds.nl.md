@@ -1,5 +1,14 @@
 # Werelden en native mapwijzigingen
 
+## Bewerk een level in de 3D-editor
+
+1. Kies op **Start → Sly 3-speldata** de map met `extraction_manifest.json`. Je kunt de volledige PAL- of USA-extractie van een andere pc kopiëren. SlyForge laadt zijn eigen editorbibliotheek en leest de spelmap rechtstreeks.
+2. Open **Werelden** en kies een level. De 3D-editor opent direct. Klik op een object om het te selecteren. Houd de rechtermuisknop ingedrukt en vlieg met WASD. Gebruik W, E of R om de selectie te verplaatsen, draaien of schalen. Gebruik F om de selectie te kaderen. **Levels** opent de kaartkiezer opnieuw.
+3. Kies **Sla op in project** om de bewaarde wereldonderdelen over te nemen en druk op **Ctrl+S** om de `.slyn` op te slaan. Open het project en hetzelfde level opnieuw om verder te werken. De game-installatie levert de originele onderdelen en blijft alleen-lezen.
+4. Kies **Exporteer mod** om de wereldwijzigingen in een `.sly3mod` op te nemen. Met een gekoppelde Sly 3-game-runtime start **F5** een Playtest in een apart testprofiel. Compatibele SDK-objectwijzigingen worden op de bewaarde 3D-editorwijzigingen toegepast. Als beide editors hetzelfde Splice-bestand hebben gewijzigd, voeg je de wijzigingen vóór export in één bronbestand samen.
+
+Het project bewaart de editie, de oorspronkelijke wereldindex en haar controlehash. Houd de bijbehorende game-extractie beschikbaar wanneer je het project heropent of test.
+
 ## Bewerk een origineel object vanuit Sly SDK
 
 1. Kies **Sly 3 PAL** op Start, maak een modproject en open `v_ext`.
@@ -8,14 +17,14 @@
 4. Bewaar de `.slyn` om de wijziging later verder te bewerken. Kies **Preview met mod** of **F5** om de gewijzigde wereld via SafeHouse te laden.
 5. Kies **Exporteer wereldmod** om een speelbare `.sly3mod` te bouwen. SafeHouse neemt de gewijzigde wereldonderdelen op en bewaart de controlehash van het oorspronkelijke level. Bestaande texturekoppelingen in hetzelfde project gaan mee in deze export.
 
-De SDK werkt met unieke OID’s. Een hergebruikt OID kan meerdere instanties aanduiden en vraagt een preciezere selectie in de native editor. De oorspronkelijke bestanden dienen als leesbron. Voor functies buiten de ingebouwde verplaatsing blijft de bestaande SafeHouse-route hieronder beschikbaar.
+De objectbrowser werkt met unieke OID’s. Een hergebruikt OID kan meerdere instanties aanduiden. Selecteer de gewenste instantie in de 3D-editor.
 
 ## Open een origineel level
 
-1. Selecteer **Sly 3 PAL** of **Sly 3 USA** onder **SafeHouse-installatie** op het startscherm. Kies bij **Kies installatiemap…** de map met `extraction_manifest.json`. Als de SDK om een uitvoerbaar bestand vraagt, kies je de SafeHouse-runtime die bij die installatie hoort.
+1. Selecteer **Sly 3 PAL** of **Sly 3 USA** onder **Sly 3-speldata** op het startscherm. Via **Kies uitgepakte spelmap…** kun je een extractie koppelen die SlyForge nog niet kent.
 2. Open **Werelden** en selecteer een level, bijvoorbeeld `v_ext` (Venetië buiten, record 3 in de geteste PAL- en USA-installaties).
-3. **Kaartweergave** toont een stilstaand beeld van de native SafeHouse-renderer. Klik op **Vernieuw preview** om het opnieuw te laten renderen. De SDK gebruikt een tijdelijk profiel en toont het originele level zonder je geïnstalleerde uitbreidingen.
-4. Open **Objecten**, kies een groep en selecteer een objectrecord. Een zoekopdracht doorzoekt alle groepen van de huidige wereld op klasse, groepsnaam of object-ID. Wis de zoekterm om terug te keren naar de geselecteerde groep.
+3. Via het level in de projectboom spring je terug naar dezelfde **3D-editor**. Bij een gekoppelde game-runtime toont **Kaartpreview** een stilstaand beeld uit een tijdelijk profiel.
+4. Open **Objecten**, kies een groep en selecteer een objectrecord. Een zoekopdracht doorzoekt alle groepen van de huidige wereld op klasse, groepsnaam of object-ID. Vanuit dit paneel open je het Splice-script van een groep.
 
 De kaartweergave en objectindex lezen uit de originele installatie. Voeg in de objectbrowser een verplaatsing toe en kies **Preview met mod** om je modlaag te renderen. In de projectscène bewerk je de plaatsing van geïmporteerde GLB-modellen.
 

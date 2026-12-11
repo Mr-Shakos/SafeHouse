@@ -93,6 +93,7 @@ extern uint32_t g_uRandState;  // xfmath.cpp
 #include "gl.h"
 #include "frontend.h"
 #include "hudwidget.h"
+#include "modlua.h"
 #include "joy.h"
 #include "light.h"
 #include "lightsw.h"
@@ -879,6 +880,13 @@ static int VrGameView(SW* psw)
 
 int RunGame(const GAMEOPTS& go)
 {
+    sly3mod::LoadScripts(g_disc.ModLuaSources());
+    const auto notifyLua = [] {
+        const int record = g_transition.fWorldDataLoaded ? g_transition.iwrecCur : -1;
+        const auto region = g_disc.Region();
+        sly3mod::WorldReady(record, record > 0 ? g_disc.SzWorldElf(record) : std::string(),
+            region == DISCREGION::Europe ? "Europe" : region == DISCREGION::Japan ? "Japan" : "USA");
+    };
     // SLY2N_RTZ=1: the PS2's float rounding (toward zero) for the whole game (the differential harnesses: the
     // reference's interpreter rounds its FPU / VU arithmetic that way)
     if (const char* e = std::getenv("SLY2N_RTZ"); e && *e == '1') std::fesetround(FE_TOWARDZERO);
@@ -978,6 +986,7 @@ int RunGame(const GAMEOPTS& go)
     CaneSwitch::BeginLoadingBoost();
 #endif
     psw = PswUpdateTransition(std::move(psw));
+    notifyLua();
     applySetProgress();
     if (!psw)
     {
@@ -1162,6 +1171,7 @@ int RunGame(const GAMEOPTS& go)
             CaneSwitch::LoadingBoost boost;   // (the CPU's loading profile while the world loads and its scene builds)
 #endif
             psw = PswUpdateTransition(std::move(psw));
+            notifyLua();
             // (the lookups into the old scene's glob sets dropped: a world reset in place (worldreset3.cpp: a death or a
             // job's retry) keeps the objects, so the effects' scene lookups keyed by them (emitter.cpp) pointed into the
             // freed scene: the first frame drawn after the prologue's death retry crashed in RenderPass)

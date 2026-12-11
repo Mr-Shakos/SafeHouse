@@ -50,12 +50,12 @@ std::string lower(std::string s)
     return s;
 }
 
-bool readAll(const fs::path& p, std::vector<uint8_t>& ab)
+bool readAll(const fs::path& p, std::vector<uint8_t>& ab, std::streamoff limit = std::streamoff(1) << 31)
 {
     std::ifstream in(p, std::ios::binary | std::ios::ate);
     if (!in) return false;
     const std::streamoff cb = in.tellg();
-    if (cb < 0 || cb > (std::streamoff(1) << 31)) return false;
+    if (cb < 0 || cb > limit) return false;
     ab.resize(std::size_t(cb));
     in.seekg(0);
     return bool(in.read(reinterpret_cast<char*>(ab.data()), cb));
@@ -77,18 +77,97 @@ bool decodeImage(const uint8_t* pb, std::size_t cb, Image& img)
 
 glm::mat4 matOf(const float a[16]) { return glm::make_mat4(a); }
 
-bool loadGltf(const fs::path& path, Scene& sc, std::string& error)
+bool checkStaticGlb(const cgltf_data& data, std::size_t maxTriangles, std::vector<bool>& active, std::string& error)
+{
+    if (data.skins_count || data.animations_count)
+    { error = "static GLB cannot contain skeletons or animations"; return false; }
+    if (data.extensions_required_count)
+    { error = "static GLB requires unsupported extensions; export a standard uncompressed GLB"; return false; }
+    for (cgltf_size i = 0; i < data.images_count; ++i)
+        if (const char* uri = data.images[i].uri; uri && std::strncmp(uri, "data:", 5) != 0)
+        { error = "external image references are not supported"; return false; }
+
+    const cgltf_scene* scene = data.scene ? data.scene : data.scenes_count ? data.scenes : nullptr;
+    if (!scene || !scene->nodes_count) { error = "GLB has no active scene with nodes"; return false; }
+    active.assign(data.nodes_count, false);
+    std::vector<cgltf_node*> pending(scene->nodes, scene->nodes + scene->nodes_count);
+    std::size_t triangles = 0, vertices = 0;
+    while (!pending.empty())
+    {
+        const cgltf_node& node = *pending.back();
+        pending.pop_back();
+        const std::size_t index = std::size_t(&node - data.nodes);
+        if (active[index]) continue;
+        active[index] = true;
+        for (cgltf_size i = 0; i < node.children_count; ++i) pending.push_back(node.children[i]);
+        if (!node.mesh) continue;
+        if (node.has_mesh_gpu_instancing)
+        { error = "apply GLB mesh instancing before exporting"; return false; }
+        for (cgltf_size i = 0; i < node.mesh->primitives_count; ++i)
+        {
+            const cgltf_primitive& prim = node.mesh->primitives[i];
+            const cgltf_accessor* pos = nullptr;
+            for (cgltf_size j = 0; j < prim.attributes_count; ++j)
+            {
+                const cgltf_attribute& at = prim.attributes[j];
+                if (at.type == cgltf_attribute_type_position && at.index == 0) pos = at.data;
+                if (at.type == cgltf_attribute_type_normal && (at.index != 0 || at.data->type != cgltf_type_vec3))
+                { error = "GLB has invalid normals"; return false; }
+                if (at.type == cgltf_attribute_type_texcoord && at.index == 0 && at.data->type != cgltf_type_vec2)
+                { error = "GLB has invalid texture coordinates"; return false; }
+                if (at.data->is_sparse || (at.data->buffer_view && at.data->buffer_view->has_meshopt_compression))
+                { error = "export GLB without sparse or compressed geometry accessors"; return false; }
+            }
+            if (!pos || pos->type != cgltf_type_vec3 || prim.type != cgltf_primitive_type_triangles ||
+                prim.targets_count || prim.has_draco_mesh_compression)
+            { error = "export uncompressed triangle meshes with positions and without morph targets"; return false; }
+            if (prim.indices && (prim.indices->is_sparse ||
+                (prim.indices->buffer_view && prim.indices->buffer_view->has_meshopt_compression)))
+            { error = "export GLB without sparse or compressed indices"; return false; }
+            const std::size_t count = prim.indices ? prim.indices->count : pos->count;
+            if (count == 0 || count % 3)
+            { error = "a GLB mesh has an incomplete triangle list"; return false; }
+            if (count / 3 > maxTriangles - triangles || pos->count > maxTriangles * 6 - vertices)
+            { error = "GLB exceeds the static mesh geometry limit (" + std::to_string(maxTriangles) + " triangles)"; return false; }
+            triangles += count / 3;
+            vertices += pos->count;
+        }
+    }
+    if (!triangles) { error = "the active GLB scene has no triangles"; return false; }
+    return true;
+}
+
+bool loadGltf(const fs::path& path, Scene& sc, std::string& error, std::size_t maxStaticTriangles = 0)
 {
     cgltf_options opt{};
     cgltf_data* data = nullptr;
-    const std::string spath = path.string();
-    if (cgltf_parse_file(&opt, spath.c_str(), &data) != cgltf_result_success) { error = "not a glTF file"; return false; }
+    std::vector<uint8_t> bytes;
+    std::string spath;
+    if (maxStaticTriangles)
+    {
+        if (!readAll(path, bytes, 32 * 1024 * 1024)) { error = "cannot read GLB or it exceeds 32 MiB"; return false; }
+        if (cgltf_parse(&opt, bytes.data(), bytes.size(), &data) != cgltf_result_success) { error = "not a binary GLB file"; return false; }
+    }
+    else
+    {
+        spath = path.string();
+        if (cgltf_parse_file(&opt, spath.c_str(), &data) != cgltf_result_success) { error = "not a glTF file"; return false; }
+    }
     struct Free { cgltf_data* p; ~Free() { cgltf_free(p); } } guard{data};
-    if (cgltf_load_buffers(&opt, data, spath.c_str()) != cgltf_result_success) { error = "the glTF buffers could not be read"; return false; }
+    if (maxStaticTriangles && (data->file_type != cgltf_file_type_glb || data->buffers_count != 1 || data->buffers[0].uri))
+    { error = "use a single self-contained binary GLB"; return false; }
+    if (cgltf_load_buffers(&opt, data, maxStaticTriangles ? nullptr : spath.c_str()) != cgltf_result_success)
+    { error = "the glTF buffers could not be read"; return false; }
+    std::vector<bool> active;
+    if (maxStaticTriangles)
+    {
+        if (cgltf_validate(data) != cgltf_result_success) { error = "invalid GLB geometry or scene data"; return false; }
+        if (!checkStaticGlb(*data, maxStaticTriangles, active, error)) return false;
+    }
 
     // images
     std::map<const cgltf_image*, int> mpimage;
-    for (cgltf_size i = 0; i < data->images_count; ++i)
+    for (cgltf_size i = 0; !maxStaticTriangles && i < data->images_count; ++i)
     {
         const cgltf_image& im = data->images[i];
         Image img;
@@ -185,6 +264,7 @@ bool loadGltf(const fs::path& path, Scene& sc, std::string& error)
     // meshes
     for (cgltf_size in = 0; in < data->nodes_count; ++in)
     {
+        if (maxStaticTriangles && !active[in]) continue;
         const cgltf_node& node = data->nodes[in];
         if (!node.mesh) continue;
         Mesh mesh;
@@ -227,7 +307,7 @@ bool loadGltf(const fs::path& path, Scene& sc, std::string& error)
                     for (std::size_t k = 0; k < cv; ++k) { cgltf_accessor_read_float(acc, k, v, 2); p.uv[k] = glm::vec2(v[0], v[1]); }
                     break;
                 case cgltf_attribute_type_color:
-                    if (at.index != 0) break;
+                    if (at.index != 0 || maxStaticTriangles) break;
                     p.color.resize(cv);
                     for (std::size_t k = 0; k < cv; ++k)
                     {
@@ -572,6 +652,13 @@ bool load(const fs::path& path, Scene& scene, std::string& error)
     if (ext == ".fbx") return loadFbx(path, scene, error);
     error = "unknown model type " + ext + " (.glb, .gltf, .fbx)";
     return false;
+}
+
+bool loadStaticGlb(const fs::path& path, std::size_t maxTriangles, Scene& scene, std::string& error)
+{
+    scene = Scene();
+    if (maxTriangles == 0) { error = "a positive static triangle limit is required"; return false; }
+    return loadGltf(path, scene, error, maxTriangles);
 }
 
 bool saveGlb(const fs::path& path, const Scene& sc, std::string& error)

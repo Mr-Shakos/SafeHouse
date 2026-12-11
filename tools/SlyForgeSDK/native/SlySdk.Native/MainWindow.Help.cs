@@ -12,7 +12,8 @@ public partial class MainWindow
         new("Worlds", "Werelden en gamecode", "Worlds and game code"),
         new("Models", "Personages, schepen en objecten", "Characters, ships and objects"),
         new("Scripts", "Missies, Lua en Splice", "Missions, Lua and Splice"),
-        new("Shaders", "Materialen, UV en shaders", "Materials, UVs and shaders")
+        new("Shaders", "Materialen, UV en shaders", "Materials, UVs and shaders"),
+        new("Campaign", "Een eigen campagne bouwen", "Build an original campaign")
     ];
     private string helpChapter = "SDK";
 

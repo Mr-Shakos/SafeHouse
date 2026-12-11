@@ -4,6 +4,16 @@ internal static class ScriptApi
 {
     internal sealed record Entry(string Name, string Signature, string Dutch, string English);
 
+    internal static readonly Entry[] WorldReady =
+    [
+        new("context.world", "context.world · string", "Code van het zojuist geladen level, bijvoorbeeld v_ext.",
+            "Code of the world that just loaded, such as v_ext."),
+        new("context.record", "context.record · integer", "Recordnummer van dit level in de gekoppelde installatie.",
+            "Record number of this world in the connected installation."),
+        new("context.region", "context.region · string", "Editie van de lopende game. PAL geeft Europe.",
+            "Edition of the running game. PAL reports Europe.")
+    ];
+
     internal static readonly Entry[] Lua =
     [
         new("assert", "assert(value, message)", "Stopt je Lua-script als de voorwaarde onwaar is.", "Stops Lua execution if the condition is false."),

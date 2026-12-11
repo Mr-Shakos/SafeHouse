@@ -1,34 +1,40 @@
 # SlyForge SDK
 
-SlyForge SDK is a standalone native Windows editor for Sly 3 mods. It lives alongside SafeHouse and can be built and started without launching the game. The editor keeps scene placements, GLB assets and source files in a `.slyn` project. Its texture pack exporter creates SafeHouse packages. Game preview and playtest use a separately installed copy of Sly 3. [Inside SafeHouse’s package format](../../docs/MODDING.md)
+SlyForge SDK is a native Windows editor for Sly 3 mods. Open an extracted PAL or USA game folder, edit original levels, and save working changes in a `.slyn` project. Export a `.sly3mod` for the SafeHouse mod loader. The SDK includes the interactive C++ world editor and an isolated game Playtest runtime. You can extract the game on one PC and copy the complete folder to the SDK PC. [SafeHouse package format](../../docs/MODDING.md)
 
 ## Build on Windows x64
 
-Install the .NET 9 SDK and Visual Studio Build Tools with **Desktop development with C++**. Run these commands from the root of the SafeHouse checkout.
+Install the .NET 9 SDK, Visual Studio Build Tools with **Desktop development with C++**, CMake, Ninja, and the LLVM/MinGW toolchain used by SafeHouse. Set `CANE_MINGW_ROOT` to the toolchain directory and run these commands from the root of the SafeHouse checkout.
 
 ```powershell
+$editorBuild = Join-Path (Get-Location) 'build\slyforge-editor'
+cmake -S . -B $editorBuild -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-toolchain.cmake `
+  -DCANE_BUILD_LAUNCHER=OFF -DCANE_BUILD_GAME=OFF -DCANE_BUILD_SLY2=OFF `
+  -DCANE_BUILD_SLY3=ON -DSLY3_EDITOR=ON -DSLY3_SDK_EDITOR_MODULE=ON
+cmake --build $editorBuild --target SlyForgeWorldEditor --config Release
+$worldEditor = Join-Path $editorBuild 'WorldEditor'
 Set-Location .\tools\SlyForgeSDK
 & .\native\Build-SafeHouseBridge.ps1
-dotnet build .\native\SlySdk.sln -c Release
+dotnet build .\native\SlySdk.sln -c Release "-p:WorldEditorDirectory=$worldEditor" -p:IncludeSlyForgePlaytest=true
 & .\native\SlySdk.Native\bin\Release\net9.0-windows\SlySdk.exe
 ```
 
-The bridge builds against `editor/core/world.cpp` in the enclosing SafeHouse checkout and supplies the original world index to the SDK. It needs no game data to build. The managed SDK can also build without the bridge. Reading original world records in the SDK requires the bridge and an installed SafeHouse Sly 3 game.
+The bridge builds against `editor/core/world.cpp` and supplies the original world index. The `SlyForgeWorldEditor` target links the native editor as a DLL and stages the game executable, dependencies and notices in `WorldEditor`. SlyForge loads the DLL directly for editing. Playtest starts the bundled game in a separate profile with the project's mod active. To open original levels, choose a complete Sly 3 extraction containing `extraction_manifest.json`.
 
 Open [native/SlySdk.sln](native/SlySdk.sln) in Visual Studio if you prefer to develop in the IDE. Build the bridge first to include world indexing in the application output.
 
 ## Build the standalone installer
 
-Install NSIS, then run this command from `tools/SlyForgeSDK`. The output is a Windows setup executable in `release/native` within this folder. The installer registers `.slyn` and includes the required .NET runtime.
+Install NSIS, build the native editor above, and run this command from `tools/SlyForgeSDK`. The output is a Windows setup executable in `release/native` within this folder. The installer registers `.slyn` and includes .NET, the native editor, and the game Playtest runtime with its required DLLs.
 
 ```powershell
-& .\native\Build-Installer.ps1 -MakeNsis 'C:\Program Files (x86)\NSIS\makensis.exe'
+& .\native\Build-Installer.ps1 -WorldEditorDirectory $worldEditor -MakeNsis 'C:\Program Files (x86)\NSIS\makensis.exe'
 ```
 
 ## Work on a mod
 
-- Start with the Harbor project in the SDK to try the bundled GLB sample assets.
-- Connect an installed Sly 3 game to inspect original maps and objects. Build compatible SafeHouse overlays from the supported tools and test them on your installation.
-- Save a `.slyn` for later editing. For an in-game texture replacement, use the separate texture pack export and test it with a compatible SafeHouse build.
+- On **Start**, choose the extracted PAL or USA game folder. In **Worlds**, select a level to open the 3D editor.
+- Follow [Outback Lanterns](samples/world/Outback-Lanterns.md) to duplicate and recolour a real cave light. Try the [Venice Watch Lua hook](samples/runtime/VeniceWatch.lua) to see a mod respond to the world's load event.
+- Save a `.slyn` for later editing. Use **Playtest (F5)** to try the current mod and **Export mod** to share the result.
 
-The design-kit samples are original demo assets. This folder contains no original game data. For an optional catalog of assets from your own PAL installation, follow the Models guide and use the local Python and C++ tools. [English handbook](src/help/SDK.en.md) · [Nederlandstalige handleiding](src/help/SDK.nl.md) · [Design-kit provenance](docs/SlyForge-Design-Kit/README.md)
+The SDK lists character records from your extraction. Local 3D previews need prepared model exports for that edition. The Models guide covers the PAL catalog, and the USA Bunny recipe documents the decoder inputs for a local preview. [English handbook](src/help/SDK.en.md) · [Nederlandstalige handleiding](src/help/SDK.nl.md) · [USA Bunny preview recipe](tools/Build-LocalUsaBunnyPreview.py)

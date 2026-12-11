@@ -15,15 +15,29 @@ De installatie bepaalt aan welke originele bestanden de mod gekoppeld wordt.
 | --- | --- | --- |
 | Albedo-vervanging | `files/Textures/<breedte>x<hoogte>_<hash>.png` | Koppel een PNG aan de originele bestandsnaam en exporteer een texturepack. |
 | Wereldobject | `files/Worlds/<wereld>/<part>` | De native editor bouwt het gewijzigde objectbestand. `worlds` bewaart de controlehash van de oorspronkelijke wereldindex. |
-| Teststart | **Playtest (F5)** | Start het gekozen PAL- of USA-level in een tijdelijk profiel en laadt de huidige ondersteunde modlagen. |
-| Modbeheer | SafeHouse **Map Editor → Installed mod packages** | Importeer, schakel in of uit en controleer bestanden waarop actieve pakketten overlappen. |
-| Lua-missie of nieuw GLB-skelet | SDK-projectbestand | Bewerk, valideer of deel je bron. De bestaande Sly 3-runtime heeft hiervoor nog geen aanroephaak of rig-importer. |
+| Lua-wereldhook | `Mod.on_world_ready(context)` in `scripts/Runtime.lua` | Lees de wereldcode, het levelrecord en de regio na het laden. Geef een kort HUD-bericht terug. Vereist SafeHouse Lua API 1. |
+| Teststart | **Playtest (F5)** | Start het gekozen PAL- of USA-level in een tijdelijk profiel met je ondersteunde wijzigingen. |
+| Lua-debugger | **Debug (F6)** | Pauzeer de draaiende wereldhook op een uitvoerbare regel. Bekijk lokale waarden en de Lua-aanroepstack en ga stap voor stap verder. |
+| Modbeheer | SafeHouse **Map Editor → Installed mod packages** | Bekijk de omslag en pakketgegevens, schakel het pakket in of uit en controleer overlappende bestanden. |
+| Missiebron en GLB-rigs | SDK-projectbestand | Schrijf Lua en JSON voor je missie en bewerk rigtransforms. Registratie in het spel vereist de bijbehorende enginekoppeling. |
 
 Het manifest kan een game, regio’s en afhankelijkheden aangeven. Native
 SafeHouse bepaalt de laadvolgorde en beslist welk pakket wint bij een
-gedeeld bestandspad. Gebruik **Exporteer mod** voor het speelbare pakket
-zodra het project een texturekoppeling of wereldwijziging bevat. Via
+gedeeld bestandspad. Gebruik **Exporteer SafeHouse-mod** voor het speelbare pakket
+zodra het project een Lua-wereldhook, texturekoppeling of wereldwijziging bevat. Via
 **Bestand → Exporteer SDK-projectpakket** deel je de projectinhoud.
+
+### Waarden in de wereldhook
+
+| Waarde | Betekenis | Voorbeeld |
+| --- | --- | --- |
+| `context.world` | Originele wereldcode | `"v_ext"` |
+| `context.record` | Wereldrecord uit de gekoppelde editie | `3` voor `v_ext` |
+| `context.region` | Editie van de draaiende game | `"Europe"` of `"USA"` |
+| `return tekst` | Toon maximaal 80 printbare ASCII-tekens | `"Inspect the dock"` |
+| `return nil` | Laat de HUD leeg voor deze aanroep | Een level dat buiten je mod valt |
+
+Kies **Tools → Lua-wereldhook toevoegen** voor het speelbare Venice Watch-voorbeeld. Het hoofdstuk **Missies, Lua en Splice** toont Playtest, de debugger en export.
 
 ## Standaard-Lua in de SDK
 

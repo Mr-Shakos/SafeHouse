@@ -10,7 +10,17 @@ internal static class GltfModels
 {
     internal sealed record Part(MeshGeometry3D Geometry, Color Color, int Triangles, int? MaterialIndex, string? MaterialName, GltfBaseColor.Texture? BaseColor);
 
-    internal static IReadOnlyList<Part> Read(byte[] data, Func<string, byte[]>? sidecar = null)
+    internal static IReadOnlyList<Part> Read(byte[] data, Func<string, byte[]>? sidecar = null) =>
+        Read(data, sidecar, prepareAnimation: false, out _);
+
+    internal static GltfAnimation ReadAnimation(byte[] data, Func<string, byte[]>? sidecar = null)
+    {
+        Read(data, sidecar, prepareAnimation: true, out var animation);
+        return animation ?? throw new InvalidDataException("This model contains no animation clips.");
+    }
+
+    private static IReadOnlyList<Part> Read(byte[] data, Func<string, byte[]>? sidecar,
+        bool prepareAnimation, out GltfAnimation? animation)
     {
         ReadOnlyMemory<byte> json = data;
         byte[]? binary = null;
@@ -49,9 +59,11 @@ internal static class GltfModels
             return sidecar?.Invoke(file) ?? throw new InvalidDataException($"Externe buffer ontbreekt: {file}");
         }).ToArray();
         var baseColors = new GltfBaseColor(root, views, buffers, sidecar);
-        var skinning = root.TryGetProperty("extras", out var extras) && extras.ValueKind == JsonValueKind.Object
-            && extras.TryGetProperty("slySdkRigPose", out var posed) && posed.ValueKind == JsonValueKind.True
-            && root.TryGetProperty("skins", out _)
+        var prepared = prepareAnimation && root.TryGetProperty("animations", out var clips) && clips.GetArrayLength() > 0
+            ? new GltfAnimation(nodes, clips, accessors, GetAccessor) : null;
+        var useRestPose = root.TryGetProperty("extras", out var extras) && extras.ValueKind == JsonValueKind.Object
+            && extras.TryGetProperty("slySdkRigPose", out var posed) && posed.ValueKind == JsonValueKind.True;
+        var skinning = (useRestPose || prepared is not null) && root.TryGetProperty("skins", out _)
             ? new GltfSkinning(root, GetAccessor) : null;
         var result = new List<Part>();
         var path = new HashSet<int>();
@@ -65,7 +77,8 @@ internal static class GltfModels
             world.Append(parent);
             if (node.TryGetProperty("mesh", out var mesh))
             {
-                var palette = skinning?.Palette(node);
+                var skinBinding = skinning?.Binding(node);
+                var palette = useRestPose ? skinning?.Palette(node) : null;
                 foreach (var primitive in meshes[mesh.GetInt32()].GetProperty("primitives").EnumerateArray())
                 {
                     var mode = Int(primitive, "mode", 4);
@@ -75,26 +88,18 @@ internal static class GltfModels
                     var position = GetAccessor(positionId, 12, 5126);
                     totalVertices = checked(totalVertices + position.Count);
                     if (totalVertices > 2_000_000) throw new InvalidDataException("Deze preview overschrijdt de limiet van twee miljoen vertices.");
-                    var weights = palette is not null ? skinning!.ReadWeights(attributes, 0, position.Count) : null;
+                    if (prepared is not null && totalVertices > GltfAnimation.MaxPreviewVertices)
+                        throw new InvalidDataException("Animation preview is limited to 150,000 vertices.");
+                    var weights = skinBinding is not null ? skinning!.ReadWeights(attributes, 0, position.Count) : null;
                     var extraWeights = weights is not null ? skinning!.ReadWeights(attributes, 1, position.Count) : null;
+                    var original = prepared is not null ? new Point3D[position.Count] : null;
                     var points = new Point3DCollection(position.Count);
                     for (int index = 0; index < position.Count; index++)
                     {
                         var bytes = position.Buffer.AsSpan(position.Offset + position.Stride * index, 12);
                         var local = new Point3D(Float(bytes), Float(bytes[4..]), Float(bytes[8..]));
-                        if (weights is not { } influences)
-                        {
-                            points.Add(world.Transform(local));
-                            continue;
-                        }
-                        var blended = new Vector3D();
-                        double totalWeight = 0;
-                        influences.Accumulate(local, palette!, index, ref blended, ref totalWeight);
-                        extraWeights?.Accumulate(local, palette!, index, ref blended, ref totalWeight);
-                        var vertex = totalWeight > 0 ? (Point3D)(blended / totalWeight) : world.Transform(local);
-                        if (!double.IsFinite(vertex.X) || !double.IsFinite(vertex.Y) || !double.IsFinite(vertex.Z))
-                            throw new InvalidDataException("A posed mesh vertex is not finite.");
-                        points.Add(vertex);
+                        if (original is not null) original[index] = local;
+                        points.Add(GltfSkinning.TransformVertex(local, world, palette, weights, extraWeights, index));
                     }
                     var indices = primitive.TryGetProperty("indices", out var indexAccessor)
                         ? ReadIndices(indexAccessor.GetInt32()) : Enumerable.Range(0, points.Count).ToArray();
@@ -159,7 +164,10 @@ internal static class GltfModels
                     var baseColor = binding.ValueKind == JsonValueKind.Object && geometry.TextureCoordinates.Count == points.Count
                         ? baseColors.Read(binding, color, alpha, cutoff)
                         : null;
-                    result.Add(new Part(geometry, color, triangles.Count / 3, materialIndex, materialName, baseColor));
+                    var part = new Part(geometry, color, triangles.Count / 3, materialIndex, materialName, baseColor);
+                    result.Add(part);
+                    if (original is not null)
+                        prepared!.AddMesh(part, ordinal, original, skinBinding, weights, extraWeights);
                 }
             }
             if (node.TryGetProperty("children", out var children))
@@ -198,6 +206,7 @@ internal static class GltfModels
 
         foreach (var ordinal in scenes[Int(root, "scene")].GetProperty("nodes").EnumerateArray()) Visit(ordinal.GetInt32(), Matrix3D.Identity, 0);
         if (result.Count == 0) throw new InvalidDataException("Deze scène heeft geen ondersteunde driehoeksmeshes.");
+        animation = prepared;
         return result;
     }
 

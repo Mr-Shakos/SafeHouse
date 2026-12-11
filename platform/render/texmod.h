@@ -29,6 +29,8 @@ void ReloadTextureModsFrom(const std::vector<std::string>& adirMods);
 // run). The picture is the same with and without it: the cache holds the PNG's level 0, the mips are made as before.
 void SetTextureCacheDirectory(const std::string& dir);
 void SetTextureCacheEnabled(bool f);
+// Set before the in-process editor loads data. No texture worker may survive an SDK editor DLL unload.
+void UseSynchronousEditorTextureMods();
 // Lists the folders on a thread, beside the game's start (the first use waits for it). Without it: at the first use.
 void StartTextureMods();
 // --clear-texture-cache: the cache's files removed. --build-texture-cache: every replacement not cached yet added

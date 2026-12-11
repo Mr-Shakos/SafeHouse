@@ -15,14 +15,28 @@ determines which original files the mod targets.
 | --- | --- | --- |
 | Albedo replacement | `files/Textures/<width>x<height>_<hash>.png` | Map a PNG to its original file name and export a texture pack. |
 | World object | `files/Worlds/<world>/<part>` | The native editor builds the changed object part. `worlds` keeps the original world index verification hash. |
-| Test launch | **Playtest (F5)** | Starts the selected PAL or USA level in a temporary profile with the current supported overlays. |
-| Mod management | SafeHouse **Map Editor → Installed mod packages** | Import, enable or disable mods and inspect overlaps between enabled packages. |
-| Lua mission or new GLB rig | SDK project source | Edit, validate or share the source. The existing Sly 3 runtime has no invocation hook or rig importer for this source. |
+| Lua world hook | `Mod.on_world_ready(context)` in `scripts/Runtime.lua` | Read the world code, level record and edition after a successful load. Return a short HUD message. Requires SafeHouse Lua API 1. |
+| Test launch | **Playtest (F5)** | Starts the selected PAL or USA level in a temporary profile with your supported changes. |
+| Lua debugger | **Debug (F6)** | Pauses the real world hook at an executable line. Inspect local values and the Lua call stack, then step or continue. |
+| Mod management | SafeHouse **Map Editor → Installed mod packages** | Read the cover and package metadata, enable or disable the package and inspect overlapping files. |
+| Mission source and GLB rigs | SDK project source | Author Lua and JSON mission drafts and edit rig transforms. Native game registration depends on the corresponding engine adapter. |
 
 The manifest can declare a game, regions and dependencies. Native SafeHouse
 controls load order and determines the winner when packages share a file path.
-Once you add a texture mapping or world edit, **Export mod** builds a playable
+Once you add a Lua world hook, texture mapping or world edit, **Export SafeHouse mod** builds a playable
 package. **File → Export SDK project package** shares the editable content.
+
+### World hook values
+
+| Value | Meaning | Example |
+| --- | --- | --- |
+| `context.world` | Original world code | `"v_ext"` |
+| `context.record` | World record number in the linked edition | `3` for `v_ext` |
+| `context.region` | Running edition | `"Europe"` or `"USA"` |
+| `return text` | Display up to 80 printable ASCII characters | `"Inspect the dock"` |
+| `return nil` | Leave the HUD clear for this callback | A level the mod does not target |
+
+Use **Tools → Add Lua world hook** to insert the playable Venice Watch sample. The **Missions, Lua and Splice** chapter takes you through Playtest, debugging and packaging.
 
 ## Standard Lua in the SDK
 

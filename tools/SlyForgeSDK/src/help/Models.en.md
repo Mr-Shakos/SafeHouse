@@ -6,7 +6,7 @@ The native Windows Sly SDK opens self-contained glTF 2.0 files (`.glb`). Inspect
 
 1. Choose **File → New project…** and select **Practice scene**. Save the project as `Harbor.slyn`.
 2. Under **Worlds → Project scene**, select **Wooden crate**. Move the crate along X, rotate it around the vertical Y axis or adjust its uniform scale. Use **Apply** in the inspector to confirm the new values. Use **Frame all** to bring the whole scene back into view.
-3. Choose **Assets → GLB models**. Select a tile to inspect the model, dimensions, materials and UVs when available. Choose **Add to scene** to place a second **wooden-barrel**, for example.
+3. Choose **Assets → GLB models** and select **Project assets** as the source. Select a tile to inspect the model, dimensions, materials and UVs when available. Choose **Add to scene** to place a second **wooden-barrel**, for example.
 4. Save with **Ctrl+S** and reopen the project to check the placements. The demo has seven placements from six original sample models in the design kit. The kit includes separate PNG files. Its bundled GLBs use simple material colors and contain no UVs or armatures.
 
 ## Import a model from Blender
@@ -18,19 +18,31 @@ The native Windows Sly SDK opens self-contained glTF 2.0 files (`.glb`). Inspect
 
 The GLB preview reads the active glTF scene and applies local node transforms. Buffers and images must be embedded in the GLB for project import. The GLB file limit is 128 MB. [Native GLB reader](../../native/SlySdk.Native/GltfModels.cs) · [glTF 2.0 specification](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html)
 
+## Replace a static game model
+
+1. On **Welcome**, connect a SafeHouse installation with a runtime that supports Sly 3 model import. Open a level in **Worlds → Game worlds** and choose **Objects**.
+2. Select a compatible **ALO** object. In PAL, search `v_ext` for OID `137905` and choose the `v_door_apt` source. A shared source replacement applies to every instance in that world.
+3. Choose **Import GLB…** under **Replace static model**, or select a project model and choose **Assign project model**. Use a self-contained GLB with up to 32 MiB and 32,768 triangles, without skins, animation clips or morph targets. The replacement uses a compatible existing material and keeps the original collision.
+4. Save as `.slyn`. Use **Playtest (F5)** or **Export world mod…**. SafeHouse writes the new geometry into a separate world part inside the `.sly3mod`. Choose **Remove replacement** to remove the assignment from the project. Its imported GLB remains available.
+
 ## Skeletons and characters
 
 Keep the armature, skin weights and animation clips with your mesh in Blender. Give clips and joints stable names. When editing an already rigged model, retain its existing joint hierarchy and rest pose. Check the revised mesh in Blender while playing a clip to confirm that it still deforms as intended.
 
-Open a rigged model in **Assets** and choose **Skeleton**. Select a joint, change its local X, Y or Z coordinate and choose **Apply joint position**. The SDK deforms the preview using the model's skin weights and bind matrices and stores the edit in your project copy. To open the copy in Blender, choose **Export model as GLB…**. Use Blender to play or edit animation clips. Playable Sly 3 animations need support in the game runtime.
+1. Choose **Assets → Characters** with PAL or USA connected. The list reads original character records from the installed worlds. A local 3D export gets a model preview. A source record shows its world, group, class and OID. For example, open **Sly Cooper** on PAL when his local export is available. Use **Project assets** for your own rigged GLB with clips.
+2. Select a clip below the viewport, such as `PAL_Sly_ASEG307` or `PAL_Sly_ASEG308`. Play, pause or loop the clip. Drag the time slider to inspect a pose. Turn on **Skeleton** to see the moving joints. Select a joint in the inspector to see its keyframe times on the timeline.
+3. Choose a joint with **Position keys**, then select an existing key. The preview jumps to its exact time. Edit the local X, Y or Z position and click **Apply key**. Play the edited clip to check the deformation. **Restore original** resets that key to the values from the original clip.
+4. Switch to **Bind pose** to edit a joint's rest position. Use **Apply joint position** to save the edit. Save the project as `.slyn` or use **Export model as GLB…** to open the model with its edited clip in Blender. Edit rotation, scale and timing keys in Blender.
 
-For inspection of your own PAL installation, the SDK also reads the local catalog in `%LOCALAPPDATA%/SlyModTools/PAL Catalog`. The catalog tool `Build-LocalPalCatalog.ps1` requires local SafeHouse and Sly3Recomp sources, your PAL data, MSVC and the local Python texture decoders. Once the catalog is available, Bentley, Murray and Doberman Guard appear under **GLB models**. Bentley's local GLTF contains the exported ASEG 535 clip. Doberman shows the body and face with the original eye texture at its startup frame. The WPF viewport shows both as static previews. These local GLTF files are for inspection. The installer provides sample models from the design kit. [Build the local PAL catalog](../../tools/Build-LocalPalCatalog.ps1)
+The preview supports glTF translation, rotation and scale channels with `LINEAR` or `STEP` interpolation. Custom animations in-game require integration with the Sly 3 runtime.
+
+The SDK reads the local PAL catalog in `%LOCALAPPDATA%/SlyModTools/PAL Catalog`. `Build-LocalPalCatalog.ps1` uses your local SafeHouse and Sly3Recomp sources, PAL data, MSVC and the local Python texture decoders. The character models and clips shown depend on the exports in your catalog. [Build the local PAL catalog](../../tools/Build-LocalPalCatalog.ps1)
 
 ## Ships, cannons and props
 
 Build your first custom boat as a project asset. In Blender, make the hull, deck, mast and two cannons separate mesh parts. Put the hull origin at your intended placement height. To move a cannon independently, put its origin at the pivot and also export it as a separate GLB. Import the hull and cannons separately to adjust their placements independently in the SDK. Place them beside the Harbor demo crate to check their proportions.
 
-For comparison, connect a SafeHouse Sly 3 installation and open **Worlds → Original worlds**. Look for the pirate worlds `p_ext`, `p_at_sea`, `p_dive` and `p_island_map` if your installation includes them. Open **Objects** and filter by the name, group or class the installation displays. Record the world code, group and object ID for an existing ship. The world index in the SDK is read-only.
+For comparison, connect a SafeHouse Sly 3 installation and open **Worlds → Game worlds**. Look for the pirate worlds `p_ext`, `p_at_sea`, `p_dive` and `p_island_map` if your installation includes them. Open **Objects** and filter by the name, group or class the installation displays. Record the world code, group and object ID for an existing ship. The world index in the SDK is read-only.
 
 In the SafeHouse source, `Sly3-Release/game/ship3.h` identifies sailing ships as class `0x58`. `Sly3-Release/game/ship3.cpp` also handles deck cannons, their muzzles, steering and battles. Rowboats use a separate class `0x53` in `Sly3-Release/game/rowboat3.h`. For a GLB from your project to sail, the runtime needs to connect its model to the relevant game class, object references, collision and behavior. Name visual parts clearly so you can verify those bindings later.
 

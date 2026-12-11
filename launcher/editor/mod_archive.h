@@ -126,6 +126,7 @@ inline Manifest importArchive(const std::filesystem::path& source, const std::fi
     std::set<std::string> paths;
     mz_uint64 total = 0;
     bool hasPayload = false;
+    bool hasLuaEntry = false;
     std::string manifestText;
     const auto count = mz_zip_reader_get_num_files(reader);
     if (count > 50000) throw std::runtime_error("The mod archive contains too many entries.");
@@ -155,6 +156,7 @@ inline Manifest importArchive(const std::filesystem::path& source, const std::fi
                 throw std::runtime_error("Cannot read mod.json from the archive.");
         }
         hasPayload |= name.starts_with("files/");
+        if (name == kLuaEntry) hasLuaEntry = stat.m_uncomp_size > 0 && stat.m_uncomp_size <= kMaxLuaSourceBytes;
         entries.push_back({i, pathOf(std::string(name))});
     }
     if (manifestText.empty()) throw std::runtime_error("The archive has no mod.json at its root.");
@@ -163,7 +165,9 @@ inline Manifest importArchive(const std::filesystem::path& source, const std::fi
     const auto json = nlohmann::json::parse(manifestText, nullptr, false);
     if (!json.is_object()) throw std::runtime_error("The archive's mod.json is invalid.");
     if (!manifestFromJson(json, manifest, error)) throw std::runtime_error(error);
-    if (!hasPayload) throw std::runtime_error("The package has no game files under files/.");
+    if (manifest.hasLua() && !hasLuaEntry)
+        throw std::runtime_error("The Lua mod needs a non-empty scripts/main.lua of at most 64 KiB.");
+    if (!hasPayload && !manifest.hasLua()) throw std::runtime_error("The package has no game files under files/.");
     if (!safeComponent(manifest.id) || asciiLower(manifest.id).ends_with(".disabled"))
         throw std::runtime_error("The package ID is not a usable folder name.");
     if (const auto reason = mismatch(manifest, game, region, filesFormat); !reason.empty())

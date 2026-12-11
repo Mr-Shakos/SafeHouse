@@ -26,13 +26,14 @@ public partial class MainWindow
 
     private void RefreshInstallations()
     {
+        if (!CanCloseNativeWorld()) return;
         installedGames = SafeHouseInstallations.Discover(settings.GameManifest, settings.GameExecutable);
         activeInstallation = installedGames.FirstOrDefault();
-        activeWorld = null;
+        ResetWorldSelection();
         indexedTextureDirectory = null;
         UpdateInstallationControls();
         UpdateTree();
-        if (current == "worlds") { ResetWorldSelection(); RefreshBrowser(); SelectDefaultWorld(); }
+        if (current == "worlds") RefreshBrowser();
     }
 
     private string GameLabel(SafeHouseInstallations.Installation game) => game.Region == "Europe" ? "Sly 3 PAL" : "Sly 3 USA";
@@ -43,16 +44,16 @@ public partial class MainWindow
         updatingInstallations = true;
         var choices = installedGames.Select(game => new GameInstallChoice(game, GameLabel(game),
             $"{game.Worlds.Count} {T("werelden", "worlds")}" +
-            (game.RuntimePath is null ? T(" · runtime ontbreekt", " · runtime missing") : ""), game.DataDirectory)).ToArray();
+            (game.RuntimePath is null ? T(" · alleen editor", " · editor only") : ""), game.DataDirectory)).ToArray();
         GameInstallRows.ItemsSource = choices;
         GameInstallRows.SelectedItem = choices.FirstOrDefault(choice => choice.Game == activeInstallation);
         updatingInstallations = false;
-        GameInstallationTitle.Text = T("SafeHouse-installatie", "SafeHouse installation");
+        GameInstallationTitle.Text = T("Sly 3-speldata", "Sly 3 game data");
         RefreshInstallationsButton.Content = T("Opnieuw zoeken", "Detect again");
-        BrowseInstallationButton.Content = T("Kies installatiemap…", "Choose installation folder…");
+        BrowseInstallationButton.Content = T("Kies uitgepakte spelmap…", "Choose extracted game folder…");
         GameInstallHint.Text = activeInstallation is null
-            ? T("Geen Sly 3-installatie gevonden. Kies de uitgepakte installatiemap van SafeHouse.",
-                "No Sly 3 installation found. Choose the extracted SafeHouse installation folder.")
+            ? T("Kies de uitgepakte Sly 3-map. Je kunt die ook vanaf een andere pc kopiëren.",
+                "Choose the extracted Sly 3 folder. You can also copy it from another PC.")
             : T($"Actief · {GameLabel(activeInstallation)}", $"Active · {GameLabel(activeInstallation)}");
         UpdatePlaytestControls();
         GameStatus.Text = activeInstallation is { } selected
@@ -65,13 +66,16 @@ public partial class MainWindow
         HubWorlds.Content = T("▦  Werelden", "▦  Worlds");
         WorldMapTab.Content = T("Kaartweergave", "Map preview");
         WorldObjectsTab.Content = T("Objecten", "Objects");
+        UpdateNativeWorldControls();
         WorldRefreshPreview.Content = T("Vernieuw preview", "Refresh preview");
         WorldGroupsTitle.Text = T("Wereldgroepen", "World groups");
         WorldObjectsTitle.Text = T("Objecten", "Objects");
         WorldObjectPlaceholder.Text = T("Doorzoek de wereld…", "Search the whole world…");
         WorldObjectQuery.ToolTip = T("Zoek op klasse, groep of object-ID", "Search by class, group, or object ID");
         WorldSearchEmpty.Text = T("Geen objecten gevonden.", "No matching objects.");
+        UpdateSpliceGroupControl();
         System.Windows.Automation.AutomationProperties.SetName(WorldObjectQuery, (string)WorldObjectQuery.ToolTip);
+        if (current == "scripts") RefreshScriptPreviewWorlds();
     }
 
     private void SelectGameInstallation(object sender, SelectionChangedEventArgs e)
@@ -82,52 +86,38 @@ public partial class MainWindow
 
     private void UseInstallation(SafeHouseInstallations.Installation installation)
     {
+        if (!CanCloseNativeWorld()) { UpdateInstallationControls(); return; }
         activeInstallation = installation;
-        activeWorld = null;
+        ResetWorldSelection();
         settings.GameManifest = installation.ManifestPath;
         settings.GameExecutable = installation.RuntimePath;
         WriteSettings();
         UpdateInstallationControls();
         UpdateTree();
-        if (current == "worlds") { ResetWorldSelection(); RefreshBrowser(); SelectDefaultWorld(); }
+        if (current == "worlds") RefreshBrowser();
         Log(T($"{GameLabel(installation)} gekoppeld · {installation.Worlds.Count} werelden",
             $"{GameLabel(installation)} connected · {installation.Worlds.Count} worlds"));
     }
 
     private void BrowseInstallation()
     {
-        var dialog = new OpenFolderDialog { Title = T("Kies een uitgepakte Sly 3-installatiemap", "Choose an extracted Sly 3 installation folder") };
+        var dialog = new OpenFolderDialog { Title = T("Kies de uitgepakte Sly 3-spelmap", "Choose the extracted Sly 3 game folder") };
         if (dialog.ShowDialog(this) != true) return;
         var installation = SafeHouseInstallations.Parse(Path.Combine(dialog.FolderName, "extraction_manifest.json"));
-        if (installation.RuntimePath is null)
-        {
-            var runtime = OpenFile(T("Kies de Sly 3-runtime uit SafeHouse", "Choose the SafeHouse Sly 3 runtime"), "SafeHouse Sly 3|Sly3-Release.exe");
-            if (runtime is not null)
-            {
-                installation = SafeHouseInstallations.Parse(installation.ManifestPath, runtime);
-                if (installation.RuntimePath is null)
-                    throw new InvalidDataException(T("Selecteer Sly3-Release.exe uit SafeHouse.", "Select Sly3-Release.exe from SafeHouse."));
-            }
-        }
         installedGames = installedGames.Where(game => game.Region != installation.Region).Append(installation).ToArray();
         UseInstallation(installation);
     }
 
-    private void SelectDefaultWorld(SafeHouseInstallations.World? previous = null)
+    private void SyncWorldBrowserSelection()
     {
-        var firstMap = previous ?? GetWorlds().FirstOrDefault(world => world.Code == "v_ext")
-            ?? GetWorlds().FirstOrDefault(world => world.Code != "dvd_menu") ?? GetWorlds().FirstOrDefault();
-        if (firstMap is null) return;
-        BrowserRows.SelectedItem = BrowserRows.Items.Cast<BrowserItem>().FirstOrDefault(item =>
-            item.Value == firstMap.Record.ToString(CultureInfo.InvariantCulture));
-        if (BrowserRows.SelectedItem is { } selected) BrowserRows.ScrollIntoView(selected);
+        var record = activeWorld?.Record.ToString(CultureInfo.InvariantCulture);
+        BrowserRows.SelectedItem = BrowserRows.Items.OfType<BrowserItem>().FirstOrDefault(item => item.Value == record);
     }
 
     private void ResetWorldSelection()
     {
-        BrowserRows.SelectedItem = null;
-        ClearOpenWorld();
         DisplayWorld(null);
+        ShowWorldTab(map: true);
     }
 
     private void DisplayWorld(SafeHouseInstallations.World? world)
@@ -143,15 +133,20 @@ public partial class MainWindow
                 ? T("Kies een SafeHouse-installatie om de originele werelden te zien.", "Choose a SafeHouse installation to see its original worlds.")
                 : T("Selecteer een wereld uit de lijst.", "Select a world from the list.");
         WorldObjectsTab.IsEnabled = world is not null;
+        WorldMapTab.IsEnabled = world is not null && File.Exists(activeInstallation?.RuntimePath);
+        UpdateNativeWorldControls();
         WorldRefreshPreview.IsEnabled = world is { Code: not "dvd_menu" } && worldRender is null;
         InspectorName.Text = world?.Code ?? "";
         InspectorDetails.Text = world is null ? "" : WorldDetails.Text;
         if (openWorld is { } opened) SetWorldSummary(opened);
+        UpdateActiveWorldTree();
     }
 
     private void ClearOpenWorld()
     {
+        StopNativeWorld();
         worldLoadVersion++;
+        worldIndexTask = worldPreviewTask = Task.CompletedTask;
         CancelWorldRender();
         openWorld = null;
         WorldPreviewImage.Source = null;
@@ -164,23 +159,50 @@ public partial class MainWindow
         WorldObjectQuery.Clear();
     }
 
-    private void OpenWorldSelection(SafeHouseInstallations.World? world)
+    private void OpenWorldSelection(SafeHouseInstallations.World? world, string? automatedCheck = null)
     {
-        if (world == activeWorld) return;
+        if (world is null || world == activeWorld) return;
+        if (!CanCloseNativeWorld())
+        {
+            selecting = true;
+            try { SyncWorldBrowserSelection(); }
+            finally { selecting = false; }
+            return;
+        }
         DisplayWorld(world);
+        if (WorldLiveTab.IsEnabled && (!IsSmokeTest() || automatedCheck is not null))
+        {
+            StartNativeWorld(activeInstallation!, world, automatedCheck);
+            return;
+        }
         ShowWorldTab(map: true);
-        if (world is null) return;
-        worldIndexTask = LoadSelectedWorld();
-        worldPreviewTask = LoadWorldPreview(force: false);
+        if (IsSmokeTest() && automatedCheck is null)
+        {
+            worldIndexTask = LoadSelectedWorld();
+            worldPreviewTask = LoadWorldPreview(force: false);
+        }
+        else if (world.Code is "dvd_menu" or "sampler_menu")
+            ShowWorldTab(map: false);
+        else
+            WorldPreviewHint.Text = T("De ingebouwde 3D-editor ontbreekt in deze SDK-build.",
+                "This SDK build is missing the built-in 3D editor.");
     }
 
     private void ShowWorldTab(bool map)
     {
+        if (LiveWorldVisible) RestoreWorldInspector();
         showingWorldMap = map;
+        WorldLivePane.Visibility = Visibility.Collapsed;
         WorldMapPane.Visibility = map ? Visibility.Visible : Visibility.Collapsed;
         WorldContents.Visibility = !map && openWorld is not null ? Visibility.Visible : Visibility.Collapsed;
         WorldMapTab.Style = (Style)FindResource(map ? "Primary" : typeof(Button));
         WorldObjectsTab.Style = (Style)FindResource(!map ? "Primary" : typeof(Button));
+        WorldLiveTab.Style = (Style)FindResource(typeof(Button));
+        if (current == "worlds")
+        {
+            SelectWorkspaceInTree(current);
+            if (!map && openWorld is null && worldIndexTask.IsCompleted) worldIndexTask = LoadSelectedWorld();
+        }
     }
 
     private void RefreshWorldPreview() => worldPreviewTask = LoadWorldPreview(force: true);
@@ -238,12 +260,16 @@ public partial class MainWindow
             if (withEdits && project is { } archive)
             {
                 var drafts = worldEdits.Where(draft => draft.Region == installation.Region && draft.Record == world.Record).ToArray();
-                if (drafts.Length == 0) return;
+                var scripts = SafeHouseSpliceScripts.Changed(archive).Where(script =>
+                    script.Origin.Region == installation.Region && script.Origin.Record == world.Record).ToArray();
+                var snapshots = SafeHouseNativeWorldProject.Read(archive, installation, world);
+                if (drafts.Length == 0 && scripts.Length == 0 && snapshots.Length == 0) return;
                 var replacements = GetTextureReplacements(archive);
                 staging = Directory.CreateTempSubdirectory("sly-sdk-playtest-");
                 var path = Path.Combine(staging.FullName, "preview.sly3mod");
                 package = Path.Combine(staging.FullName, "Package");
-                await SafeHouseWorldMods.Build(installation, drafts, archive.Manifest, replacements, path, request.Token);
+                await SafeHouseWorldMods.Build(installation, drafts, archive.Manifest, replacements, path, request.Token,
+                    scripts: scripts, assetEntries: archive.Entries, nativeWorlds: snapshots);
                 ZipFile.ExtractToDirectory(path, package);
             }
             var image = await SafeHouseWorldPreview.Render(installation, world, request.Token, package);
@@ -340,6 +366,7 @@ public partial class MainWindow
     private void SelectWorldGroup(object sender, SelectionChangedEventArgs e)
     {
         if (!ready) return;
+        UpdateSpliceGroupControl();
         ShowWorldObjects();
         UpdateWorldInspector();
     }

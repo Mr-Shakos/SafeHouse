@@ -9,6 +9,8 @@ get_filename_component(CANE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
 
 file(GLOB sly3n_sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/*.c"
      "${CMAKE_CURRENT_SOURCE_DIR}/game/*.cpp")
+set(slyforge_editor_entry "${CMAKE_CURRENT_SOURCE_DIR}/slyforge_editor_module.cpp")
+list(REMOVE_ITEM sly3n_sources "${slyforge_editor_entry}")
 # (platform/render: the renderer pieces Sly 2 and Sly 3 share, built against each game's own headers: FSR 1, texture mods)
 list(APPEND sly3n_sources "${CANE_ROOT}/platform/render/fsr.cpp" "${CANE_ROOT}/platform/render/texmod.cpp" "${CANE_ROOT}/platform/render/gl_vertex_storage.cpp")
 # (test build: the files' static constructors in reverse order, as MinGW runs them on Windows: its CRT walks the .ctors
@@ -57,6 +59,24 @@ if(NOT SLY2N_DEV_ROOT)
   endif()
 endif()
 target_compile_definitions(Sly3-Release PRIVATE "SLY2N_DEV_ROOT=\"${SLY2N_DEV_ROOT}\"")
+
+# Statically link the interpreter used by opt-in Sly 3 script packages.
+include(FetchContent)
+if(POLICY CMP0135)
+  cmake_policy(SET CMP0135 NEW)
+endif()
+FetchContent_Declare(cane_lua
+  URL https://www.lua.org/ftp/lua-5.4.9.tar.gz
+  URL_HASH SHA256=2335b6c582a52654f94612bf10d2f4672805d05329aa6568b1d8cd9e5c6fb8e6)
+FetchContent_MakeAvailable(cane_lua)
+file(GLOB cane_lua_sources "${cane_lua_SOURCE_DIR}/src/*.c")
+list(FILTER cane_lua_sources EXCLUDE REGEX "/lua(c)?\\.c$")
+add_library(cane_sly3_lua STATIC ${cane_lua_sources})
+set_target_properties(cane_sly3_lua PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_include_directories(cane_sly3_lua PRIVATE "${cane_lua_SOURCE_DIR}/src")
+set_property(SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/modlua.cpp" APPEND PROPERTY INCLUDE_DIRECTORIES "${cane_lua_SOURCE_DIR}/src")
+target_link_libraries(Sly3-Release PRIVATE cane_sly3_lua)
+install(FILES "${cane_lua_SOURCE_DIR}/doc/readme.html" DESTINATION licenses/lua)
 # The debug menu's title line (debugmenu.cpp): the release version (SAFEHOUSE_VERSION, the one the launcher shows; CI
 # passes it) and the checkout's short git hash, regenerated at every build (cmake/sly2-version.cmake).
 file(STRINGS "${CANE_ROOT}/CMakeLists.txt" sly2n_project_line REGEX "^project\\(ProjectCane VERSION")
@@ -243,6 +263,82 @@ if(SLY3_EDITOR)
             -DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/generated/editor_font.h -P ${CANE_ROOT}/cmake/embed-font.cmake
     DEPENDS ${CANE_ROOT}/launcher/assets/AtkinsonHyperlegible-Regular.ttf ${CANE_ROOT}/cmake/embed-font.cmake VERBATIM)
   target_sources(Sly3-Release PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated/editor_font.h")
-  target_link_libraries(Sly3-Release PRIVATE cane_editor_core)
+  # The SlyForge host switches between these two Latin-script locales on the editor thread.
+  set(sly3n_editor_languages "${CMAKE_CURRENT_BINARY_DIR}/generated/editor3d_lang.h")
+  add_custom_command(OUTPUT "${sly3n_editor_languages}"
+    COMMAND ${CMAKE_COMMAND} "-DDIR=${CANE_ROOT}/editor/lang" "-DCODES=en;nl" -DPREFIX=cane_editor3d_lang
+            "-DOUTPUT=${sly3n_editor_languages}" -P "${CANE_ROOT}/cmake/embed-lang.cmake"
+    DEPENDS "${CANE_ROOT}/editor/lang/en.json" "${CANE_ROOT}/editor/lang/nl.json" "${CANE_ROOT}/cmake/embed-lang.cmake" VERBATIM)
+  target_sources(Sly3-Release PRIVATE "${sly3n_editor_languages}")
+  set_property(SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/editor.cpp" APPEND PROPERTY COMPILE_DEFINITIONS CANE_EDITOR3D_L10N=1)
+  target_link_libraries(Sly3-Release PRIVATE cane_editor_core cane_editor_model)
   target_compile_definitions(Sly3-Release PRIVATE SLY3_EDITOR=1)
+endif()
+
+option(SLY3_SDK_EDITOR_MODULE "Build the in-process SlyForge Windows Map Editor module" OFF)
+if(SLY3_SDK_EDITOR_MODULE)
+  if(NOT WIN32 OR NOT SLY3_EDITOR)
+    message(FATAL_ERROR "SLY3_SDK_EDITOR_MODULE requires Windows and SLY3_EDITOR=ON")
+  endif()
+  # Windows COFF objects from the regular game can be linked into the module directly.
+  # Only the SDK entry/exports are separate. The game executable is not a DLL dependency.
+  add_library(SlyForgeWorldEditor MODULE "${slyforge_editor_entry}" $<TARGET_OBJECTS:Sly3-Release>)
+  set_target_properties(SlyForgeWorldEditor PROPERTIES
+    PREFIX "" LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/sdk-module"
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/sdk-module")
+  target_include_directories(SlyForgeWorldEditor PRIVATE "$<TARGET_PROPERTY:Sly3-Release,INCLUDE_DIRECTORIES>")
+  target_compile_definitions(SlyForgeWorldEditor PRIVATE "$<TARGET_PROPERTY:Sly3-Release,COMPILE_DEFINITIONS>" SLY3_SDK_EDITOR_MODULE=1)
+  target_compile_options(SlyForgeWorldEditor PRIVATE "$<TARGET_PROPERTY:Sly3-Release,COMPILE_OPTIONS>")
+  target_link_directories(SlyForgeWorldEditor PRIVATE "$<TARGET_PROPERTY:Sly3-Release,LINK_DIRECTORIES>")
+  set(slyforge_libraries "$<TARGET_PROPERTY:Sly3-Release,LINK_LIBRARIES>")
+  if(TARGET FAudio-static AND NOT TARGET FAudio-shared AND MINGW AND CMAKE_OBJCOPY)
+    # FAudio's static MinGW archive marks its public functions for export even when linked statically.
+    # Remove those PE directives from a module-only copy so the DLL exposes just the SlyForge ABI.
+    set(slyforge_faudio "${CMAKE_CURRENT_BINARY_DIR}/libSlyForgeFAudio.a")
+    add_custom_command(OUTPUT "${slyforge_faudio}"
+      COMMAND "${CMAKE_OBJCOPY}" --remove-section .drectve "$<TARGET_FILE:FAudio-static>" "${slyforge_faudio}"
+      DEPENDS FAudio-static VERBATIM)
+    add_custom_target(slyforge_faudio_archive DEPENDS "${slyforge_faudio}")
+    add_dependencies(SlyForgeWorldEditor slyforge_faudio_archive)
+    set_property(TARGET SlyForgeWorldEditor APPEND PROPERTY LINK_DEPENDS "${slyforge_faudio}")
+    set(slyforge_libraries "$<FILTER:${slyforge_libraries},EXCLUDE,^FAudio-static$>" "${slyforge_faudio}")
+  endif()
+  target_link_libraries(SlyForgeWorldEditor PRIVATE ${slyforge_libraries})
+  target_link_options(SlyForgeWorldEditor PRIVATE "$<TARGET_PROPERTY:Sly3-Release,LINK_OPTIONS>")
+
+  if(MSVC)
+    get_filename_component(slyforge_linker_dir "${CMAKE_LINKER}" DIRECTORY)
+    find_program(SLYFORGE_DEPENDENCY_READER dumpbin HINTS "${slyforge_linker_dir}" REQUIRED)
+    set(slyforge_dependency_tool dumpbin)
+  else()
+    set(SLYFORGE_DEPENDENCY_READER "${CMAKE_OBJDUMP}")
+    set(slyforge_dependency_tool objdump)
+  endif()
+  get_filename_component(slyforge_compiler_dir "${CMAKE_CXX_COMPILER}" DIRECTORY)
+  set(slyforge_search_dirs "$<TARGET_FILE_DIR:Sly3-Release>" "${CANE_FFMPEG_ROOT}/bin" "${slyforge_compiler_dir}")
+  if(CANE_MINGW_ROOT)
+    list(APPEND slyforge_search_dirs "${CANE_MINGW_ROOT}/${CANE_MINGW_ARCH}-w64-mingw32/bin")
+  endif()
+  FetchContent_GetProperties(sdl2)
+  set(slyforge_notices
+    "${CANE_ROOT}/THIRD_PARTY_NOTICES.md"
+    "${CANE_FFMPEG_ROOT}/LICENSE.txt" "${CANE_FFMPEG_ROOT}/COPYING.LGPLv2.1" "${CANE_FFMPEG_ROOT}/RECIPE"
+    "${sdl2_SOURCE_DIR}/LICENSE.txt" "${faudio_SOURCE_DIR}/LICENSE" "${glfw_SOURCE_DIR}/LICENSE.md")
+  set(slyforge_notice_destinations
+    THIRD_PARTY_NOTICES.md ffmpeg/LICENSE.txt ffmpeg/COPYING.LGPLv2.1 ffmpeg/BUILD-CONFIGURATION.txt
+    sdl2/LICENSE.txt faudio/LICENSE glfw/LICENSE.md)
+  if(CANE_MINGW_ROOT)
+    list(APPEND slyforge_notices "${CANE_MINGW_ROOT}/LICENSE.TXT")
+    list(APPEND slyforge_notice_destinations llvm-mingw/LICENSE.TXT)
+  endif()
+  set(slyforge_stage_script "${CANE_ROOT}/cmake/stage-slyforge-world-editor.cmake")
+  set_property(TARGET SlyForgeWorldEditor APPEND PROPERTY LINK_DEPENDS "${slyforge_stage_script}")
+  add_custom_command(TARGET SlyForgeWorldEditor POST_BUILD
+    COMMAND "${CMAKE_COMMAND}"
+      "-DMODULE=$<TARGET_FILE:SlyForgeWorldEditor>" "-DGAME=$<TARGET_FILE:Sly3-Release>" "-DSTAGE=${CMAKE_BINARY_DIR}/WorldEditor"
+      "-DTOOL=${slyforge_dependency_tool}" "-DREADER=${SLYFORGE_DEPENDENCY_READER}"
+      "-DSEARCH_DIRS=${slyforge_search_dirs}" "-DNOTICES=${slyforge_notices}"
+      "-DNOTICE_DESTINATIONS=${slyforge_notice_destinations}"
+      -P "${slyforge_stage_script}"
+    VERBATIM)
 endif()
