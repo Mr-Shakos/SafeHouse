@@ -26,7 +26,7 @@ SafeHouse displays your current binding beside the door and when you are seated.
 
 ## Edit the model and handling
 
-In SlyForge, connect your extracted Sly 3 game files and choose **New project → Custom drivable vehicle**. This creates an editable Canal Coupe `.slyn` for the selected edition. Open **Test World** to try it on an open floor or use **F5** to test a game level.
+Download the [PAL project](Canal%20Coupe%20-%20PAL.slyn?raw=1) or [USA project](Canal%20Coupe%20-%20USA.slyn?raw=1) and select the `.slyn` with **Open project** in SlyForge. Connect your extracted Sly 3 game files for that edition. Open **Test World** to try it on an open floor or press **F5** to test a game level. To create a fresh copy from the SDK, choose **New project → Custom drivable vehicle**.
 
 1. In the project overview, choose **Edit model**. Select a body part to adjust its mesh, pivot or material. Leave **Keep parts and pivots** enabled so its wheel and door nodes remain available to the runtime.
 2. Open **Mount points** to adjust the seat, driver’s entry and handle. The interaction points `driver_left_grip` and `driver_right_grip` place Sly’s hands on the steering wheel once he has settled into the seat. Move those points with the wheel when you change the cockpit.

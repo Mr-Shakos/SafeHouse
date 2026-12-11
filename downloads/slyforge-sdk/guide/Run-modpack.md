@@ -1,6 +1,6 @@
 # Play a downloaded sample with the bundled runtime
 
-For an editable copy, use the built-in project described in the [Jetpack](../samples/jetpack/README.md) or [Canal Coupe](../samples/canal-coupe/README.md) guide. Follow the steps below when you want to test the exact downloaded `.sly3mod` with the runtime from SlyForge Setup.
+For an editable copy, download the `.slyn` linked in the [Jetpack](../samples/jetpack/README.md) or [Canal Coupe](../samples/canal-coupe/README.md) guide and open it in SlyForge. Follow the steps below when you want to test the exact downloaded `.sly3mod` with the runtime from SlyForge Setup.
 
 1. Install SlyForge and put the PAL or USA modpack for your edition in Downloads.
 2. Locate your extracted game folder. It contains `extraction_manifest.json`. Copy its path into `$game` below.

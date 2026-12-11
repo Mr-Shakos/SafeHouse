@@ -50,7 +50,7 @@ For engine changes, get a compatible SafeHouse source checkout separately. In Sl
 - [Survey Jetpack](samples/jetpack/README.md) shows how to equip a gadget and change its fuel, heat, HUD, and sounds.
 - [Canal Coupe](samples/canal-coupe/README.md) shows how to spawn and drive a car, and how to edit its model, attachment points, and driving settings.
 
-Each guide explains how to play its exported modpack and start an editable project from the corresponding template. Choose the sample for your game’s edition.
+Each sample folder contains a `.slyn` project and a playable `.sly3mod` for PAL and USA. Download the `.slyn` for your edition and open it in SlyForge to edit the sample. The guides explain the files, controls, test steps, and export workflow.
 
 ## English guides
 

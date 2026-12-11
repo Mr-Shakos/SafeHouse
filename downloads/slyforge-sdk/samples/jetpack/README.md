@@ -9,13 +9,13 @@ Choose the [PAL modpack](Survey%20Jetpack%20-%20PAL.sly3mod?raw=1) or [USA modpa
 1. While playing as Sly, press **Select**, highlight **Survey Jetpack**, and press **L1**, **L2** or **R2** to assign it. On a keyboard, use the keys mapped to those controls.
 2. Press **Triangle** to close the gadget menu. Hold the assigned button to fly and release it to stop thrust. Try a short burst, then wait for fuel and heat to recover. A longer hold stops when the fuel runs out or the pack overheats.
 
-## Create an editable sample in SlyForge
+## Open the sample project in SlyForge
 
 1. On **Start**, connect your extracted Sly 3 PAL or USA game data.
-2. On **Start → Mod Examples**, select **Outback Survey Jetpack**, then choose **Create example project**. SlyForge creates the project for your selected edition with its JSON settings, editable values form, jetpack model and three WAV sounds.
-3. Save your project with **Ctrl+S**. Choose **Build → Test world** to try it on a flat floor, or press **F5** for a level playtest. Venice (`v_canal`) is the default level for this example. Equip and fly the jetpack using the steps above.
+2. Download the [PAL project](Survey%20Jetpack%20-%20PAL.slyn?raw=1) or [USA project](Survey%20Jetpack%20-%20USA.slyn?raw=1) for your edition. In SlyForge, choose **Open project** and select the `.slyn`. The project contains the JSON settings, values form, jetpack model and three WAV sounds.
+3. Choose **Build → Test world** to try it on a flat floor, or press **F5** for a level playtest. Venice (`v_canal`) is the default level for this example. Equip and fly the jetpack using the steps above.
 
-For a starter with default flight settings and room for your own model, sounds and translations, use **New project → Custom gadget · Jetpack**.
+You can also create the example from **Start → Mod Examples → Outback Survey Jetpack**. To start with default flight settings and add your own assets, choose **New project → Custom gadget · Jetpack**.
 
 ## Make your own version
 
