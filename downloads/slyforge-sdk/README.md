@@ -10,6 +10,14 @@ SlyForge is a Windows x64 editor for Sly 3 mods. This guide covers the **0.2.5 A
 
 Setup includes .NET, the level editor, the game runtime used by Playtest, and the C++ tools. Provide your own game data. For a regular installation, use **Settings → Apps** in Windows to uninstall SlyForge.
 
+### Update an existing installation
+
+1. Save your work and close SlyForge, any running playtest, and any active C++ build.
+2. Download the newer Setup from [SafeHouse releases](https://github.com/Mr-Shakos/SafeHouse/releases) and run it. Setup uses your registered SlyForge installation folder and replaces the SDK, Playtest runtime, C++ tools, and uninstaller in place. You can install the new version directly over the previous one.
+3. Open **Sly SDK** again and continue with your existing `.slyn` projects and preferences.
+
+For a portable copy, run the newer Setup with `/PORTABLE` and the same `/D=` folder you used before. Keep `/D=` last. SlyForge updates when you run a new Setup.
+
 ### Install a separate copy
 
 To keep a separate copy for testing, open PowerShell in the folder containing Setup.
