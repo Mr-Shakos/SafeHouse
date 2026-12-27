@@ -1,2 +1,1 @@
-// The browser editor and sample downloads are independent of the desktop release.
-window.studioRelease = { version:'1.1.0' };
+window.studioRelease = { ref:'7efe07b', version:'1.1.0', bytes:649852607, tag:'slyforge-studio-1.1.0' };
