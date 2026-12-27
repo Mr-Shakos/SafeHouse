@@ -10,7 +10,20 @@
   const car = $('#car'), hint = $('#hint');
   const translations = all('[data-nl]').map(node => [node,node.textContent,node.dataset.nl]);
   const layoutKeys = all('[data-binding="keys"]').map(key => [key, key.textContent]);
-  let lang, ready = false;
+  let lang, ready = false, guide = 'model';
+  function showGuide(value) {
+    guide = value;
+    const model = value === 'model', nl = lang === 'nl';
+    const link = $('#editor-shot'), img = link.querySelector('img');
+    select('guide', value);
+    $('#guide-model').hidden = !model;
+    $('#guide-edit').hidden = model;
+    img.alt = model ? (nl ? 'Enamel en de UV-lijnen op de lak van de GT' : 'The Enamel material and GT paint UVs')
+      : (nl ? 'De motorkap in de modelbewerker' : 'The front body panel in the model editor');
+    link.href = value + '-' + lang + '.png';
+    img.src = link.href;
+  }
+  for (const button of all('[data-guide]')) button.onclick = () => showGuide(button.dataset.guide);
   function showHint() {
     if (!ready) return;
     hint.textContent = lang === 'nl' ?
@@ -37,6 +50,7 @@
     });
     showHint();
     showBindings();
+    showGuide(guide);
   }
   let preference;
   try { preference = localStorage.getItem('sf-language'); } catch {}

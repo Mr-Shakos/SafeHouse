@@ -36,3 +36,11 @@ section{border-top:1px solid var(--stroke);margin-top:clamp(34px,5vw,77px);paddi
 .bindings dd{display:flex;flex-wrap:wrap;gap:4px;margin:0 0 0 auto}.bindings kbd{font:600 .86rem/1.5 var(--mono);padding:3px 8px;color:var(--mint);background:var(--bg);border:1px solid var(--stroke);border-radius:6px;max-width:100%;overflow-wrap:anywhere}
 @media(max-width:850px){.bindings dl{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:430px){.bindings dt{font-size:.9rem}.bindings kbd{font-size:.775rem}.bindings dl>div{gap:4px}.switch-input button{padding:7px 9px}}
+.how{display:inline-block;color:var(--mint);margin-top:7px;text-decoration:underline;text-underline-offset:.18em}
+#editing{display:grid;grid-template-columns:minmax(292px,1fr) minmax(0,1.9fr);gap:clamp(20px,4vw,48px);align-items:center;margin-bottom:32px;overflow-wrap:anywhere}
+.edit-views{display:flex;flex-wrap:wrap;gap:8px;margin:20px 0 14px}
+#editor-shot{display:block;color:var(--note);background:var(--card);border:1px solid var(--stroke);border-radius:15px;overflow:hidden;font-size:.88rem;cursor:zoom-in}
+#editor-shot:hover{color:var(--mint);border-color:currentColor}
+#editor-shot img{aspect-ratio:5/3;object-fit:contain;background:var(--bg)}
+#editor-shot span{display:block;padding:9px 14px;text-align:right;border-top:1px solid var(--stroke)}
+@media(max-width:850px){#editing{grid-template-columns:minmax(0,1fr)}}

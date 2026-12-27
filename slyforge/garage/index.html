@@ -7,8 +7,8 @@
   <title>Canal Coupé GT · SlyForge Studio</title>
   <meta name="description" content="Open the doors and test four working headlights. Download the editable SlyForge vehicle project, Blender source and a single mod for PAL and USA.">
   <link rel="icon" href="../media/mark.ico">
-  <link rel="stylesheet" href="garage.css">
-  <script defer src="garage.js"></script>
+  <link rel="stylesheet" href="garage.css?v=studio1">
+  <script defer src="garage.js?v=studio1"></script>
 </head>
 <body>
 <header>
@@ -98,7 +98,7 @@
     <a class="button" id="host" href="https://github.com/Mr-Shakos/SafeHouse/releases/tag/slyforge-canal-gt-1.0.0" data-nl="SafeHouse voor de GT · Windows x64 ↗">SafeHouse for the GT · Windows x64 ↗</a>
     <div class="links">
       <article><h3 data-nl="Spelen">Play</h3><p data-nl="Importeer het pakket in SafeHouse via Sly 3 → Mods. Bekijk de vier rechten en schakel de GT in.">In SafeHouse, import the package under Sly 3 → Mods. Review the four permissions and enable the GT.</p><a class="button gold" href="https://github.com/Mr-Shakos/SafeHouse/releases/download/slyforge-canal-gt-1.0.0/canal-coupe-gt.sly3mod">.sly3mod ↓</a></article>
-      <article><h3>SlyForge Studio</h3><p data-nl="Open het project en pas de rijeigenschappen aan in files/vehicles.json. De C++-code staat in src/main.cpp.">Open the project and tune handling in files/vehicles.json. The C++ behaviour lives in src/main.cpp.</p><a class="button" href="https://github.com/Mr-Shakos/SafeHouse/releases/download/slyforge-canal-gt-1.0.0/Canal-Coupe-GT.slyn">.slyn ↓</a></article>
+      <article><h3>SlyForge Studio</h3><p><span data-nl="Pas het rijgedrag aan in files/vehicles.json of src/main.cpp.">Tune the handling in files/vehicles.json or src/main.cpp.</span> <a class="how" href="#editing" data-nl="Bekijk de modelbewerker ↓">See how to edit the model ↓</a></p><a class="button" href="https://github.com/Mr-Shakos/SafeHouse/releases/download/slyforge-canal-gt-1.0.0/Canal-Coupe-GT.slyn">.slyn ↓</a></article>
       <article><h3>Blender</h3><p data-nl="Bewerk het model, de materialen en de animatie op de tijdlijn. De textuur zit in het bestand.">Edit the geometry, materials and animation timeline. The texture is packed into the file.</p><a class="button" href="https://github.com/Mr-Shakos/SafeHouse/releases/download/slyforge-canal-gt-1.0.0/Canal-Coupe-GT.blend">.blend ↓</a></article>
     </div>
     <section class="bindings" id="controls" aria-labelledby="bindings-title">
@@ -125,6 +125,25 @@
       </dl>
       <p data-binding="keys" data-nl="Standaardtoetsen voor Sly. Heb je ze aangepast in SafeHouse? Volg dan de pictogrammen in de game.">Default bindings for Sly. If you have remapped them in SafeHouse, follow the prompts in the game.</p>
       <p data-binding="pad" data-nl="Druk beide sticks in en laat ze los. Druk tijdens het rijden alleen de rechterstick in voor de koplampen.">Press both sticks in and release. While driving, press only the right stick for the headlights.</p>
+    </section>
+    <section id="editing" aria-labelledby="edit-title">
+      <div>
+        <p class="kicker">SlyForge Studio</p>
+        <h2 id="edit-title" data-nl="Bewerk de GT">Edit the GT</h2>
+        <p class="muted" data-nl="Open een kopie van Canal-Coupe-GT.slyn. Kies onder Projectassets het bestand body.glb.">Open a copy of Canal-Coupe-GT.slyn. Select body.glb under Project assets.</p>
+        <div class="edit-views" role="group" aria-labelledby="edit-title">
+          <button type="button" data-guide="model" aria-pressed="true" aria-controls="guide-model" data-nl="Lak en UV">Paint and UVs</button>
+          <button type="button" data-guide="edit" aria-pressed="false" aria-controls="guide-edit" data-nl="Onderdelen">Parts</button>
+        </div>
+        <div aria-live="polite">
+          <p id="guide-model" data-nl="Kies Enamel onder Materiaal en UV. Zet UV op albedo aan om de lak op het textuurblad te vinden. Met Bewerk albedo pas je de afbeelding aan.">Under Material and UV, choose Enamel. Turn on UV overlay to find the paint on the texture sheet. Select Edit albedo to change the image.</p>
+          <p id="guide-edit" hidden data-nl="Klik op Model bewerken en kies front_clamshell. Pas de positie, draaiing of schaal aan. Gebruik Herstel onderdeel om opnieuw te beginnen of klik op Toepassen en druk op Ctrl+S.">Select Edit model and choose front_clamshell. Adjust position, rotation or scale. Choose Reset part to start over, or click Apply and press Ctrl+S.</p>
+        </div>
+      </div>
+      <a id="editor-shot" href="model-en.png" target="_blank" rel="noopener">
+        <img loading="lazy" decoding="async" alt="The GT in the material editor" width="1852" height="1078">
+        <span data-nl="Open op ware grootte ↗">Open full size ↗</span>
+      </a>
     </section>
     <div class="footer"><a href="body.glb" download="Canal Coupe GT.glb">GLB ↓</a><a href="https://github.com/Mr-Shakos/SafeHouse/tree/main/downloads/slyforge-sdk/samples/canal-coupe-gt" data-nl="Broncode en bediening ↗">Code and controls ↗</a><a data-home href="../#mods" data-nl="Terug naar SlyForge">Back to SlyForge</a></div>
   </section>
