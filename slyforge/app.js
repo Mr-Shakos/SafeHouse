@@ -72,17 +72,17 @@
       t('Save GLB carries the mesh, materials and animation. Save .blend opens the same work in Blender. Save jetpack keeps the flight settings too.',
         'GLB opslaan bewaart het model, de materialen en de animatie. Met .blend opslaan kun je verder in Blender. Jetpack opslaan bewaart ook de vlieginstellingen.'),
       ['GLB','UV','Blender 4.5','Boost'],docs+'guide/Models.md'],
-    [t('Levels','Levels'),t('Start with a world','Begin met een wereld'),'top.png',
-      t('Choose Project → Generate world. Start with islands, canals, an empty map or open water. Draw land and mark the player start.',
-        'Kies Project → Wereld genereren. Begin met eilanden, grachten, een lege kaart of open water. Teken land en kies een startpunt.'),
-      t('For an original map, open Levels, find a name or number and choose Open top view. Use Alt + wheel to change layers and Home to fit the map.',
-        'Voor een originele kaart open je Levels. Zoek op naam of nummer en kies Van boven openen. Wissel van laag met Alt + muiswiel. Home toont de hele kaart.'),
+    [t('Levels','Levels'),t('Edit an original level','Bewerk een bestaand level'),'venice-'+language+'.png',
+      t('Open Levels, find v_ext and choose Open top view. This is Venice from your copy of Sly 3. Use Alt + wheel to change layers and Home to fit the map.',
+        'Open Levels, zoek v_ext en kies Van boven openen. Je ziet Venetië uit jouw kopie van Sly 3. Wissel van laag met Alt + muiswiel. Home toont de hele kaart.'),
+      t('Press Num 7 to return to 3D without losing your selection. To draw your own terrain instead, choose Project → Generate world.',
+        'Druk op Num 7 om met dezelfde selectie naar 3D terug te keren. Zelf terrein tekenen kan via Project → Wereld genereren.'),
       ['Ctrl + 3','Home','Num 7'],docs+'guide/Levels.md'],
-    [t('Patrols','Patrouilles'),t('Give a guard a route','Geef een bewaker een route'),'placed.png',
-      t('In a generated world, select NPCs and routes. Right-click on land to add a guard. Select its dot, then place patrol points or choose Suggest patrol.',
-        'Kies NPC’s en routes in je eigen wereld. Klik met rechts op land om een bewaker toe te voegen. Selecteer de stip en zet punten of kies Patrouille voorstellen.'),
-      t('On an original level, right-click a guard to test near that character. In the Inspector, choose Game AI + C++ to add custom behavior to one placement.',
-        'Klik in een origineel level met rechts op een bewaker om bij dat personage te testen. Kies in de Inspector Spel-AI + C++ voor eigen gedrag per plaatsing.'),
+    [t('Patrols','Patrouilles'),t('Place a guard in Venice','Plaats een bewaker in Venetië'),'guard-top-'+language+'.png',
+      t('Open the original level from above. Press N, drag a guard onto the street and select its marker. Right-click to test near the guard or open the code for this placement.',
+        'Open het originele level van bovenaf. Druk op N, sleep een bewaker op straat en kies zijn markering. Via rechtsklik test je bij die bewaker of open je de code van die plaatsing.'),
+      t('In the Inspector, choose Game AI + C++ for custom behavior. For a generated world, open NPCs and routes, select a dot and place patrol points.',
+        'Kies Spel-AI + C++ in de Inspector voor eigen gedrag. In een zelf gegenereerde wereld open je NPC’s en routes. Kies een stip en plaats de patrouillepunten.'),
       [t('Top view','Bovenaanzicht'),'AI','C++'],docs+'guide/NPCs.md'],
     [t('Lighting','Belichting'),t('Change the atmosphere','Pas de sfeer aan'),'canal.png',
       t('Open Water and lighting for the current level. Existing water preserves different basin heights. A new plane has its own position. Save and choose Apply and play.',
@@ -91,8 +91,8 @@
         'Probeer Blue Hour en Afterglow afzonderlijk in 04 · v_canal. Dit is het kanaalgebied, een apart level naast de hoofdkaart van Venetië.'),
       [t('Water','Water'),t('Sky','Lucht'),t('Fog','Mist'),'F5'],urls.venice,t('Get both Venice projects','Beide projecten downloaden')],
     ['GLSL',t('Write the final pass','Schrijf je eigen schermfilter'),'glsl-'+language+'.png',
-      t('Choose New project → Code and HUD → Shader Studio · GLSL. Start in post.frag, share helper functions in common.glsl and adjust UVs in screen.vert.',
-        'Kies Nieuw project → Code en HUD → Shader Studio · GLSL. Begin in post.frag, deel hulpfuncties via common.glsl en pas UV’s aan in screen.vert.'),
+      t('Choose New project → Advanced → Code and HUD → Shader Studio · GLSL. Start in post.frag, share helper functions in common.glsl and adjust UVs in screen.vert.',
+        'Kies Nieuw project → Geavanceerd → Code en HUD → Shader Studio · GLSL. Begin in post.frag, deel hulpfuncties via common.glsl en pas UV’s aan in screen.vert.'),
       t('Check GLSL uses the bundled Vulkan compiler. Select a diagnostic to review its source. Use F5 to see the effect before the game HUD.',
         'GLSL controleren gebruikt de ingebouwde Vulkan-compiler. Bij een fout opent Studio de betrokken regel. F5 toont het effect vóór de spelinterface.'),
       ['sfShade','sfSample','sfDepth','sfWorld'],'lab/?lang='+language,t('Try in the browser','Probeer in de browser')]
@@ -101,13 +101,13 @@
   const galleries=()=>({
     guide:[
       [[t('Setup','Installatie'),'setup-'+language],[t('New project','Nieuw project'),'new-'+language]],
-      [['Model','model-'+language],[t('On character','Op figuur'),'mount-'+language],[t('In game','In het spel'),'flight-'+language]],
+      [['Model','model-'+language],[t('On character','Op figuur'),'mount-'+language],[t('Test World','Testwereld'),'flight-'+language],[t('In Venice','In Venetië'),'astra-venice']],
       [[t('Mod list','Modlijst'),'disabled'],[t('Permissions','Rechten'),'permissions'],[t('Enabled','Ingeschakeld'),'launcher']]
     ],
     tool:[
       [['Model','model-'+language],[t('Mount','Bevestiging'),'mount-'+language],[t('Animation','Animatie'),'timeline-'+language]],
-      [[t('Original level','Origineel level'),'top'],[t('Generate','Genereren'),'picker-'+language],[t('Playtest','Speltest'),'islands']],
-      [[t('Waypoint editor','Routepunten'),'npc-'+language],[t('3D view','3D-weergave'),language==='nl'?'placed':'guard']],
+      [[t('Original level','Origineel level'),'venice-'+language],[t('Generate','Genereren'),'picker-'+language],[t('Playtest','Speltest'),'islands']],
+      [[t('Top view','Bovenaanzicht'),'guard-top-'+language],[t('3D view','3D-weergave'),language==='nl'?'placed':'guard']],
       [[t('Lighting','Belichting'),'lighting-'+language],['Water','water-'+language],[t('Sky','Lucht'),'sky-'+language],[t('Fog','Mist'),'fog-'+language],['Blue Hour','blue-hour'],['Afterglow','canal']],
       [['Studio','glsl-'+language],['Studio Look','compare-studio'],[t('Ink outlines','Inktlijnen'),'compare-ink']]
     ]
@@ -192,8 +192,8 @@
     $('#guides').innerHTML=cards([
       [t('Studio manual','Studio-handleiding'),t('Setup, projects, tests and troubleshooting','Installatie, projecten, testen en probleemoplossing'),docs+'Studio.md'],
       [t('First C++ mod','Eerste C++-mod'),t('Build Harbor Light, step by step','Bouw Harbor Light stap voor stap'),docs+'guide/Harbor-Light.md'],
-      [t('API reference','API-overzicht'),t('Look up a function or its header','Zoek een functie of de juiste header'),docs+'guide/Function-Index.md'],
-      [t('SDK headers','SDK-headers'),t('C++ declarations and usage','C++-declaraties en gebruik'),docs+'guide/Headers.md'],
+      [t('API reference','API-overzicht'),t('Look up a function or its header','Zoek een functie of de juiste header'),'sdk/?lang='+language+'#api'],
+      [t('SDK headers','SDK-headers'),t('C++ declarations and usage','C++-declaraties en gebruik'),'sdk/?lang='+language+'#headers'],
       [t('Runtime and permissions','Runtime en rechten'),t('What a package can request','Welke rechten een pakket kan vragen'),docs+'guide/Runtime-API.md'],
       [t('Command line','Opdrachtregel'),t('Requirements and examples for Portable','Vereisten en voorbeelden voor Portable'),repo+'/blob/main/tools/SlyForgeSDK/portable/README.md']
     ]);
@@ -204,7 +204,7 @@
   function renderMods(){
     const sample = 'universal/Samples/';
     const entries = [
-      ['astra','Astra Jetpack Pro','astra-card.png',t('In SafeHouse, review its permissions and enable it under Sly 3 → Mods. If you removed it or already had Survey Jetpack, use Restore Jetpack or import Astra manually.',
+      ['astra','Astra Jetpack Pro','astra-venice.png',t('In SafeHouse, review its permissions and enable it under Sly 3 → Mods. If you removed it or already had Survey Jetpack, use Restore Jetpack or import Astra manually.',
         'Controleer de rechten in SafeHouse en schakel Astra in via Sly 3 → Mods. Had je de Survey Jetpack al of heb je Astra verwijderd? Kies Jetpack herstellen of importeer Astra zelf.'),
         'samples/astra-jetpack-pro/Astra%20Jetpack%20Pro.slyn',tag?asset('astra-jetpack-pro.sly3mod'):raw+'samples/astra-jetpack-pro/dist/astra-jetpack-pro.sly3mod'],
       ['canal-coupe','Canal Coupe','canal-coupe.png',t('Open the garage with L3 + R3 and place the car with Cross.','Open de garage met L3 + R3 en plaats de auto met Kruisje.'),sample+'canal-coupe/Canal%20Coupe.slyn'],
@@ -213,7 +213,8 @@
       ['npc-arena','NPC Arena','npc-arena.png',t('Recall Pip with L1 in Test World and try the boss phases.','Roep Pip met L1 terug in de testwereld en test de baasfasen.'),sample+'npc-arena/NPC%20Arena.slyn']
     ];
     $('#mod-list').innerHTML=entries.map(([id,name,img,blurb,source,pack],i)=>
-      '<article class="mod '+(i?'':'feature')+'" id="'+id+'"><img loading="lazy" src="media/'+img+'" alt=""><div><div>'+
+      '<article class="mod '+(i?'':'feature')+'" id="'+id+'">'+(i?'<img loading="lazy" src="media/'+img+'" alt="">':
+        '<button class="flight-photo" data-zoom="jet-flight" aria-label="'+buttonTitle()+'"><img id="jet-flight" loading="lazy" src="media/'+img+'" alt="Astra Jetpack Pro · '+t('Venice','Venetië')+'">'+icon('expand')+'</button>')+'<div><div>'+
       (i?'':'<span class="mod-kicker">'+t('Included with SafeHouse','Meegeleverd met SafeHouse')+'</span>')+
       '<h3>'+name+'</h3><p>'+blurb+'</p><div class="links"><a href="'+(pack||raw+'universal/Packages/'+id+'.sly3mod')+'">'+icon('dl')+' .sly3mod</a><a href="'+raw+source+'">'+icon('dl')+' .slyn</a>'+
       (i?'':'<a href="media/astra.glb" download="Astra Jetpack Pro.glb">'+icon('dl')+' .glb</a>')+
@@ -226,6 +227,7 @@
     $$('[data-nl]').forEach(el=>{el.dataset.en??=el.textContent;el.textContent=t(el.dataset.en,el.dataset.nl);});
     $$('[data-aria-nl]').forEach(el=>{el.dataset.ariaEn??=el.getAttribute('aria-label');el.setAttribute('aria-label',t(el.dataset.ariaEn,el.dataset.ariaNl));});
     $$('[data-asset]').forEach(el=>el.href=urls[el.dataset.asset]);
+    $$('[data-reference]').forEach(el=>el.href='sdk/?lang='+language+el.dataset.reference);
     $('[data-size]').textContent=tag?'ZIP '+Math.ceil(bytes/1000000)+' MB':t('Installer in testing','Installer in test');
     if(!tag){
       const link=$('[data-asset="studio"]');
@@ -293,7 +295,7 @@
   if(location.hash==='#downloads')$('#downloads').open=true;
   const initial=document.getElementById(location.hash.slice(1));
   if(initial)requestAnimationFrame(()=>initial.scrollIntoView({behavior:'instant'}));
-  const sections=$$('nav a').map(a=>[a,document.querySelector(a.hash)]);
+  const sections=$$('nav a[href^="#"]').map(a=>[a,document.querySelector(a.hash)]);
   let scheduled=false;
   window.addEventListener('scroll',()=>{
     if(scheduled)return;

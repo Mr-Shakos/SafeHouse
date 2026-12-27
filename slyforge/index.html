@@ -9,10 +9,12 @@
   <link rel="icon" href="media/mark.ico">
   <link rel="stylesheet" href="style.css">
   <link rel="canonical" href="https://mr-shakos.github.io/SafeHouse/slyforge/">
-  <meta property="og:image" content="https://mr-shakos.github.io/SafeHouse/slyforge/media/model-en.png">
+  <meta property="og:image" content="https://mr-shakos.github.io/SafeHouse/slyforge/media/astra-venice.png">
+  <link rel="stylesheet" href="showcase.css">
   <script defer src="release.js"></script>
   <script defer src="app.js"></script>
   <script defer src="model.js"></script>
+  <script defer src="showcase.js"></script>
 </head>
 <body>
 <svg class="icons" aria-hidden="true" width="0" height="0"><defs>
@@ -31,7 +33,7 @@
 <header><div class="top wrap">
   <a class="brand" href="#download" aria-label="SlyForge Studio"><svg aria-hidden="true"><use href="#mark"/></svg>SlyForge</a>
   <nav id="nav" aria-label="Main">
-    <a href="#start" data-nl="Aan de slag">Get started</a><a href="#tools" data-nl="Editors">Editors</a><a href="#mods">Mods</a><a href="#shaders">Shader Studio</a><a href="#sdk">SDK</a>
+    <a href="#start" data-nl="Aan de slag">Get started</a><a href="#tools" data-nl="Editors">Editors</a><a href="#mods">Mods</a><a href="#shaders">Shader Studio</a><a href="#materials">POM + PBR</a><a href="sdk/" data-reference="">SDK ↗</a>
   </nav>
   <div class="top-end">
     <div class="languages" role="group" aria-label="Language / Taal">
@@ -110,7 +112,7 @@
       <div class="actions"><a class="button primary" href="lab/" id="lab-link"><span data-nl="Open de GLSL-editor">Open GLSL editor</span><svg><use href="#arrow"/></svg></a>
       <a class="textlink" href="../shader-studio/"><span data-nl="Vier profielen">Four presets</span><svg><use href="#ext"/></svg></a></div>
       <div class="inline shader-files"><strong>Studio Look</strong> <a data-asset="glslMod" href="lab/shader-engine.sly3mod" download>.sly3mod</a> · <a data-asset="glslSource" href="lab/Studio%20Look.slyn" download>.slyn</a> · <a href="https://github.com/Mr-Shakos/SafeHouse/tree/main/downloads/slyforge-sdk/samples/shader-studio" data-nl="Functies">Functions</a></div>
-      <p class="small" data-nl="In Studio kies je Nieuw project → Code en HUD → Shader Studio · GLSL. Na import in SafeHouse kies je Shaders → Studio Look.">In Studio, choose New project → Code and HUD → Shader Studio · GLSL. After importing in SafeHouse, choose Shaders → Studio Look.</p></div>
+      <p class="small" data-nl="In Studio kies je Nieuw project → Geavanceerd → Code en HUD → Shader Studio · GLSL. Na import in SafeHouse kies je Shaders → Studio Look.">In Studio, choose New project → Advanced → Code and HUD → Shader Studio · GLSL. After importing in SafeHouse, choose Shaders → Studio Look.</p></div>
       <div class="look-preview">
         <div class="compare">
           <img src="media/compare-original.png" loading="lazy" alt="Sly 3 · SafeHouse">
@@ -129,7 +131,71 @@
       </div>
     </div>
   </div></section>
+  <section class="wrap block" id="materials">
+    <div class="material-title">
+      <div>
+        <p class="eyebrow" data-nl="Venetië · v_canal · 1080p">Venice · v_canal · 1080p</p>
+        <h2 data-nl="Licht en reliëf">Light and relief</h2>
+      </div>
+      <p class="sub" data-nl="Let op de voegen tussen de stenen. Wissel van effect en sleep de lijn over dezelfde opname om te zien wat diepte en licht veranderen.">Watch the joints between the stones. Pick an effect and drag the divider across the same shot to see how depth and light change the surface.</p>
+    </div>
+    <div class="material-stage">
+      <div class="mat-controls">
+        <div class="tabs mat-tabs" role="group" aria-label="Material effect" data-aria-nl="Materiaaleffect">
+          <button data-material="pom" aria-pressed="false">POM</button>
+          <button data-material="pbr" aria-pressed="false">PBR</button>
+          <button data-material="both" aria-pressed="true">POM + PBR</button>
+        </div>
+        <div class="mat-actions">
+          <button id="sweep"><svg aria-hidden="true"><use href="#play"/></svg><span data-nl="Vergelijken">Compare</span></button>
+          <button id="grow"><svg aria-hidden="true"><use href="#expand"/></svg><span data-nl="Vergroten">Enlarge</span></button>
+        </div>
+      </div>
+      <div id="mat-preview" class="mat-preview">
+        <img id="under" width="1920" height="1080" src="media/quay-flat.png" loading="lazy" decoding="async" alt="Venice · flat material">
+        <img id="over" width="1920" height="1080" src="media/quay-both.png" loading="lazy" decoding="async" alt="Venice · POM + PBR">
+        <span class="mat-label" id="before" data-nl="Vlak materiaal">Flat material</span>
+        <span class="mat-label" id="after">POM + PBR</span>
+        <div class="divider"></div>
+        <input type="range" min="0" max="100" step="1" value="41" aria-label="Compare the material" data-aria-nl="Materiaal vergelijken">
+      </div>
+      <div class="mat-guide">
+        <div>
+          <label><input id="original-tile" type="checkbox"> <span data-nl="Vergelijk met het originele spel">Compare with the original game</span></label>
+          <p id="mat-caption" aria-live="polite"></p>
+          <p id="mat-warn" role="status" hidden></p>
+        </div>
+        <a id="raw-tile" href="media/quay-both.png" target="_blank" rel="noopener">1920 × 1080 <svg aria-hidden="true"><use href="#ext"/></svg></a>
+      </div>
+    </div>
+    <dialog id="mat-dialog"><button id="close-mat" aria-label="Close" data-aria-nl="Sluiten">×</button></dialog>
+    <p class="small mat-source" data-nl="Echte spelbeelden uit SafeHouse op Windows met OpenGL. Dezelfde camera en hetzelfde frame, zonder nabewerking. Het experimentele steenmateriaal hoort bij deze demonstratie en wordt apart van Studio Look geladen.">Captured in SafeHouse on Windows with OpenGL. Same camera and frame, with post-processing off. The experimental stone material in this demo loads separately from Studio Look.</p>
+    <details class="material-help">
+      <summary data-nl="POM en PBR gebruiken in SafeHouse">Use POM and PBR in SafeHouse</summary>
+      <div class="howto">
+        <div><h3 data-nl="1 · Materiaal kiezen">1 · Select a material</h3>
+          <p data-nl="Ga naar Sly 3 → Mods → Texturepakketten. Open de map en plaats een compatibel pakket met Materials.json en de bijbehorende afbeeldingen. Vernieuw, selecteer, sla op en herstart het spel.">Go to Sly 3 → Mods → Resource packs. Open the folder and add a compatible pack with Materials.json and its maps. Refresh, select the pack, save and restart the game.</p></div>
+        <div><h3 data-nl="2 · Sterkte instellen">2 · Tune the effect</h3>
+          <p data-nl="Importeer shader-engine.sly3mod. Controleer de rechten en activeer de mod. Open Mods → Shaders. Begin bij 100% voor PBR en Parallax. Met 0% zet je die laag uit.">Import shader-engine.sly3mod. Review the permissions and enable it. Open Mods → Shaders. Start at 100% for PBR and Parallax. Set a layer to 0% to disable it.</p></div>
+        <div><h3 data-nl="3 · In het spel testen">3 · Test in game</h3>
+          <p data-nl="Bekijk een oppervlak schuin en beweeg langs een lamp. Voor tussentijdse aanpassingen activeer je Debugmodus bij Geavanceerd. Kies in het spel F10 → Shaders. De vorm en botsing van de stenen blijven gelijk.">View a surface from an angle and move past a lamp. To adjust in game, enable Debug mode in Advanced settings and use F10 → Shaders. The shape and collision of the stones stay the same.</p></div>
+      </div>
+      <div class="inline"><a data-asset="glslMod" href="lab/shader-engine.sly3mod" download>shader-engine.sly3mod</a><span>·</span><a href="https://github.com/Mr-Shakos/SafeHouse/blob/main/Sly3-Release/runtime/pack_materials.h" data-nl="Materiaalformaat op GitHub ↗">Material format on GitHub ↗</a></div>
+    </details>
+  </section>
   <section class="wrap block" id="sdk"><div class="section-title"><h2>SDK <span class="amp">&amp;</span> <span data-nl="handleidingen">guides</span></h2></div>
+    <div class="sdk-ribbon">
+      <div><p class="eyebrow">C++ · WASM · CLI</p><h3 data-nl="De volledige SDK doorzoeken">Explore the full SDK</h3>
+        <p data-nl="33 headers, 238 API-items en 1.641 declaraties. Vind de juiste include, controleer rechten en kopieer een voorbeeld.">33 headers, 238 API entries and 1,641 declarations. Find the right include, check permissions and copy an example.</p>
+        <div class="actions"><a href="sdk/" class="button primary" data-reference=""><span data-nl="Open het SDK-naslagwerk">Open SDK reference</span><svg><use href="#arrow"/></svg></a></div>
+      </div>
+      <div class="header-preview">
+        <a href="sdk/#h/sly/npc.h" data-reference="#h/sly/npc.h"><code>sly/npc.h</code><span data-nl="NPC’s en patrouilles">NPCs and patrols</span>↗</a>
+        <a href="sdk/#h/sly/vehicle.h" data-reference="#h/sly/vehicle.h"><code>sly/vehicle.h</code><span data-nl="Voertuigen">Vehicles</span>↗</a>
+        <a href="sdk/#h/sly/animation.h" data-reference="#h/sly/animation.h"><code>sly/animation.h</code><span data-nl="Animatie">Animation</span>↗</a>
+        <a href="sdk/#h/sly/material.h" data-reference="#h/sly/material.h"><code>sly/material.h</code><span data-nl="Materialen">Materials</span>↗</a>
+      </div>
+    </div>
     <div class="guides" id="guides"></div>
   </section>
   <noscript><p class="wrap"><a href="https://github.com/Mr-Shakos/SafeHouse/blob/main/downloads/slyforge-sdk/Studio.md">Studio setup and project guide</a> · <a href="https://github.com/Mr-Shakos/SafeHouse/blob/main/docs/SLY3-MODS.md">Mods</a></p></noscript>
