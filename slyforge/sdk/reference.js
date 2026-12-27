@@ -13,8 +13,12 @@
   const t = (en,nl) => lang === 'nl' ? nl : en;
   const l = obj => esc(obj?.[lang] || obj?.en || '');
   const desc = a => esc(t(a.description,a.descriptionNl || a.description));
-  const home = () => '../?lang='+lang;
-  const lab = () => '../lab/?lang='+lang;
+  const offline = document.getElementById('embedded-sdk');
+  const site = offline ? 'https://mr-shakos.github.io/SafeHouse/slyforge/' : '../';
+  const home = () => site+'?lang='+lang;
+  const lab = () => site+'lab/?lang='+lang;
+  const offlineLink = () => offline ? '' : '<div class="actions"><a class="act" href="SlyForge-SDK-Reference-1.1.0.zip" download>'+
+    t('Offline reference + all headers · ZIP','Offline naslagwerk + alle headers · ZIP')+'</a></div>';
   let catalog, byName, byFile, byGroup, allSymbols, sourceBase, guideBase, state, timer, tick;
   let clipData = [];
   const query = $('#query'), content = $('#content'), nav = $('#nav');
@@ -23,7 +27,7 @@
   const toApi = a => '#api/'+enc(a.name);
   const toSource = (h,line) => '#code/'+h.path+(line?'/'+line:'');
   const doc = path => guideBase+path.split('/').map(enc).join('/');
-  const file = h => doc('samples/sdk/include/'+h.path);
+  const file = h => sourceBase+(catalog.includeRoot||catalog.root+'/samples/sdk/include')+'/'+h.path.split('/').map(enc).join('/');
   const direct = (h,n) => file(h)+(n?'#L'+n:'');
   const basename = path => path.split('/').pop();
   const external = (url,text) => '<a href="'+esc(url)+'">'+text+' ↗</a>';
@@ -150,7 +154,7 @@
         'Vind de juiste header, bekijk de exacte functie en controleer wat je mod nodig heeft om te werken.')+'</p>'+
       '<div class="stats">'+stat('#headers',stats.headers,'headers')+stat('#api',stats.api,t('API entries','API-items'))+
       stat('#symbols',stats.symbols,t('declarations','declaraties'))+'</div></div>'+
-      '<h2>'+t('Build your first mod','Bouw je eerste mod')+'</h2><div class="steps">'+
+      offlineLink()+'<h2>'+t('Build your first mod','Bouw je eerste mod')+'</h2><div class="steps">'+
       path(home()+'#start',t('Open a sample','Open een voorbeeld'),t('Install Studio and copy a sample project to your workspace.','Installeer Studio en kopieer een voorbeeld naar je projectmap.'))+
       path('#h/sly/sdk.h',t('Start in C++','Start in C++'),t('Check the runtime version in sly_mod_init and log a message.','Controleer de runtimeversie in sly_mod_init en schrijf een logbericht.'))+
       path(home()+'#mods',t('Play and share','Test en deel'),t('Use F5 in Studio. Review permissions before enabling a .sly3mod in SafeHouse.','Test met F5 in Studio. Controleer de rechten als je een .sly3mod in SafeHouse inschakelt.'))+
@@ -169,8 +173,8 @@
     const groups=groupItem?[groupItem]:catalog.groups;
     const body=trail(navLink('#headers','Headers'),...(groupItem?[esc(title)]:[]))+
       '<h1>'+esc(title)+'</h1><p class="lead">'+(groupItem?l(groupItem.summary):
-      t('31 public headers, two internal headers, Rust bindings and a C support file. Start with sly/sdk.h.','31 publieke headers, twee interne headers, Rust-bindingen en een C-hulpbestand. Begin bij sly/sdk.h.'))+
-      '</p><div class="pills">'+catalog.groups.map(g=>pill('#group/'+g.id,lstr(g.title))).join('')+'</div>'+
+      catalog.stats.publicHeaders+t(' public headers, two internal headers, Rust bindings and a C support file. Start with sly/sdk.h.',' publieke headers, twee interne headers, Rust-bindingen en een C-hulpbestand. Begin bij sly/sdk.h.'))+
+      '</p>'+offlineLink()+'<div class="pills">'+catalog.groups.map(g=>pill('#group/'+g.id,lstr(g.title))).join('')+'</div>'+
       (groupItem?'<div class="cards" style="margin-top:24px">'+catalog.headers.filter(h=>h.group===groupId).map(headerCard).join('')+'</div>':groups.map(group).join(''));
     draw(title,body,'#headers');
   }
@@ -200,6 +204,7 @@
       (h.guide?btn(doc(h.guide),t('Read guide ↗','Lees de gids ↗')):'')+'</div>'+
       (h.include?code(h.include,t('Include in your mod','Voeg toe in je mod')):'')+
       '<div class="note">'+l(h.usage)+'</div>'+
+      (h.limits?'<div class="note"><strong>'+t('Limits and permissions','Grenzen en rechten')+'</strong><p>'+l(h.limits)+'</p></div>':'')+
       (h.examples.length?'<h2>'+t('In practice','In de praktijk')+'</h2>'+examples(h):'')+
       (h.api.length?'<h2>API · '+h.api.length+'</h2><div class="list">'+h.api.map(n=>apiResult(byName.get(n))).join('')+'</div>':'')+
       (related.length?'<h2>'+t('Related files','Gerelateerde bestanden')+'</h2><div class="inline">'+related.map(f=>pill(toHeader(f),f.path)).join('')+'</div>':'')+
@@ -375,9 +380,12 @@
     },100);
   }
   async function load(){
-    const res=await fetch('index.json',{cache:'no-cache'});
-    if(!res.ok)throw Error('catalog');
-    catalog=await res.json();
+    if(offline)catalog=JSON.parse(offline.textContent);
+    else{
+      const res=await fetch('index.json?v=7efe07b',{cache:'no-cache'});
+      if(!res.ok)throw Error('catalog');
+      catalog=await res.json();
+    }
     if(catalog.schema!==1||!/^[a-f\d]{40}$/.test(catalog.revision))throw Error('schema');
     byFile=new Map(catalog.headers.map(h=>[h.path,h]));
     byName=new Map(catalog.api.map(a=>[a.name,a]));
@@ -389,7 +397,7 @@
     document.querySelectorAll('[data-lang]').forEach(b=>b.onclick=()=>{
       lang=b.dataset.lang;
       try{localStorage.setItem('sf-language',lang);}catch{ /* Optional. */ }
-      const url=new URL(location.href);url.searchParams.set('lang',lang);history.replaceState(null,'',url);
+      if(!offline){const url=new URL(location.href);url.searchParams.set('lang',lang);history.replaceState(null,'',url);}
       chrome();render();
     });
     query.addEventListener('focus',()=>expand(false));
@@ -441,7 +449,7 @@
   }
   load().catch(()=>{
     content.innerHTML='<h1>'+t('SDK unavailable','SDK niet beschikbaar')+'</h1><p class="lead">'+t('The reference could not load. Retry or open the source directly.','De handleiding kon niet laden. Probeer opnieuw of bekijk de bron op GitHub.')+'</p><div class="actions">'+
-      btn(git+'/tree/main/downloads/slyforge-sdk/samples/sdk/include','GitHub ↗',true)+'</div>';
+      btn(git+'/tree/main/tools/SlyForgeSDK/guest/include','GitHub ↗',true)+'</div>';
     $('#query').disabled=true;
   });
 })();

@@ -121,7 +121,7 @@
     function choose(i){
       const [caption,path]=slides[i];
       const label=alt+' · '+caption;
-      img.src='media/'+path+'.png';
+      img.src='media/'+path+'.png?v=7efe07b';
       img.alt=label;
       img.parentElement.setAttribute('aria-label',buttonTitle()+' · '+label);
       [...bar.children].forEach((el,n)=>el.setAttribute('aria-pressed',String(n===i)));
