@@ -228,6 +228,7 @@
     $$('[data-aria-nl]').forEach(el=>{el.dataset.ariaEn??=el.getAttribute('aria-label');el.setAttribute('aria-label',t(el.dataset.ariaEn,el.dataset.ariaNl));});
     $$('[data-asset]').forEach(el=>el.href=urls[el.dataset.asset]);
     $$('[data-reference]').forEach(el=>el.href='sdk/?lang='+language+el.dataset.reference);
+    $('#garage-link').href='garage/?lang='+language;
     $('[data-size]').textContent=tag?'ZIP '+Math.ceil(bytes/1000000)+' MB':t('Installer in testing','Installer in test');
     if(!tag){
       const link=$('[data-asset="studio"]');

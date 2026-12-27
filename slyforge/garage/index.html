@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#090f19">
+  <title>Canal Coupé GT · SlyForge Studio</title>
+  <meta name="description" content="Open the doors and test four working headlights. Download the editable SlyForge vehicle project, Blender source and a single mod for PAL and USA.">
+  <link rel="icon" href="../media/mark.ico">
+  <link rel="stylesheet" href="garage.css">
+  <script defer src="garage.js"></script>
+</head>
+<body>
+<header>
+  <div class="wrap top">
+    <a class="brand" data-home href="../#mods">
+      <svg viewBox="0 0 42 46" aria-hidden="true"><path fill="currentColor" d="M21 1 40 11v9l-8-4v-1L21 9l-11 6v3l30 14v3L21 45 2 35v-9l8 4v1l11 6 8-4L2 21V11Z"/><path fill="#fff" d="m18 17 4-2 18 9v4Z"/></svg>SlyForge
+    </a>
+    <a data-docs href="../sdk/#headers" data-nl="SDK-naslagwerk">SDK reference</a>
+    <div class="languages" role="group" aria-label="Language"><button lang="en" data-lang="en" aria-pressed="true">EN</button><button lang="nl" data-lang="nl" aria-pressed="false">NL</button></div>
+  </div>
+</header>
+<main class="wrap">
+  <div class="heading">
+    <div>
+      <p class="kicker" data-nl="Voorbeeldproject · Voertuigen">Sample project · Vehicles</p>
+      <h1>Canal Coupé <em>GT</em></h1>
+    </div>
+    <a class="button gold" href="#downloads"><span data-nl="Downloads">Downloads</span><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M10 3v14m-6-6 6 6 6-6"/></svg></a>
+  </div>
+  <div class="garage">
+    <figure id="studio">
+      <div class="viewport">
+        <img src="cover.png" width="960" height="600" alt="Canal Coupé GT · Blender" id="poster">
+        <canvas id="car" tabindex="0" aria-label="3D model" aria-describedby="hint" hidden></canvas>
+        <span class="live" id="badge">Blender</span>
+        <div class="camera" hidden>
+          <button data-zoom="in" title="Zoom in" aria-label="Zoom in">+</button>
+          <button data-zoom="out" title="Zoom out" aria-label="Zoom out">−</button>
+          <button data-zoom="reset" title="Reset" aria-label="Reset"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10a8 8 0 1 1 1.5 7M5 4v6h6"/></svg></button>
+        </div>
+      </div>
+      <figcaption id="hint" aria-live="polite" data-nl="Het model wordt geladen.">Loading the model.</figcaption>
+    </figure>
+    <aside aria-label="Controls">
+      <div class="panel-top"><h2 data-nl="Bediening">Controls</h2><span>.glb</span></div>
+      <fieldset disabled>
+        <legend data-nl="Camera">Camera</legend>
+        <div class="presets">
+          <button data-view="outside" aria-pressed="true" data-nl="Buitenkant">Exterior</button>
+          <button data-view="front" aria-pressed="false" data-nl="Koplampen">Headlights</button>
+          <button data-view="seat" aria-pressed="false">Cockpit</button>
+          <button data-view="rear" aria-pressed="false" data-nl="Achterkant">Rear</button>
+        </div>
+        <div class="controls">
+          <button id="lights" aria-pressed="true"><span data-nl="Verlichting">Lights</span><i></i></button>
+          <button id="doors" aria-pressed="false"><span data-nl="Portieren">Doors</span><i></i></button>
+        </div>
+        <label for="steer"><span data-nl="Stuurhoek">Steering</span><output id="angle" for="steer">0°</output></label>
+        <input id="steer" type="range" min="-20" max="20" value="0" step="1">
+        <label for="speed"><span data-nl="Wielsnelheid">Wheel speed</span><output id="velocity" for="speed">0 km/h</output></label>
+        <input id="speed" type="range" min="-18" max="40" value="0" step="1">
+        <button id="stop" data-nl="Stop en zet recht">Stop and centre</button>
+      </fieldset>
+      <p class="muted" id="fallback" hidden data-nl="Deze browser toont de Blender-render. Open het project in Studio voor de 3D-bediening.">This browser is showing the Blender render. Open the project in Studio for the 3D controls.</p>
+    </aside>
+  </div>
+  <div class="specs">
+    <div><b>36 476</b><span data-nl="Driehoeken">Triangles</span></div>
+    <div><b>17</b><span data-nl="Bevestigingspunten">Mounts</span></div>
+    <div><b>4</b><span data-nl="Lichtbronnen">Light sources</span></div>
+    <div><b>PAL + USA</b><span data-nl="Eén modpakket">One mod package</span></div>
+  </div>
+  <section class="road" id="road">
+    <div>
+      <p class="kicker" data-nl="In de game · Venetië">In game · Venice</p>
+      <h2 data-nl="Licht uit de koplampen">From glass to road</h2>
+      <p data-nl="De vier lampen volgen de helling van de auto. Een muur of het wegdek onderbreekt de bundel. Vergelijk twee spelbeelden vanuit dezelfde camera.">All four lights follow the car's pitch. A wall or the road cuts off the beams. Compare two captures from the same camera.</p>
+      <p class="key-tip"><kbd>R3</kbd><span data-nl="Druk tijdens het rijden om de koplampen aan of uit te zetten.">Press while driving to switch the headlights on or off.</span></p>
+      <div class="views"><button data-shot="front" aria-pressed="true" data-nl="Vooraanzicht">Front</button><button data-shot="side" aria-pressed="false" data-nl="Zijaanzicht">Side</button></div>
+      <div class="views"><button data-api="gl" aria-pressed="true">PAL · OpenGL</button><button data-api="vk" aria-pressed="false">USA · Vulkan</button></div>
+      <p class="caption" data-nl="Windows x64 · SafeHouse · 1920 × 1080">Windows x64 · SafeHouse · 1920 × 1080</p>
+      <p id="photo-error" role="status" hidden data-nl="De nieuwe beelden konden niet laden. Kies de weergave opnieuw om het nog eens te proberen.">Could not load these captures. Select the view again to retry.</p>
+    </div>
+    <figure>
+      <div class="compare">
+        <img id="off" loading="lazy" src="gl-front-off.png" width="1920" height="1080" alt="Lights off">
+        <img id="on" loading="lazy" src="gl-front-on.png" width="1920" height="1080" alt="Lights on">
+        <i></i>
+      </div>
+      <label class="split"><span data-nl="Aan">On</span><input id="split" type="range" min="0" max="100" value="66" aria-label="Lights on %"><span data-nl="Uit">Off</span></label>
+    </figure>
+  </section>
+  <section id="downloads">
+    <p class="kicker">Canal Coupé GT · 1.0.0</p>
+    <h2 data-nl="Spelen of zelf bouwen">Play or build</h2>
+    <p class="intro" data-nl="Gebruik de bijbehorende SafeHouse-versie voor de vier koplampen, het instappen en de botsingen. Je hebt je eigen speldata nodig. De GT staat los van de klassieke Canal Coupé.">Use the matching SafeHouse build for the four headlights, entry animation and collisions. Bring your own game data. The GT is separate from the classic Canal Coupé.</p>
+    <a class="button" id="host" href="https://github.com/Mr-Shakos/SafeHouse/releases/tag/slyforge-canal-gt-1.0.0" data-nl="SafeHouse voor de GT · Windows x64 ↗">SafeHouse for the GT · Windows x64 ↗</a>
+    <div class="links">
+      <article><h3 data-nl="Spelen">Play</h3><p data-nl="Importeer het pakket in SafeHouse via Sly 3 → Mods. Bekijk de vier rechten en schakel de GT in.">In SafeHouse, import the package under Sly 3 → Mods. Review the four permissions and enable the GT.</p><a class="button gold" href="https://github.com/Mr-Shakos/SafeHouse/releases/download/slyforge-canal-gt-1.0.0/canal-coupe-gt.sly3mod">.sly3mod ↓</a></article>
+      <article><h3>SlyForge Studio</h3><p data-nl="Open het project en pas de rijeigenschappen aan in files/vehicles.json. De C++-code staat in src/main.cpp.">Open the project and tune handling in files/vehicles.json. The C++ behaviour lives in src/main.cpp.</p><a class="button" href="https://github.com/Mr-Shakos/SafeHouse/releases/download/slyforge-canal-gt-1.0.0/Canal-Coupe-GT.slyn">.slyn ↓</a></article>
+      <article><h3>Blender</h3><p data-nl="Bewerk het model, de materialen en de animatie op de tijdlijn. De textuur zit in het bestand.">Edit the geometry, materials and animation timeline. The texture is packed into the file.</p><a class="button" href="https://github.com/Mr-Shakos/SafeHouse/releases/download/slyforge-canal-gt-1.0.0/Canal-Coupe-GT.blend">.blend ↓</a></article>
+    </div>
+    <section class="bindings" id="controls" aria-labelledby="bindings-title">
+      <div class="binding-bar">
+        <h3 id="bindings-title" data-nl="In de game">In the game</h3>
+        <div class="switch-input" role="group" aria-labelledby="bindings-title" hidden>
+          <button type="button" aria-pressed="true" data-input="keys">QWERTY</button>
+          <button type="button" aria-pressed="false" data-input="azerty">AZERTY</button>
+          <button type="button" aria-pressed="false" data-input="pad">Controller</button>
+        </div>
+      </div>
+      <p data-nl="Ga te voet op een vlakke plek staan. Laat aan de bestuurderskant genoeg ruimte om de deur te openen.">Stand on level ground. Leave enough room on the driver’s side to open the door.</p>
+      <label id="profile-choice" hidden><input type="checkbox" id="actions"><span data-nl="Geavanceerd actieprofiel">Advanced action profile</span></label>
+      <dl>
+        <div><dt data-nl="Garage openen">Open garage</dt><dd><kbd data-binding="keys" data-advanced="Tab + C" data-nl="Tab + rechtsklik">Tab + right click</kbd><kbd data-binding="pad">L3 + R3</kbd></dd></div>
+        <div><dt data-nl="GT kiezen">Select GT</dt><dd><kbd data-binding="keys" data-azerty="Q / D">A / D</kbd><kbd data-binding="pad">← / →</kbd></dd></div>
+        <div><dt data-nl="Auto plaatsen">Place car</dt><dd><kbd data-binding="keys" data-nl="Spatie">Space</kbd><kbd data-binding="pad" data-nl="Kruis">Cross</kbd></dd></div>
+        <div><dt data-nl="Instappen">Get in</dt><dd><kbd data-binding="keys" data-azerty="A" data-advanced="Right click" data-advanced-nl="Rechtsklik">Q</kbd><kbd data-binding="pad" data-nl="Driehoek">Triangle</kbd></dd></div>
+        <div><dt data-nl="Gas geven">Accelerate</dt><dd><kbd data-binding="keys" data-nl="Spatie">Space</kbd><kbd data-binding="pad" data-nl="Kruis">Cross</kbd></dd></div>
+        <div><dt data-nl="Remmen en achteruit">Brake, then reverse</dt><dd><kbd data-binding="keys" data-nl="Linksklik">Left click</kbd><kbd data-binding="pad" data-nl="Vierkant">Square</kbd></dd></div>
+        <div><dt data-nl="Sturen">Steer</dt><dd><kbd data-binding="keys" data-azerty="Q / D">A / D</kbd><kbd data-binding="pad" data-nl="Linkerstick">Left stick</kbd></dd></div>
+        <div><dt data-nl="Koplampen">Headlights</dt><dd><kbd data-binding="keys" data-advanced="C" data-nl="Rechtsklik">Right click</kbd><kbd data-binding="pad">R3</kbd></dd></div>
+        <div><dt data-nl="Uitstappen">Get out</dt><dd><kbd data-binding="keys" data-azerty="A">Q</kbd><kbd data-binding="pad" data-nl="Driehoek">Triangle</kbd></dd></div>
+      </dl>
+      <p data-binding="keys" data-nl="Standaardtoetsen voor Sly. Heb je ze aangepast in SafeHouse? Volg dan de pictogrammen in de game.">Default bindings for Sly. If you have remapped them in SafeHouse, follow the prompts in the game.</p>
+      <p data-binding="pad" data-nl="Druk beide sticks in en laat ze los. Druk tijdens het rijden alleen de rechterstick in voor de koplampen.">Press both sticks in and release. While driving, press only the right stick for the headlights.</p>
+    </section>
+    <div class="footer"><a href="body.glb" download="Canal Coupe GT.glb">GLB ↓</a><a href="https://github.com/Mr-Shakos/SafeHouse/tree/main/downloads/slyforge-sdk/samples/canal-coupe-gt" data-nl="Broncode en bediening ↗">Code and controls ↗</a><a data-home href="../#mods" data-nl="Terug naar SlyForge">Back to SlyForge</a></div>
+  </section>
+</main>
+</body>
+</html>
