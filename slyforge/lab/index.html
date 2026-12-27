@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="description" content="Write a GLSL look on a real SafeHouse frame. Download your SlyForge project and PAL + USA mod.">
+  <meta name="theme-color" content="#090f19">
+  <title>Shader Studio · SlyForge</title>
+  <link rel="icon" href="../media/mark.ico">
+  <link rel="stylesheet" href="../style.css">
+  <link rel="stylesheet" href="lab.css">
+  <link rel="canonical" href="https://mr-shakos.github.io/SafeHouse/slyforge/lab/">
+  <script defer src="template.js"></script>
+  <script defer src="package.js"></script>
+  <script defer src="preview.js"></script>
+  <script defer src="editor.js"></script>
+</head>
+<body>
+  <header class="lab-bar">
+    <div class="outer bar-inner">
+      <a class="brand" id="home" href="../#shaders"><svg aria-hidden="true" viewBox="0 0 42 46"><path fill="currentColor" d="M21 1 40 11v9l-8-4v-1L21 9l-11 6v3l30 14v3L21 45 2 35v-9l8 4v1l11 6 8-4L2 21V11Z"/></svg>SlyForge</a>
+      <span class="lab-separator" aria-hidden="true">/</span><strong>Shader Studio</strong>
+      <div class="languages" role="group" aria-label="Language / Taal">
+        <button data-language="en" aria-pressed="true">EN</button><button data-language="nl" aria-pressed="false">NL</button>
+      </div>
+    </div>
+  </header>
+  <main class="outer lab">
+    <div class="head">
+      <div><h1>Studio Look</h1><p data-nl="Schrijf GLSL op een spelbeeld. Open je project in Studio voor de test met F5.">Write GLSL on a game frame. Open your project in Studio to test it with F5.</p></div>
+      <div class="downloads"><button id="slyn" class="button ghost" disabled><span data-nl="Project opslaan">Save project</span> <code>.slyn</code></button><button id="mod" class="button primary" disabled><span data-nl="Mod downloaden">Get mod</span> <code>.sly3mod</code></button></div>
+    </div>
+    <noscript>JavaScript is required for the editor. <a href="Studio%20Look.slyn" download>Project</a> · <a href="shader-engine.sly3mod" download>Mod</a></noscript>
+    <div class="workspace">
+      <section class="pane code-pane" aria-label="GLSL">
+        <div class="top">
+          <label for="preset" data-nl="Voorbeeld">Example</label>
+          <select id="preset">
+            <option value="lantern" data-nl="Lantaarnlicht">Lantern glow</option>
+            <option value="ink" data-nl="Inktlijnen">Ink outlines</option>
+            <option value="ripple" data-nl="Golvend glas">Rippling glass</option>
+            <option value="plain" data-nl="Origineel">Original picture</option>
+            <option value="edit" hidden data-nl="Eigen shader">Custom shader</option>
+          </select>
+          <button class="small" id="reset" data-nl="Herstellen">Reset</button>
+          <button class="small run" id="apply" data-nl="Toepassen">Apply</button>
+        </div>
+        <div class="file-tabs" role="tablist" aria-label="GLSL">
+          <button role="tab" id="frag" data-file="post.frag" aria-selected="true" aria-controls="document">post.frag</button>
+          <button role="tab" id="common" data-file="common.glsl" aria-selected="false" tabindex="-1" aria-controls="document">common.glsl</button>
+          <button role="tab" id="vert" data-file="screen.vert" aria-selected="false" tabindex="-1" aria-controls="document">screen.vert</button>
+        </div>
+        <div id="document" class="code" role="tabpanel" aria-labelledby="frag">
+          <div class="numbers" aria-hidden="true"></div>
+          <div class="layer">
+            <pre id="colors" aria-hidden="true"></pre>
+            <textarea wrap="off" id="code" aria-label="post.frag" autocomplete="off" spellcheck="false" autocapitalize="off" autocorrect="off" translate="no"></textarea>
+          </div>
+        </div>
+        <div class="statusline"><span id="position">Ln 1</span><span id="size">16 KiB</span><span>Ctrl + Enter</span></div>
+        <div class="diagnostic" role="status" aria-live="polite">
+          <button id="goto" hidden></button><span id="log" data-nl="Voorbeeld laden…">Loading preview…</span>
+        </div>
+      </section>
+      <section class="pane screen" aria-label="Preview">
+        <div class="top">
+          <span class="signal" id="indicator" aria-hidden="true"></span>
+          <strong data-nl="Voorbeeld">Preview</strong>
+          <select id="frame" aria-label="Frame"><option value="122" data-nl="Beeld 01">Frame 01</option><option value="192" data-nl="Beeld 02">Frame 02</option></select>
+          <button class="small" id="pause" aria-pressed="false" data-nl="Pauze">Pause</button>
+        </div>
+        <div class="image" id="scene">
+          <img alt="" id="reference" src="../../shader-studio/Shots/opengl-Standard-122.png">
+          <canvas id="output" aria-label="GLSL"></canvas>
+          <div class="rule"></div>
+          <div class="tags"><span data-nl="Origineel">Original</span><span>GLSL</span></div>
+          <input type="range" min="0" max="100" step="1" value="28" aria-label="Compare / Vergelijken" id="split">
+        </div>
+        <div class="opts">
+          <label for="strength" data-nl="Sterkte">Intensity</label>
+          <input type="range" id="strength" min="0" max="100" step="5" value="100">
+          <output for="strength" id="amount">100%</output>
+        </div>
+        <div class="byline">
+          <label for="author" data-nl="Maker">Author</label><input id="author" type="text" maxlength="40" value="SlyForge user" spellcheck="false" autocomplete="off">
+          <span class="edition">PAL + USA</span>
+        </div>
+        <p class="note" data-nl="Sleep de lijn om te vergelijken. Je code blijft in deze tab. Bewaar je project vóór je de pagina verlaat.">Drag the line to compare. Code stays in this tab. Save the project before leaving the page.</p>
+      </section>
+    </div>
+    <div class="hints">
+      <details open><summary data-nl="Naar het spel">Play in SafeHouse</summary>
+      <p data-nl="Importeer de mod in SafeHouse → Sly 3 → Mods. Bekijk de rechten en activeer hem. Kies in het spel Shaders → Studio Look.">In SafeHouse → Sly 3 → Mods, import the mod, review permissions and enable it. In game, select Shaders → Studio Look.</p>
+      <p data-nl="Eén shader-engine tegelijk. Bewaar je huidige pakket vóór je het vervangt. Gebruik de bijgewerkte Windows x64-versie.">Use one shader-engine at a time. Back up your current package before replacing it. Use the updated Windows x64 build.</p>
+      </details>
+      <details><summary data-nl="GLSL-functies">GLSL functions</summary>
+      <p><code>sfShade(rgb, uv)</code> <span data-nl="geeft de kleur terug. Gebruik">returns the colour. Use</span> <code>sfSample(uv)</code>, <code>pixel</code>, <code>time</code>.</p>
+      <p data-nl="Bewerk gedeelde functies in common.glsl en coördinaten in screen.vert. Diepte, wereldposities en lampen vereisen de spelwereld.">Edit shared functions in common.glsl and coordinates in screen.vert. Depth, world positions and lights require the game world.</p>
+      <a href="https://github.com/Mr-Shakos/SafeHouse/tree/main/downloads/slyforge-sdk/samples/shader-studio" data-nl="GLSL in Studio ↗">GLSL in Studio ↗</a></details>
+      <details><summary data-nl="Grenzen en bestanden">Limits and files</summary>
+      <p data-nl="16 KiB per bestand. Eén begrensde lus per fase met 1–8 stappen. Gebruik geen eigen main, uniforms, #include of directe textures.">16 KiB per file. One bounded loop per stage with 1–8 steps. Custom main, uniforms, #include and direct texture access are unavailable.</p>
+      <p data-nl="De webversie gebruikt WebGL 2. Controleer je project ook in Studio en op jouw renderer. Download het ongewijzigde voorbeeld hieronder.">This page uses WebGL 2. Check your project in Studio and on your renderer too. Download the original example below.</p>
+      <a href="Studio%20Look.slyn" download>Studio Look.slyn</a> · <a href="shader-engine.sly3mod" download>shader-engine.sly3mod</a></details>
+    </div>
+    <div class="foot"><a id="back" href="../#shaders" data-nl="← Terug naar SlyForge">← Back to SlyForge</a><span>GLSL · WebGL 2</span></div>
+  </main>
+  <dialog id="replace"><form method="dialog"><h2 data-nl="Code vervangen?">Replace your code?</h2>
+    <p data-nl="Dit vervangt alle drie de bestanden. Download eerst je project om je versie te bewaren.">This replaces all three files. Save your project first to keep your version.</p>
+    <div class="downloads"><button class="button ghost" value="cancel" data-nl="Annuleren" autofocus>Cancel</button><button class="button primary" value="replace" data-nl="Vervangen">Replace</button></div>
+  </form></dialog>
+</body>
+</html>

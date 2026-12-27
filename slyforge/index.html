@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#090f19">
+  <meta name="description" content="Download SlyForge Studio. Build Sly 3 mods for SafeHouse, edit levels, create GLSL shaders and try Astra Jetpack Pro. Includes editable samples and SDK guides.">
+  <title>SlyForge Studio · Sly 3 tools for SafeHouse</title>
+  <link rel="icon" href="media/mark.ico">
+  <link rel="stylesheet" href="style.css">
+  <link rel="canonical" href="https://mr-shakos.github.io/SafeHouse/slyforge/">
+  <meta property="og:image" content="https://mr-shakos.github.io/SafeHouse/slyforge/media/model-en.png">
+  <script defer src="release.js"></script>
+  <script defer src="app.js"></script>
+  <script defer src="model.js"></script>
+</head>
+<body>
+<svg class="icons" aria-hidden="true" width="0" height="0"><defs>
+  <symbol id="mark" viewBox="0 0 42 46"><path fill="currentColor" d="M21 1 40 11v9l-8-4v-1L21 9l-11 6v3l30 14v3L21 45 2 35v-9l8 4v1l11 6 8-4L2 21V11Z"/><path fill="#fff" d="m18 17 4-2 18 9v4Z"/></symbol>
+  <symbol id="dl" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
+  <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16M14 6l6 6-6 6"/></symbol>
+  <symbol id="ext" viewBox="0 0 24 24"><path d="M5 19 18 6M7 6h11v11"/></symbol>
+  <symbol id="cube" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7Zm9 5-9 5-9-5m9 5v10M7.5 4.5l9 5"/></symbol>
+  <symbol id="reset" viewBox="0 0 24 24"><path d="M4 5v6h6M4 11a8 8 0 1 1 1.5 6"/></symbol>
+  <symbol id="play" viewBox="0 0 24 24"><path d="M6 4v16l13-8Z"/></symbol>
+  <symbol id="mesh" viewBox="0 0 24 24"><path d="m3 17 2-12 11-2 5 13-9 5Zm0 0 8-9 10 8M5 5l6 3 5-5M11 8l1 13"/></symbol>
+  <symbol id="menu" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></symbol>
+  <symbol id="expand" viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></symbol>
+</defs></svg>
+<a class="skip" href="#content" data-nl="Naar de inhoud">Skip to content</a>
+<header><div class="top wrap">
+  <a class="brand" href="#download" aria-label="SlyForge Studio"><svg aria-hidden="true"><use href="#mark"/></svg>SlyForge</a>
+  <nav id="nav" aria-label="Main">
+    <a href="#start" data-nl="Aan de slag">Get started</a><a href="#tools" data-nl="Editors">Editors</a><a href="#mods">Mods</a><a href="#shaders">Shader Studio</a><a href="#sdk">SDK</a>
+  </nav>
+  <div class="top-end">
+    <div class="languages" role="group" aria-label="Language / Taal">
+      <button data-language="en" aria-pressed="true">EN</button><button data-language="nl" aria-pressed="false">NL</button>
+    </div>
+    <a class="repo" href="https://github.com/Mr-Shakos/SafeHouse">GitHub <svg><use href="#ext"/></svg></a>
+    <button id="menu-toggle" aria-controls="nav" aria-expanded="false" aria-label="Menu"><svg><use href="#menu"/></svg></button>
+  </div>
+</div></header>
+<main id="content">
+  <section id="download" class="hero">
+    <div class="wrap hero-grid">
+      <div class="intro">
+        <p class="eyebrow"><span class="dot"></span><span data-nl="Sly 3 · Ontwikkeltools voor SafeHouse">Sly 3 · Tools for SafeHouse</span></p>
+        <h1>SlyForge<br><em>Studio</em><span class="version">v1.1.0</span></h1>
+        <p class="lead" data-nl="Ontwerp levels, bouw gadgets en schrijf je eigen shaders. Test met F5 in Sly 3 en deel je mod als één .sly3mod-bestand.">Design levels, build gadgets and write your own shaders. Test in Sly 3 with F5 and share your mod as a single .sly3mod file.</p>
+        <div class="actions">
+          <a class="button primary" href="https://github.com/Mr-Shakos/SafeHouse/releases" data-asset="studio"><svg><use href="#dl"/></svg><span>Download Studio</span></a>
+          <a class="button ghost" href="#start"><span data-nl="Aan de slag">Get started</span><svg><use href="#arrow"/></svg></a>
+        </div>
+        <p class="small platform">Windows x64 <b>·</b> <span data-size>ZIP</span> <b>·</b> <span data-nl="Inclusief Blender 4.5">Blender 4.5 included</span></p>
+        <div class="inline"><a href="#downloads" data-nl="Meer downloads">More downloads</a><span>·</span><a href="https://github.com/Mr-Shakos/SafeHouse/blob/main/downloads/slyforge-sdk/Windows-signatures.md" data-nl="Download controleren">Verify download</a></div>
+      </div>
+      <figure class="model" id="viewer">
+        <div class="sight"></div>
+        <div class="axis"><i></i><i></i><i></i><i></i></div>
+        <img class="poster" src="media/astra.png" width="720" height="860" alt="Astra Jetpack Pro">
+        <canvas id="model" tabindex="0" role="img" aria-label="Astra Jetpack Pro. Drag or use arrow keys to rotate." data-aria-nl="Astra Jetpack Pro. Sleep of gebruik de pijltjestoetsen om te draaien."></canvas>
+        <div class="viewer-label"><svg><use href="#cube"/></svg><span>ASTRA PRO</span><span class="dim" data-nl="MODELWEERGAVE">MODEL VIEW</span></div>
+        <div class="model-buttons" hidden>
+          <button id="animate" aria-label="Play boost animation" data-aria-nl="Boost afspelen" aria-pressed="false" title="Boost"><svg><use href="#play"/></svg></button>
+          <button id="wire" aria-label="Wireframe" data-aria-nl="Draadmodel" aria-pressed="false" title="Wireframe"><svg><use href="#mesh"/></svg></button>
+          <button id="reset-view" aria-label="Reset camera" data-aria-nl="Camera herstellen" title="Reset"><svg><use href="#reset"/></svg></button>
+        </div>
+        <figcaption class="model-detail"><span>33 <span data-nl="onderdelen">parts</span></span><i></i><span>11 576 <span data-nl="driehoeken">triangles</span></span></figcaption>
+        <span class="drag-note" hidden data-nl="↔ Sleep om te draaien">↔ Drag to rotate</span>
+      </figure>
+    </div>
+    <div class="wrap"><a class="astra-note" href="#astra"><span class="spark">✦</span><strong>Astra Jetpack Pro</strong><span data-nl="Vooraf geïnstalleerd bij nieuwe ondersteunde SafeHouse-installaties. Jij kiest of je hem inschakelt.">Pre-installed on new supported SafeHouse setups. You choose whether to enable it.</span><svg><use href="#arrow"/></svg></a></div>
+  </section>
+  <section class="wrap block" id="start">
+    <div class="section-title"><h2 data-nl="Aan de slag">Get started</h2><div class="tabs" id="start-tabs" role="tablist" aria-label="Quick guide"></div></div>
+    <div class="guide-grid">
+      <div id="steps" role="tabpanel"></div>
+      <div class="gallery">
+        <button class="shot" id="guide-zoom" data-zoom="guide-img"><img id="guide-img" src="media/setup-en.png" alt="SlyForge Studio Setup" loading="lazy"><svg><use href="#expand"/></svg></button>
+        <div class="frames" id="guide-frames"></div>
+      </div>
+    </div>
+    <details id="downloads"><summary data-nl="Downloads, systeemvereisten en handtekening">Downloads, requirements and signature</summary>
+      <div class="editions" id="editions"></div>
+      <div class="note"><p data-nl="Voor Studio heb je Windows x64 en circa 1,5 GB vrije ruimte nodig na het uitpakken. Setup bevat de optionele Microsoft .NET 9 Desktop-runtime. Het spel en de speldata zitten er niet bij.">Studio requires Windows x64 and about 1.5 GB free after extraction. Setup includes the optional Microsoft .NET 9 Desktop runtime. Supply your own game files.</p>
+      <p data-nl="De uitgever heeft Setup zelf ondertekend als Mr-Shakos. Windows kan een onbekende uitgever melden. Controleer de SHA-256 van het ZIP-bestand en de handtekening vóór installatie.">Setup is self-signed by Mr-Shakos. Windows may show an unknown publisher warning. Check the ZIP's SHA-256 and the signature before installation.</p>
+      <div class="inline"><a data-asset="checksums" href="https://github.com/Mr-Shakos/SafeHouse/releases">SHA-256</a> · <a href="https://github.com/Mr-Shakos/SafeHouse/blob/main/downloads/slyforge-sdk/Windows-signatures.md" data-nl="Controle in Windows">Verify in Windows</a> · <a data-asset="release" href="https://github.com/Mr-Shakos/SafeHouse/releases" data-nl="Versiegegevens">Release notes</a></div></div>
+    </details>
+  </section>
+  <section class="shade" id="tools"><div class="wrap block">
+    <div class="section-title"><h2 data-nl="In de editor">Inside Studio</h2><div class="tabs" id="tool-tabs" role="tablist" aria-label="Tools"></div></div>
+    <div class="tour" role="tabpanel" id="tool-panel">
+      <div class="gallery">
+        <button class="shot wide" data-zoom="tool-img"><img id="tool-img" loading="lazy" src="media/model-en.png" alt="Model Studio"><svg><use href="#expand"/></svg></button>
+        <div class="frames" id="tool-frames"></div>
+      </div>
+      <div id="tool-guide"></div>
+    </div>
+  </div></section>
+  <section class="wrap block" id="mods">
+    <div class="section-title"><h2 data-nl="Speelbare mods">Playable mods</h2><a class="textlink" data-asset="samples" href="https://github.com/Mr-Shakos/SafeHouse/tree/main/downloads/slyforge-sdk/universal"><span data-nl="Alle zes projecten">All six projects</span><svg><use href="#dl"/></svg></a></div>
+    <p class="sub" data-nl="Ieder voorbeeld werkt met hetzelfde bestand voor PAL en USA. Download de mod om te spelen of het project om hem te bewerken.">Each sample uses the same file for PAL and USA. Get the mod to play or open the project to edit it.</p>
+    <div class="mods" id="mod-list"></div>
+  </section>
+  <section class="shade" id="shaders"><div class="wrap block">
+    <div class="shader-grid">
+      <div><p class="eyebrow">GLSL · OpenGL &amp; Vulkan</p><h2>Shader Studio</h2>
+      <p class="sub" data-nl="Schrijf een schermfilter in post.frag. Bekijk het effect op een spelfoto en download de bron of de mod. Voor de echte diepte en lampen test je in SafeHouse op Windows x64.">Write a screen effect in post.frag. Preview it on a game capture and download the project or the mod. Test real scene depth and lighting in SafeHouse on Windows x64.</p>
+      <div class="actions"><a class="button primary" href="lab/" id="lab-link"><span data-nl="Open de GLSL-editor">Open GLSL editor</span><svg><use href="#arrow"/></svg></a>
+      <a class="textlink" href="../shader-studio/"><span data-nl="Vier profielen">Four presets</span><svg><use href="#ext"/></svg></a></div>
+      <div class="inline shader-files"><strong>Studio Look</strong> <a data-asset="glslMod" href="lab/shader-engine.sly3mod" download>.sly3mod</a> · <a data-asset="glslSource" href="lab/Studio%20Look.slyn" download>.slyn</a> · <a href="https://github.com/Mr-Shakos/SafeHouse/tree/main/downloads/slyforge-sdk/samples/shader-studio" data-nl="Functies">Functions</a></div>
+      <p class="small" data-nl="In Studio kies je Nieuw project → Code en HUD → Shader Studio · GLSL. Na import in SafeHouse kies je Shaders → Studio Look.">In Studio, choose New project → Code and HUD → Shader Studio · GLSL. After importing in SafeHouse, choose Shaders → Studio Look.</p></div>
+      <div class="look-preview">
+        <div class="compare">
+          <img src="media/compare-original.png" loading="lazy" alt="Sly 3 · SafeHouse">
+          <img class="after" src="media/compare-studio.png" loading="lazy" alt="Studio Look">
+          <span class="before-name" data-nl="Origineel">Original</span><span class="after-name">Studio Look</span>
+          <div class="divider"></div>
+          <input type="range" min="0" max="100" value="44" aria-label="Compare shaders" data-aria-nl="Vergelijk shaders">
+        </div>
+        <div class="tabs looks" role="group" aria-label="Game captures" data-aria-nl="Spelbeelden">
+          <button data-look="studio" aria-pressed="true">Studio Look</button>
+          <button data-look="ink" aria-pressed="false" data-nl="Inktlijnen">Ink outlines</button>
+          <button data-look="skies" aria-pressed="false">Lantern Skies</button>
+        </div>
+        <p class="small look-hint" data-nl="Spelbeelden uit SafeHouse op OpenGL. Versleep de lijn om te vergelijken.">Captured in SafeHouse on OpenGL. Drag the line to compare.</p>
+        <p id="look-error" class="small look-hint" role="status" hidden data-nl="Dit beeld kon niet laden. Probeer opnieuw.">The capture could not load. Try again.</p>
+      </div>
+    </div>
+  </div></section>
+  <section class="wrap block" id="sdk"><div class="section-title"><h2>SDK <span class="amp">&amp;</span> <span data-nl="handleidingen">guides</span></h2></div>
+    <div class="guides" id="guides"></div>
+  </section>
+  <noscript><p class="wrap"><a href="https://github.com/Mr-Shakos/SafeHouse/blob/main/downloads/slyforge-sdk/Studio.md">Studio setup and project guide</a> · <a href="https://github.com/Mr-Shakos/SafeHouse/blob/main/docs/SLY3-MODS.md">Mods</a></p></noscript>
+</main>
+<footer><div class="wrap"><span>SlyForge Studio · <a href="https://github.com/Mr-Shakos">Mr-Shakos</a></span><span data-nl="Onafhankelijk fanproject. Gebruik je eigen speldata.">Independent fan project. Bring your own game files.</span><a href="#download" data-nl="Naar boven ↑">Back to top ↑</a></div></footer>
+<dialog id="lightbox"><button aria-label="Close" data-aria-nl="Sluiten" id="close-zoom">×</button><img id="zoom-img" alt=""></dialog>
+</body>
+</html>
