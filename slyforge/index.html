@@ -12,7 +12,7 @@
   <meta property="og:image" content="https://mr-shakos.github.io/SafeHouse/slyforge/media/astra-venice.png">
   <link rel="stylesheet" href="showcase.css?v=7efe07b">
   <script defer src="release.js?v=7efe07b-1"></script>
-  <script defer src="app.js?v=garage1"></script>
+  <script defer src="app.js?v=packs1"></script>
   <script defer src="model.js?v=7efe07b"></script>
   <script defer src="showcase.js?v=7efe07b"></script>
 </head>
@@ -179,17 +179,20 @@
     </div>
     <dialog id="mat-dialog"><button id="close-mat" aria-label="Close" data-aria-nl="Sluiten">×</button></dialog>
     <p class="small mat-source" data-nl="Echte spelbeelden uit SafeHouse op Windows met OpenGL. Dezelfde camera en hetzelfde frame, zonder nabewerking. Het experimentele steenmateriaal hoort bij deze demonstratie en wordt apart van Studio Look geladen.">Captured in SafeHouse on Windows with OpenGL. Same camera and frame, with post-processing off. The experimental stone material in this demo loads separately from Studio Look.</p>
-    <details class="material-help">
-      <summary data-nl="POM en PBR gebruiken in SafeHouse">Use POM and PBR in SafeHouse</summary>
+    <details class="material-help" id="texture-packs">
+      <summary data-nl="Textuurpakketten installeren en POM en PBR instellen">Install texture packs and adjust POM and PBR</summary>
       <div class="howto">
-        <div><h3 data-nl="1 · Materiaal kiezen">1 · Select a material</h3>
-          <p data-nl="Ga naar Sly 3 → Mods → Texturepakketten. Open de map en plaats een compatibel pakket met Materials.json en de bijbehorende afbeeldingen. Vernieuw, selecteer, sla op en herstart het spel.">Go to Sly 3 → Mods → Resource packs. Open the folder and add a compatible pack with Materials.json and its maps. Refresh, select the pack, save and restart the game.</p></div>
-        <div><h3 data-nl="2 · Sterkte instellen">2 · Tune the effect</h3>
-          <p data-nl="Importeer shader-engine.sly3mod. Controleer de rechten en activeer de mod. Open Mods → Shaders. Begin bij 100% voor PBR en Parallax. Met 0% zet je die laag uit.">Import shader-engine.sly3mod. Review the permissions and enable it. Open Mods → Shaders. Start at 100% for PBR and Parallax. Set a layer to 0% to disable it.</p></div>
-        <div><h3 data-nl="3 · In het spel testen">3 · Test in game</h3>
-          <p data-nl="Bekijk een oppervlak schuin en beweeg langs een lamp. Voor tussentijdse aanpassingen activeer je Debugmodus bij Geavanceerd. Kies in het spel F10 → Shaders. De vorm en botsing van de stenen blijven gelijk.">View a surface from an angle and move past a lamp. To adjust in game, enable Debug mode in Advanced settings and use F10 → Shaders. The shape and collision of the stones stay the same.</p></div>
+        <div><h3 data-nl="1 · Kies je effecten">1 · Choose your effects</h3>
+          <p data-nl="Sluit het spel en open Sly 3 → Mods. Wil je alleen de texturen? Ga meteen naar stap 2.">Close the game and open Sly 3 → Mods. If you only want the textures, skip to step 2.</p>
+          <p data-nl="Wil je op Windows ook het lichtprofiel gebruiken? Importeer eerst shader-engine.sly3mod. Controleer de rechten en schakel de mod in. Gebruik alleen shaders die je vertrouwt.">For the lighting preset on Windows, import shader-engine.sly3mod first. Review its permissions and enable it. Only use shaders you trust.</p></div>
+        <div><h3 data-nl="2 · Installeer de texturen">2 · Install the textures</h3>
+          <p data-nl="Sleep de .sly3mod naar een desktoplauncher met pakketimport. Kies ‘Deze textures gebruiken’ en eventueel ‘Meegeleverde shader gebruiken’. Controleer de vrije ruimte en bevestig.">Drop the .sly3mod into a desktop launcher with resource pack import. Select “Use these textures” and optionally “Use the included shader”. Check free space and confirm.</p>
+          <p data-nl="Heb je een losse map? Kies Mods → Texturepakketten → Map openen. Kopieer de pakketmap, vernieuw de lijst en selecteer het pakket. Sla op en herstart het spel.">Have a folder instead? Choose Mods → Resource packs → Open folder. Copy in the pack folder, refresh the list and select the pack. Save and restart the game.</p></div>
+        <div><h3 data-nl="3 · Test licht en reliëf">3 · Test lighting and relief</h3>
+          <p data-nl="Stel PBR en Parallax in via Mods → Shaders. Vergelijk 100% met 0%. Op Metal en Switch zie je de kleurtexturen zonder deze materiaaleffecten.">Adjust PBR and Parallax under Mods → Shaders. Compare 100% with 0%. Metal and Switch show the colour textures without these material effects.</p>
+          <p data-nl="Bekijk een muur schuin en beweeg langs een lamp. Voor aanpassingen tijdens het spelen activeer je Debugmodus bij Geavanceerd. Kies in het spel F10 → Shaders. Het reliëf verandert alleen het beeld.">View a wall at an angle and move past a lamp. To adjust in game, enable Debug mode in Advanced settings and use F10 → Shaders. The relief leaves collision unchanged.</p></div>
       </div>
-      <div class="inline"><a data-asset="glslMod" href="lab/shader-engine.sly3mod" download>shader-engine.sly3mod</a><span>·</span><a href="https://github.com/Mr-Shakos/SafeHouse/blob/main/Sly3-Release/runtime/pack_materials.h" data-nl="Materiaalformaat op GitHub ↗">Material format on GitHub ↗</a></div>
+      <div class="inline"><a data-asset="glslMod" href="lab/shader-engine.sly3mod" download>shader-engine.sly3mod</a><a href="https://github.com/Mr-Shakos/SafeHouse/blob/main/docs/SLY3-MODS.md#install-hd-textures-and-an-optional-shader" data-nl="Installeren of herstellen ↗">Install or restore a pack ↗</a><a href="https://github.com/Mr-Shakos/SafeHouse/blob/main/docs/SLY3-RESOURCE-PACKS.md" data-nl="Zelf een pakket maken ↗">Build a resource pack ↗</a><a href="https://github.com/Mr-Shakos/SafeHouse/blob/main/Sly3-Release/runtime/pack_materials.h" data-nl="Materiaalformaat ↗">Material format ↗</a></div>
     </details>
   </section>
   <section class="wrap block" id="sdk"><div class="section-title"><h2>SDK <span class="amp">&amp;</span> <span data-nl="handleidingen">guides</span></h2></div>

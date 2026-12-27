@@ -253,7 +253,8 @@
   document.addEventListener('keydown',e=>{if(e.key==='Escape')toggle(false);});
   document.addEventListener('click',e=>{
     if (!e.target.closest('#menu-toggle')) toggle(false);
-    if (e.target.closest('[href="#downloads"]')) $('#downloads').open=true;
+    const anchor=e.target.closest('a[href^="#"]');
+    if(anchor) openSection(anchor.hash);
     const link=e.target.closest('[data-zoom]');
     if(link){const src=document.getElementById(link.dataset.zoom);$('#zoom-img').src=src.src;$('#zoom-img').alt=src.alt;$('#lightbox').showModal();}
   });
@@ -293,8 +294,13 @@
     }
   });
   render();
-  if(location.hash==='#downloads')$('#downloads').open=true;
-  const initial=document.getElementById(location.hash.slice(1));
+  function openSection(hash) {
+    const section=document.getElementById(hash.slice(1));
+    if(section?.matches('details'))section.open=true;
+    return section;
+  }
+  window.addEventListener('hashchange',()=>openSection(location.hash));
+  const initial=openSection(location.hash);
   if(initial)requestAnimationFrame(()=>initial.scrollIntoView({behavior:'instant'}));
   const sections=$$('nav a[href^="#"]').map(a=>[a,document.querySelector(a.hash)]);
   let scheduled=false;
