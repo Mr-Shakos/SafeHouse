@@ -288,9 +288,23 @@ inline bool RefineChecks() {
     }
     {
         using namespace view_detail;
+        for (unsigned method=1;method<=5;method++) {
+            if (mayUseMaterial(method,true,true) ||
+                mayUseMaterial(method,true,false)!=(method==3) ||
+                !mayUseMaterial(method,false,true) || !mayUseMaterial(method,false,false))
+                return fail(__LINE__);
+        }
         if (choose(4,4,15.f)!=4 || choose(4,3,15.f)!=3 || choose(4,4,17.f)!=3 ||
             choose(2,0,33.f) || choose(3,0,49.f) || choose(1,0,21.f) ||
             !(priority(1.f,.9f,true,false)>priority(9.f,.4f,true,true))) return fail(__LINE__);
+        const glm::vec3 viewAxis(1,0,0);
+        if (propLimit(256)!=208 || propLimit(0)!=0 ||
+            propScore({-3,0,0},1,viewAxis,false)!=0 ||
+            propScore({49,0,0},1,viewAxis,false)!=0 ||
+            propScore({49,0,0},1,viewAxis,true)<=0 ||
+            propScore({1,0,0},0,viewAxis,true)!=0 ||
+            !(propScore({4,0,0},1,viewAxis,false)>propScore({8,0,0},1,viewAxis,true)))
+            return fail(__LINE__);
         Allowance a(128,96,false);
         if (!a.admit(32,true) || a.admit(33,false)) return fail(__LINE__);
         a.assign(32,true);

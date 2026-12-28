@@ -12,6 +12,12 @@
 #include <cstdint>
 
 namespace sly3::mesh::view_detail {
+// A changing texture is always read through its original vertex and
+// index range. An authored kit can replace neighbouring static parts.
+// Operations which would rebuild the complete object cannot opt in.
+constexpr bool mayUseMaterial(unsigned method,bool animated,bool targeted) {
+    return !animated || (method==3 && !targeted);
+}
 constexpr size_t noSpace=size_t(-1);
 constexpr size_t maxItems=256;
 constexpr uint64_t keepFrames=45;
@@ -25,6 +31,15 @@ inline float priority(float distance,float axis,bool authored,bool resident) {
     if (!(std::isfinite(distance) && std::isfinite(axis))) return 0;
     const float centre=.55f+.45f*std::clamp(axis,0.f,1.f);
     return centre*(authored?2.5f:1.f)*(resident?1.12f:1.f)/(1.f+distance);
+}
+constexpr size_t propLimit(size_t bytes) { return bytes/16*13; }
+inline float propScore(const glm::vec3& delta,float radius,const glm::vec3& forward,bool resident) {
+    if (!std::isfinite(radius) || !(radius>.001f)) return 0.f;
+    float d=glm::length(delta);
+    if (!std::isfinite(d) || d>radius*(resident?52.f:48.f)) return 0.f;
+    float facing=glm::dot(delta,forward)/std::max(.001f,d);
+    if (d>2.f*radius && facing<(resident?.22f:.39f)) return 0.f;
+    return priority(d/radius,facing,true,resident);
 }
 struct Allowance {
     size_t available,items=0,staged=0,count=0;

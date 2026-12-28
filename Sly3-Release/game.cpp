@@ -2806,12 +2806,14 @@ int RunGame(const GAMEOPTS& go)
             static const bool s_fRelightAll = std::getenv("SLY2N_RELIGHTALL") != nullptr;   // (debug: every drawn frame, as before)
             const bool fRelight = !accum.fActive || cstep > 0 || s_fRelightAll;
             TraceModelPose(apalo,scene,frame);
-            if (fRelight && !scene.modelActors.empty()) {
+            if (fRelight && (!scene.modelActors.empty() || !scene.modelProps.empty())) {
                 const auto* player=PloPoCurrent(psw.get());
                 auto chosen=size_t(-1);
                 for (const auto& actor:scene.modelActors)
                     if (actor.index<apalo.size() && apalo[actor.index]==player) { chosen=actor.index;break; }
-                if (sly3::mesh::FocusActors(scene,psw->filter,chosen)) BuildSceneGpu(scene);
+                const bool newActors=sly3::mesh::FocusActors(scene,psw->filter,chosen);
+                const bool newProps=sly3::mesh::FocusProps(scene,psw->filter,cam.pos,cam.Dir());
+                if (newActors || newProps) BuildSceneGpu(scene);
             }
             // the light contexts' positions: each entry's root object (0x1F2500: the top without a parent)
             auto posLightOf = [&](size_t k) {

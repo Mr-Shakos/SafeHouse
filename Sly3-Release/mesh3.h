@@ -35,10 +35,12 @@ struct Placement {
     std::vector<uint32_t> stream{};
 };
 // Reserve the close-up geometry first, independently of class load order.
-enum class Pass { All, Environment, Player, Companion };
+enum class Pass { All, Environment, Player, Companion, Prop };
 void Place(std::vector<Placement>& batch,int world,size_t& sceneBytes,Pass pass=Pass::All);
 bool DeferActor(const GLOBSET& source,int object,int world);
 bool FocusActors(SCENE& scene,int world,size_t player);
+bool DeferProp(const GLOBSET& source,int object,int world);
+bool FocusProps(SCENE& scene,int world,const glm::vec3& eye,const glm::vec3& forward);
 void AnimateCoats(SCENE& scene,const glm::vec3& cam,float dt,int frame);
 
 // The scene owns eligibility. A view chooses only already visible, rigid

@@ -585,6 +585,9 @@ int CBuildSceneFromSw(SW* psw, SCENE& scene, std::vector<ALO*>* papalo, const st
                 if (sly3::mesh::DeferActor(*sgs.pglobset,palo->oid,psw->filter)) {
                     scene.modelActors.push_back({scene.aglobset.size(),{},false});
                     if (needLitClone) sgs.pglobset=std::make_shared<GLOBSET>(*sgs.pglobset);
+                } else if (sly3::mesh::DeferProp(*sgs.pglobset,palo->oid,psw->filter)) {
+                    scene.modelProps.push_back({scene.aglobset.size(),{}});
+                    if (needLitClone) sgs.pglobset=std::make_shared<GLOBSET>(*sgs.pglobset);
                 } else visual.push_back({sgs.pglobset,scene.aglobset.size(),palo->oid,!fLit,needLitClone});
             }
             else if (needLitClone)
@@ -600,7 +603,7 @@ int CBuildSceneFromSw(SW* psw, SCENE& scene, std::vector<ALO*>* papalo, const st
     if (!visual.empty()) {
         auto used=scene.modelBytes+scene.modelActorBytes;
         sly3::mesh::Place(visual,psw->filter,used,
-                         scene.modelActors.empty()?sly3::mesh::Pass::All:sly3::mesh::Pass::Environment);
+                         scene.modelActors.empty() && scene.modelProps.empty()?sly3::mesh::Pass::All:sly3::mesh::Pass::Environment);
         scene.modelBytes=used-scene.modelActorBytes;
         for (auto& item:visual) {
             auto& target=scene.aglobset[item.index].pglobset;

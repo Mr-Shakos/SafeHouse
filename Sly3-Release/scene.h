@@ -102,6 +102,15 @@ struct SCENE
         bool tried=false;
     };
     std::vector<ModelActor> modelActors;
+    struct ModelProp {
+        size_t index;
+        std::shared_ptr<GLOBSET> original;
+        size_t cost=0, failedAt=0;
+    };
+    std::vector<ModelProp> modelProps;
+    size_t modelPropBytes=0;
+    uint64_t propFrame=0;
+    glm::vec3 propEye{},propAxis{};
     std::shared_ptr<sly3::mesh::ViewCache> modelViews;
     size_t modelActorBytes=0, modelFocus=size_t(-1);
 };

@@ -239,6 +239,11 @@ bool groom(GLOB& out,const GLOB& src,const SUBGLOB& old,Bytes fibers,
     return true;
 }
 
+bool animatedSurface(const GLOB& g,const SUBGLOB& sub) {
+    return sub.psaa || (sub.pshd &&
+        (FSaaForShader(g.psaa,sub.pshd) || FSaaForShader(sub.pshd->psaa,sub.pshd)));
+}
+
 // Rebuild per-material ranges, including the unmodified far LOD in the
 // same vertex buffer. RelightForward expects all of one part's vertices in
 // one contiguous interval. Source face references never cross intervals.
@@ -301,7 +306,8 @@ bool build(GLOB& result,const GLOB& src,Bytes row,unsigned level,int oid,size_t 
     while (!edits.empty()) {
         const auto i=u16(edits,0);
         const auto low=u8(edits,2),high=u8(edits,3);
-        if (i>=nparts || !src.asubglob[i].indexCount) return false;
+        if (i>=nparts || !src.asubglob[i].indexCount ||
+            !view_detail::mayUseMaterial(method,animatedSurface(src,src.asubglob[i]),true)) return false;
         Patch sectionData;
         if (!parsePatch(edits,separate,sectionData)) return false;
         const auto bytes=sectionData.size;
@@ -495,8 +501,8 @@ Bytes ruleFor(const GLOB& g,int world) {
     // into such groups. A real animated material always keeps its own mesh.
     if (g.psaa && u8(r,49)!=3) return {};
     for (const auto& sub:g.asubglob)
-        if (sub.psaa || !sub.pshd || sub.pshd->shdk==3 ||
-            FSaaForShader(g.psaa,sub.pshd) || FSaaForShader(sub.pshd->psaa,sub.pshd)) return {};
+        if (!sub.pshd || sub.pshd->shdk==3 ||
+            !view_detail::mayUseMaterial(u8(r,49),animatedSurface(g,sub),false)) return {};
     if (!(u64(r,32)&(uint64_t(1)<<world)) || state.level<u8(r,50)) return {};
     return r;
 }
@@ -600,9 +606,8 @@ struct Plan {
     // Each IDXTAB copy retains its own colours. A large world can have
     // hundreds of instances sharing the same positions and different
     // palettes. Decide proximity only after native culling, never by ordinal.
-    bool stream(const GLOBSET& source,size_t i,int oid) const {
+    bool stream(const GLOBSET& source,size_t i) const {
         const auto& g=source.aglob[i];
-        if (oid!=1 && source.aglob.size()<128) return false;
         const size_t base=g.iglobTemplate>=0?size_t(g.iglobTemplate):i;
         return base<borders.size() && borders[i]==borders.size() && borders[base]==borders.size() &&
                aliases[base]==1 && g.abone.empty() && !g.cbone && !(g.grfMesh&1) &&
@@ -712,7 +717,8 @@ void Place(std::vector<Placement>& batch,int world,size_t& sceneBytes,Pass pass)
     // Limit preloads in chapters with several playable actors. Additional
     // characters use the available space only once the player is resident.
     size_t budget=pass==Pass::Environment ? state.budget/4 :
-                        pass==Pass::Companion ? state.budget-state.budget/8 : state.budget;
+                        pass==Pass::Companion ? state.budget/8*5 :
+                        pass==Pass::Prop ? view_detail::propLimit(state.budget) : state.budget;
     if (!Active() || world<0 || world>=40 || sceneBytes>=budget) return;
     try {
         struct Item { size_t owner,group; Bytes row; unsigned rank; };
@@ -739,7 +745,7 @@ void Place(std::vector<Placement>& batch,int world,size_t& sceneBytes,Pass pass)
                 if (row.empty()) continue;
                 if (!plans[j]) plans[j]=std::make_unique<Plan>(source);
                 if (g.iglobTemplate>=0 && plans[j]->tinted.count(size_t(g.iglobTemplate))) continue;
-                if ((pass==Pass::Environment || pass==Pass::All) && plans[j]->stream(source,i,ref.object)) {
+                if ((pass==Pass::Environment || pass==Pass::All) && plans[j]->stream(source,i)) {
                     batch[j].stream.push_back(uint32_t(i));
                     observe(g.meshSlot,eligible);
                     continue;
@@ -886,6 +892,109 @@ bool FocusActors(SCENE& scene,int world,size_t player) {
         if (state.trace)
             std::printf("meshes: actor oid=%d focus=%d actor-bytes=%zu used=%zu budget=%zu\n",
                 current.oid,int(main),scene.modelActorBytes,used,state.budget);
+    }
+    return changed;
+}
+
+// Rigid props with animated materials, dynamic lighting, or silhouette
+// pairs require their complete group during the CPU lighting pass.
+// Defer these kits until the scene has a camera. Large world sets and
+// individually immutable surfaces are handled in SelectViews instead.
+bool DeferProp(const GLOBSET& source,int object,int world) {
+    if (!Active() || world<0 || world>=40 || object==1 || source.aglob.size()>=128 ||
+        source.fMeshVisual) return false;
+    bool authored=false,whole=false;
+    for (const auto& g:source.aglob) {
+        if (!g.abone.empty() || g.cbone) return false;
+        whole|=g.meshk!=MESHK_Strips || (g.grfMesh&1) || FGlobLit(g) || g.iglobTemplate>=0;
+        const auto row=ruleFor(g,world);
+        authored|=!row.empty() && u8(row,49)==3;
+    }
+    return authored && whole;
+}
+
+bool FocusProps(SCENE& scene,int world,const glm::vec3& eye,const glm::vec3& forward) {
+    if (scene.modelProps.empty() || !Active() || world<0 || world>=40) return false;
+    const auto frame=++scene.propFrame;
+    const auto committed=scene.modelBytes+scene.modelActorBytes;
+    const auto cap=view_detail::propLimit(state.budget);
+    const auto free=cap>committed?cap-committed:size_t(0);
+    // Stagger searches. A cut, teleport, or newly populated character
+    // budget always invalidates the previous choice immediately.
+    if (frame>1 && frame%12 && scene.modelPropBytes<=free &&
+        glm::distance(eye,scene.propEye)<125.f && glm::dot(forward,scene.propAxis)>.96f)
+        return false;
+    scene.propEye=eye;
+    scene.propAxis=forward;
+    bool changed=false;
+    auto clear=[&](auto& it) {
+        if (it.original && it.index<scene.aglobset.size()) {
+            auto& target=scene.aglobset[it.index];
+            target.pglobset=std::move(it.original);
+            resetLighting(target);
+            changed=true;
+        }
+    };
+    try {
+        struct Request { size_t id;float score; };
+        std::vector<Request> requests;
+        requests.reserve(scene.modelProps.size());
+        for (size_t j=0;j<scene.modelProps.size();++j) {
+            auto& p=scene.modelProps[j];
+            if (p.index>=scene.aglobset.size()) continue;
+            const auto& s=scene.aglobset[p.index];
+            const bool shown=std::any_of(s.afVisible.begin(),s.afVisible.end(),[](auto mask){return mask!=0;});
+            float weight=0;
+            if (shown && free) {
+                if (s.fBounds && s.sBoundsRadius>.001f)
+                    weight=view_detail::propScore(s.posBounds-eye,s.sBoundsRadius,forward,bool(p.original));
+                else if (!s.amatGlob.empty() && s.pglobset) {
+                    const auto& obj=*s.pglobset;
+                    const auto& m=s.amatGlob.front();
+                    const auto delta=glm::vec3(m*glm::vec4(obj.posCenter,1.f))-eye;
+                    weight=view_detail::propScore(delta,obj.sRadius,forward,bool(p.original));
+                }
+            }
+            if (weight>0) requests.push_back({j,weight});
+            else clear(p);
+        }
+        std::stable_sort(requests.begin(),requests.end(),[](auto a,auto b){return a.score>b.score;});
+        size_t used=committed;
+        unsigned fresh=0;
+        for (auto r:requests) {
+            auto& p=scene.modelProps[r.id];
+            const auto left=used<cap?cap-used:size_t(0);
+            if (p.original) {
+                if (p.cost<=left) used+=p.cost;
+                else clear(p);
+                continue;
+            }
+            if (!left || left<=p.failedAt || (frame>1 && fresh>=4)) continue;
+            auto& target=scene.aglobset[p.index];
+            if (!target.pglobset) continue;
+            const auto previous=used;
+            std::vector<Placement> one{{target.pglobset,p.index,target.oid,false,false}};
+            Place(one,world,used,Pass::Prop);
+            if (one.front().geometry==target.pglobset) {
+                p.failedAt=left;
+                continue;
+            }
+            p.original=std::move(target.pglobset);
+            target.pglobset=std::move(one.front().geometry);
+            p.cost=used-previous;
+            p.failedAt=0;
+            resetLighting(target);
+            ++fresh;
+            changed=true;
+        }
+        scene.modelPropBytes=used-committed;
+        if (changed && state.trace)
+            std::printf("meshes: props candidates=%zu new=%u bytes=%zu committed=%zu free=%zu\n",
+                requests.size(),fresh,scene.modelPropBytes,committed,free);
+    } catch (const std::bad_alloc&) {
+        for (auto& p:scene.modelProps) clear(p);
+        scene.modelProps.clear();
+        scene.modelPropBytes=0;
     }
     return changed;
 }
@@ -1037,7 +1146,7 @@ void SelectViews(const SCENE& scene,const glm::vec3& eye,const glm::vec3& direct
     using namespace view_detail;
     auto& table=*scene.modelViews;
     const auto frame=++table.frame;
-    const auto committed=scene.modelBytes+scene.modelActorBytes;
+    const auto committed=scene.modelBytes+scene.modelActorBytes+scene.modelPropBytes;
     Allowance space(state.budget,committed,frame>1);
     auto& demand=table.demand;
     demand.clear();
