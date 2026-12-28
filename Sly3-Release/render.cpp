@@ -850,6 +850,19 @@ void BuildGlobGpu(GLOB& glob, GLOBUPLOADS& uploads)
                             sk.w[k] = float(cel.aw[size_t(ipos) * size_t(cel.cw) + size_t(k)]) / 255.0f;
                     askin.push_back(sk);
                 }
+        if (glob.meshBorder)
+        {
+            for (const auto& v : glob.meshBorder->points)
+            {
+                aedge.emplace_back(v.position,1.0f);
+                EDGESKIN sk{};
+                for (int k=0;k<4;++k) {
+                    sk.w[k]=float(v.weights[k])/255.0f;
+                    sk.ab[k]=v.joints[k];
+                }
+                askin.push_back(sk);
+            }
+        }
         if (aedge.empty()) return;
         auto pgl = std::make_unique<GLGLOB>();
         pgl->ssboEdges = GlNewBuffer(GL_SHADER_STORAGE_BUFFER, aedge.size() * sizeof(glm::vec4), aedge.data(), GL_STATIC_DRAW);
@@ -3779,13 +3792,25 @@ void FlushVisualArena(VISUALUPLOAD& upload)
 
 void UploadVisualSets(const SCENE& scene)
 {
+    const size_t limit = sly3::mesh::VertexLimit();
     static size_t serial = 0;
     auto upload = std::make_unique<VISUALUPLOAD>();
     for (const auto& draw : scene.aglobset)
     {
         if (!draw.pglobset->fMeshVisual) continue;
         const size_t before = upload->globs.size();
-        for (auto& g : draw.pglobset->aglob) BuildGlobGpu(g, upload->globs);
+        for (auto& g : draw.pglobset->aglob)
+        {
+            if (limit && !g.pgl && !s_apglArena.empty())
+            {
+                size_t count = 0;
+                if (g.meshk == MESHK_Strips) count = g.avtx.size();
+                if (g.meshk == MESHK_Indexed)
+                    for (const auto& fx : g.asubfx) count += fx.aipos.size();
+                if (count > limit || s_avtxArena.size() > limit-count) FlushVisualArena(*upload);
+            }
+            BuildGlobGpu(g, upload->globs);
+        }
         if (upload->globs.size() != before) upload->users.emplace_back(draw.pglobset);
     }
     if (upload->globs.empty()) return; // incremental build, all copies already resident
@@ -3795,6 +3820,13 @@ void UploadVisualSets(const SCENE& scene)
     TraceVisualUpload("upload", resident);
 }
 }  // namespace
+
+size_t sly3::mesh::VertexLimit()
+{
+    const size_t texels = g_fDrawUniform ? cane::gl::vtxstore::TexelLimit() : 0;
+    // CANE_PULL fetches three RGBA32 texels per GPUVTX.
+    return texels ? std::max<size_t>(1,texels/3) : 0;
+}
 
 GLGLOB* PglInstanceCopyGpu(const GLOB& glob)
 {
@@ -6944,6 +6976,10 @@ void RenderPass(const SCENE& scene, const PASSVIEW& pv, const RENDEROPTS& native
         case CMDK_Cel:
         {
             const GLOB& geom = *cmd.prec->pglobGeom;
+            const auto ink=geom.meshBorder?
+                sly3::mesh::BorderRange(geom,*cmd.prec->pmat,pv.pos,cmd.prec->pamatBone):
+                sly3::mesh::Range{0,uint32_t(geom.pgl->cedge)};
+            if (!ink.count || size_t(ink.first)+ink.count>size_t(geom.pgl->cedge)) break;
             if (ppackets && ppackets->drawArrays)
             {
                 // (draw packets: the border's state made once per program, its values as the draw's constants)
@@ -6982,7 +7018,7 @@ void RenderPass(const SCENE& scene, const PASSVIEW& pv, const RENDEROPTS& native
                     BindStorageWhole(9, geom.pgl->ssboEdgeSkin);
                     const cane::draw::Constant abone[2] = {{s_uc.cbone, uint32_t(cmd.prec->pamatBone ? GLint(cmd.prec->pamatBone->size()) : 0)},
                                                            {s_uc.iboneFirst, uint32_t(GLint(cmd.prec->iboneFirst))}};
-                    ppackets->drawArrays(s_idCel, s_vaoEmpty, 0, uint32_t(geom.pgl->cedge * 6), abone, 2);
+                    ppackets->drawArrays(s_idCel, s_vaoEmpty, ink.first*6, ink.count*6, abone, 2);
                     ++g_renderstats.ccel;
                     ++g_renderstats.cbatch;
                     break;
@@ -7023,7 +7059,7 @@ void RenderPass(const SCENE& scene, const PASSVIEW& pv, const RENDEROPTS& native
             glDepthMask(s_fCelAlways ? GL_FALSE : GL_TRUE);
             glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
             glBindVertexArray(s_vaoEmpty);
-            glDrawArrays(GL_TRIANGLES, 0, geom.pgl->cedge * 6);
+            glDrawArrays(GL_TRIANGLES, GLint(ink.first*6), GLsizei(ink.count*6));
             ++g_renderstats.ccel;
             ++g_renderstats.cbatch;
             break;

@@ -9,6 +9,7 @@ bool Init(int, unsigned) { return false; }
 bool Active() { return false; }
 const char* Define() { return ""; }
 size_t OffsetAlignment() { return 1; }
+size_t TexelLimit() { return 0; }
 }  // namespace cane::gl::vtxstore
 #else
 #include <glad/glad.h>
@@ -169,5 +170,6 @@ bool Active() { return s_active; }
 const char* Define() { return s_active ? "#define CANE_VTXTEX 1\n" : ""; }
 
 size_t OffsetAlignment() { return s_active ? size_t(s_align) : 1; }
+size_t TexelLimit() { return s_active ? size_t(std::max(s_maxTexels,1)) : 0; }
 }  // namespace cane::gl::vtxstore
 #endif

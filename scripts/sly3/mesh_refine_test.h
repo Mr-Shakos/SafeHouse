@@ -1,6 +1,9 @@
 #pragma once
 
+#include <cstdio>
+
 #include "../../Sly3-Release/mesh_refine.h"
+#include "../../Sly3-Release/mesh_border.h"
 
 namespace sly3::mesh::test {
 
@@ -114,6 +117,21 @@ inline bool RefineChecks() {
     bad.avtx[1].abone[0] = bad.avtx[3].abone[0] = 0;
     if (!rejected(bad,1,32)) return false;
 
+    auto fail=[](int line){ std::fprintf(stderr,"mesh regression on line %d\n",line);return false; };
+    // Position controls operate on a shared edge even when a seam uses
+    // two charts with different texture coordinates and bone order.
+    auto arc = patch;
+    if (!Refine(arc,1,1,0,0,4,{{0,{0.,0.,.125}}}) || !windows(arc) ||
+        arc.avtx.size()!=8 || arc.avtx[3].pos!=glm::vec3(0,0,.125f) ||
+        arc.avtx[3].pos!=arc.avtx[7].pos || arc.avtx[3].uv==arc.avtx[7].uv) return fail(__LINE__);
+    for (unsigned side : {3u,6u}) {
+        auto wrong = patch;
+        if (Refine(wrong,1,1,0,0,8,{{side,{0.,0.,.125}}})) return fail(__LINE__);
+    }
+    auto excessive = patch;
+    if (Refine(excessive,1,1,0,0,8,{{0,{0.,0.,.51}}}) ||
+        Refine(excessive,1,1,0,0,8,{{0,{0.,0.,.1}},{0,{0.,0.,.1}}})) return fail(__LINE__);
+
     // Closed octahedron, then one missing triangle. The three boundary
     // triangles in the latter must split only their two shared edges.
     auto shell = body();
@@ -125,10 +143,10 @@ inline bool RefineChecks() {
     shell.asubglob[0].indexCount = 24;
     auto complete = shell;
     if (!Refine(complete,1,4,80,0,200) || complete.aindex.size() != 600 ||
-        complete.avtx.size() != 102 || !windows(complete)) return false;
+        complete.avtx.size() != 102 || !windows(complete)) return fail(__LINE__);
     shell.aindex.resize(21);
     shell.asubglob[0].indexCount = 21;
-    if (!Refine(shell,1,2,80,0,51) || shell.aindex.size() != 153 || !windows(shell)) return false;
+    if (!Refine(shell,1,2,80,0,51) || shell.aindex.size() != 153 || !windows(shell)) return fail(__LINE__);
 
     // Six separate charts. A chamfer must not split at a face diagonal or
     // crack across different UVs. Count *both* orientations of every edge.
@@ -149,12 +167,12 @@ inline bool RefineChecks() {
     open.avtx.resize(20);
     open.aindex.resize(30);
     open.asubglob.pop_back();
-    if (!rejected(open,2,500) || !rejected(box,2,107) || !rejected(box,1,500)) return false;
+    if (!rejected(open,2,500) || !rejected(box,2,107) || !rejected(box,1,500)) return fail(__LINE__);
     for (unsigned q = 1; q <= 4; ++q) {
         auto rounded = box;
         const unsigned expected = 12+96*q;
         if (!Refine(rounded,2,q,0,65,expected) || !windows(rounded) ||
-            rounded.aindex.size() != expected*3 || rounded.asubglob.size() != 6) return false;
+            rounded.aindex.size() != expected*3 || rounded.asubglob.size() != 6) return fail(__LINE__);
         using Point = std::array<float,4>;
         std::map<std::pair<Point,Point>,std::pair<int,int>> incidence;
         auto at = [&](size_t i) {
@@ -166,20 +184,71 @@ inline bool RefineChecks() {
             const auto p = rounded.avtx[rounded.aindex[j]].pos;
             const auto r = rounded.avtx[rounded.aindex[j+1]].pos;
             const auto s = rounded.avtx[rounded.aindex[j+2]].pos;
-            if (!(glm::dot(glm::cross(r-p,s-p),p) > 0.f)) return false;
+            if (!(glm::dot(glm::cross(r-p,s-p),p) > 0.f)) return fail(__LINE__);
             for (unsigned k = 0; k < 3; ++k) {
                 const Point x = at(j+k), y = at(j+(k+1)%3);
-                if (x == y || std::abs(x[0]) > 2 || std::abs(x[1]) > 1 || std::abs(x[2]) > 1) return false;
+                if (x == y || std::abs(x[0]) > 2 || std::abs(x[1]) > 1 || std::abs(x[2]) > 1) return fail(__LINE__);
                 inset |= std::abs(x[0]) < 2 && std::abs(x[1]) < 1 && std::abs(x[2]) < 1;
                 auto& edge = incidence[std::minmax(x,y)];
                 ++edge.first;
                 edge.second += x < y ? 1 : -1;
             }
         }
-        if (!inset) return false;
+        if (!inset) return fail(__LINE__);
         for (const auto& item : incidence)
-            if (item.second.first != 2 || item.second.second != 0) return false;
+            if (item.second.first != 2 || item.second.second != 0) return fail(__LINE__);
     }
+    // Local roundovers end at the original corners. They may shape
+    // open scenery but must not move any neighbouring piece's endpoints.
+    if (!rejected(box,5,500)) return fail(__LINE__);
+    auto removeSkin = [](GLOB& g) {
+        g.abone.clear();
+        g.cbone=0;
+        for (auto& v:g.avtx) for (auto& w:v.aw) w=0;
+    };
+    removeSkin(box);
+    removeSkin(open);
+    for (unsigned q=1; q<=3; ++q) {
+        auto closed=box, partial=open;
+        const size_t count=84+96*q;
+        if (Refine(closed,5,q,0,100,count-1) ||
+            !Refine(closed,5,q,0,100,count) || closed.aindex.size()!=3*count ||
+            !Refine(partial,5,q,0,100,count)) return fail(__LINE__);
+        for (const auto* g:{&closed,&partial}) {
+            for (size_t j=0;j<g->aindex.size();j+=3) {
+                const auto p=g->avtx.at(g->aindex[j]).pos;
+                const auto r=g->avtx.at(g->aindex[j+1]).pos;
+                const auto s=g->avtx.at(g->aindex[j+2]).pos;
+                if (!(glm::dot(glm::cross(r-p,s-p),p)>0)) return fail(__LINE__);
+            }
+            for (const auto& sub:g->asubglob) {
+                const size_t chart=&sub-g->asubglob.data();
+                for (int k=0;k<4;++k)
+                    if (g->avtx.at(sub.ivtxFirst+k).pos!=box.avtx.at(chart*4+k).pos) return fail(__LINE__);
+            }
+        }
+    }
+
+    // One silhouette may only follow one matching surface. Reserve the
+    // stock edges as well when the backend reads bones as texture data.
+    GLOB ink;
+    ink.n0=box.n0; ink.oidOwner=box.oidOwner;
+    ink.meshk=MESHK_CelBorder;
+    ink.asubcel.resize(1);
+    auto& line=ink.asubcel.front();
+    for (auto& v:box.avtx) line.apos.push_back(v.pos);
+    line.aedge={0,1,2,3};
+    box.meshSlot=1;
+    GLOBSET set;
+    set.aglob={box,ink};
+    if (border_detail::match(set)[0]!=1) return fail(__LINE__);
+    set.aglob.push_back(box);
+    if (border_detail::match(set)[0]!=4) return fail(__LINE__);
+    bool cap=false;
+    const auto border=border_detail::make(ink,box,nullptr,1u<<20,cap,13*8);
+    if (cap || !border || border->stock.count!=1 || border->close.first!=1 ||
+        border->close.count!=12 || border->points.size()!=48) return fail(__LINE__);
+    if (border_detail::make(ink,box,nullptr,1u<<20,cap,12*8) || !cap) return fail(__LINE__);
     return true;
 }
 } // namespace sly3::mesh::test

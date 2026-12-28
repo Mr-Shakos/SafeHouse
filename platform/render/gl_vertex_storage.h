@@ -38,4 +38,6 @@ const char* Define();
 // The offset alignment a storage range bound in the mask must have (GL_TEXTURE_BUFFER_OFFSET_ALIGNMENT when Active,
 // else 1): the games align their ring segments to the larger of this and the storage alignment.
 size_t OffsetAlignment();
+// Limit of a mirrored buffer, in 16-byte texels. Zero when no mirror is in use.
+size_t TexelLimit();
 }  // namespace cane::gl::vtxstore

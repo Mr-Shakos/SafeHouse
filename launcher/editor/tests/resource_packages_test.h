@@ -94,6 +94,25 @@ void meshPackages(const World& world) {
     w.refused("mesh exceeds 48 MiB",withSize(first,files.front().name,48u*1024*1024+1),[&]{review();});
     for (unsigned n : {0u,2u,524289u})
         w.refused("mesh record count",zipOf(makeMeshes("roof","1.0.0",validMeshBytes(),n)),[&]{review();});
+    // A compact arch is a reference to one original edge and a signed
+    // displacement. Unlike a full surface it cannot advertise a film LOD.
+    auto arch=validMeshBytes();
+    arch[81]=4; arch[72]=96; arch[76]=16; arch[84]=0;
+    arch.resize(112,0);
+    arch[103]=0x3e; // offset.x = 0.125 (IEEE-754 little endian)
+    write(w.archive,zipOf(makeMeshes("roof","1.0.0",arch)));
+    check(review().info.meshes==1,"could not review arch controls");
+    for (const auto& field:std::vector<std::pair<size_t,int>>{{103,0},{76,15},{83,4},{85,1}}) {
+        auto changed=arch;
+        changed[field.first]=char(field.second);
+        w.refused("invalid arch",zipOf(makeMeshes("roof","1.0.0",changed)),[&]{review();});
+    }
+    auto rolled=validMeshBytes();
+    rolled[81]=5; rolled[84]=0; rolled[85]=100;
+    write(w.archive,zipOf(makeMeshes("roof","1.0.0",rolled)));
+    check(review().info.meshes==1,"could not review a rounded open prop");
+    rolled[85]=0;
+    w.refused("missing bevel",zipOf(makeMeshes("roof","1.0.0",rolled)),[&]{review();});
     auto invalid=validMeshBytes();
     invalid[0]='?';
     const auto malformed=makeMeshes("roof","1.0.0",invalid);

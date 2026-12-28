@@ -89,6 +89,24 @@ inline bool patches(Bytes data, unsigned first, unsigned last) {
     return last!=4 || film;
 }
 
+// Method 4 stores control vectors only. Each index is the first oriented
+// half-edge of one undirected edge in the original triangle stream.
+// A sorted, bounded list keeps both the importer and renderer linear.
+inline bool arches(Bytes d) {
+    if (d.empty() || (d.size() % 16) || d.size()/16 > 196608) return false;
+    uint32_t previous=0;
+    for (;!d.empty();d.remove_prefix(16)) {
+        const auto side=u32(d,0);
+        if (side>=3*1048576u || side+1<=previous) return false;
+        previous=side+1;
+        uint32_t largest=0;
+        for (size_t j=4;j<16;j+=4)
+            largest=std::max<uint32_t>(largest,u32(d,j)&0x7fffffffu);
+        if (!largest || largest>0x4b800000u) return false;
+    }
+    return true;
+}
+
 inline Bytes record(Bytes data, size_t i) { return data.substr(header+i*stride,stride); }
 inline bool inspect(Bytes data,unsigned count,unsigned region,Capabilities& caps) {
     if (!count || count>maxRecords || data.size()>limit || data.size()<header+stride*count ||
@@ -103,11 +121,13 @@ inline bool inspect(Bytes data,unsigned count,unsigned region,Capabilities& caps
         const auto offset=u32(row,40),length=u32(row,44);
         const unsigned regions=u8(row,48),method=u8(row,49),low=u8(row,50),high=u8(row,51);
         if (zero(key) || key<=prior || !worlds || (worlds>>40) ||
-            regions<1 || regions>3 || !method || method>3 ||
+            regions<1 || regions>3 || !method || method>5 ||
             low<1 || low>high || high>4 || u8(row,52)>100 || u8(row,53)>100 ||
             !zero(row.substr(54)) || (length ? offset!=cursor : offset!=0) ||
             length>data.size()-cursor || (!length && method==3) ||
-            !patches(data.substr(cursor,length),low,high)) return false;
+            (method==5 && (length || !u8(row,53) || u8(row,52) || high>3)) ||
+            (method==4 ? high==4 || u8(row,53)!=0 || !arches(data.substr(cursor,length))
+                       : !patches(data.substr(cursor,length),low,high))) return false;
         cursor+=length;
         prior=key;
         if (regions & region) {

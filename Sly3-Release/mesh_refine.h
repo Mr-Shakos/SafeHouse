@@ -26,6 +26,10 @@ inline P unit(P v) { return v / std::sqrt(squared(v)); }
 inline bool finite(P v) { return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z); }
 inline bool finiteUV(UV v) { return std::isfinite(v.x) && std::isfinite(v.y); }
 
+struct Arch {
+    Id side;
+    P offset;
+};
 struct Face {
     Id v[3]{}, node[3]{}, edge[3]{};
     P normal{0};
@@ -36,6 +40,7 @@ struct Edge {
     Id first = none, second = none;  // 3 * triangle + local side
     P offset{0};                    // Phong midpoint offset or bevel bisector
     bool active = false;
+    bool authored = false;
 };
 struct Node {
     Id source;
@@ -231,8 +236,9 @@ inline bool interpolate(const GLOB& g, const Face& f, const unsigned w[3], VTXGL
     return true;
 }
 
-inline bool organic(Topology& t, Output& out, unsigned n, unsigned curvature, size_t limit) {
-    for (Edge& e : t.edges) {
+inline bool organic(Topology& t, Output& out, unsigned n, unsigned curvature, size_t limit,
+                    const std::vector<Arch>& controls) {
+    if (curvature) for (Edge& e : t.edges) {
         const Id i = e.first, j = e.second;
         if (j == none || t.nodes[t.point(i)].locked || t.nodes[t.point(j)].locked) continue;
         const Face& a = t.faces[i/3];
@@ -261,6 +267,22 @@ inline bool organic(Topology& t, Output& out, unsigned n, unsigned curvature, si
         e.active = true;
         e.offset = h;
     }
+    // A fitted cylinder has coplanar diagonals and open or capped ends.
+    // Neighbouring planes alone cannot identify its visible curvature.
+    // Store one control per position edge, including the shared diagonal,
+    // so UV seams can use independent vertices without opening a crack.
+    for (const Arch& curve : controls) {
+        const Id s = curve.side;
+        if (s >= t.g.aindex.size() || !finite(curve.offset)) return false;
+        Edge& e = t.edges[t.faces[s/3].edge[s%3]];
+        if (e.first != s || e.authored || t.nodes[t.point(s)].locked ||
+            t.nodes[t.point(s,1)].locked) return false;
+        const P chord = t.pos(t.point(s,1)) - t.pos(t.point(s));
+        const double depth = squared(curve.offset);
+        if (!(depth>0) || depth>squared(chord)*.0625) return false;
+        e.offset = curve.offset;
+        e.active = e.authored = true;
+    }
     const size_t cost[] = {1, n, 2*n-1, n*n};
     size_t count = 0;
     for (const Face& f : t.faces) {
@@ -277,7 +299,7 @@ inline bool organic(Topology& t, Output& out, unsigned n, unsigned curvature, si
         const Id old = s.ivtxFirst, width = s.cvtx, nf = s.indexCount / 3;
         out.begin(s);
         out.vertices.insert(out.vertices.end(), t.g.avtx.begin()+old, t.g.avtx.begin()+old+width);
-        std::map<std::array<Id,3>, Id> seam;
+        std::map<std::array<Id,4>, Id> seam;
         for (Id m = 0; m < nf; ++m, ++face) {
             const Face& f = t.faces[face];
             Id base[3];
@@ -288,6 +310,31 @@ inline bool organic(Topology& t, Output& out, unsigned n, unsigned curvature, si
                 split[i] = t.edges[f.edge[i]].active;
                 sides += split[i];
             }
+            const auto& e0=t.edges[f.edge[0]];
+            const auto& e1=t.edges[f.edge[1]];
+            const auto& e2=t.edges[f.edge[2]];
+            const bool wall=int(e0.authored)+int(e1.authored)+int(e2.authored)>=2;
+            auto normalAt = [&](VTXGLOB& dst, double a, double b, double c) {
+                // Derivatives of the same quadratic triangle used for position.
+                // End caps with one curved edge keep their planar normals.
+                const P dp = t.pos(f.node[1])-t.pos(f.node[0]) +
+                    4.0*((a-b)*e0.offset+c*(e1.offset-e2.offset));
+                const P dq = t.pos(f.node[2])-t.pos(f.node[0]) +
+                    4.0*((a-c)*e2.offset+b*(e1.offset-e0.offset));
+                const P area = glm::cross(dp,dq) * double(f.winding);
+                if (squared(area) < 1e-14) return;
+                const P surface=unit(area);
+                if (glm::dot(surface,f.normal)>.55 && glm::dot(surface,P(dst.normal))>.25)
+                    dst.normal=glm::vec3(surface);
+            };
+            if (wall) {
+                for (int j=0;j<3;++j) {
+                    VTXGLOB v=t.g.avtx[f.v[j]];
+                    normalAt(v,j==0,j==1,j==2);
+                    // A shared index can also belong to a flat cap.
+                    if (squared(P(v.normal)-P(t.g.avtx[f.v[j]].normal))>1.e-10) base[j]=out.add(v);
+                }
+            }
             auto tri = [&](Id a, Id b, Id c) {
                 return a != none && b != none && c != none && out.triangle(a,b,c,f.normal,f.winding);
             };
@@ -297,18 +344,19 @@ inline bool organic(Topology& t, Output& out, unsigned n, unsigned curvature, si
                 w[(origin+1)%3] = u;
                 w[(origin+2)%3] = v;
                 for (int j = 0; j < 3; ++j) if (w[j] == n) return base[j];
-                std::array<Id,3> key{};
+                std::array<Id,4> key{};
                 bool onEdge = false;
                 for (int j = 0; j < 3; ++j) if (!w[j]) {
                     unsigned a = (j+1)%3, b = (j+2)%3;
                     if (f.v[a] > f.v[b]) std::swap(a,b);
-                    key = {f.v[a], f.v[b], w[b]};
+                    key = {f.v[a], f.v[b], w[b], Id(wall)};
                     const auto it = seam.find(key);
                     if (it != seam.end()) return it->second;
                     onEdge = true;
                 }
                 VTXGLOB dst{};
                 if (!interpolate(t.g, f, w, dst)) return none;
+                if (wall) normalAt(dst,double(w[0])/n,double(w[1])/n,double(w[2])/n);
                 P p(0), h(0);
                 for (int j = 0; j < 3; ++j) {
                     p += t.pos(f.node[j]) * double(w[j]);
@@ -359,6 +407,143 @@ inline bool organic(Topology& t, Output& out, unsigned n, unsigned curvature, si
         out.end(s);
     }
     return changed && out.indices.size() == count*3;
+}
+
+// A chamfer on an open piece of scenery must end before a joint with
+// another mesh. Each half-round returns to the two original end points.
+// Faces with several such edges share the same untouched perimeter and
+// one central fan. UVs, colors and material ownership follow each side.
+inline bool rolled(Topology& t, Output& out, unsigned segments, unsigned bevel, size_t limit) {
+    if (!t.g.abone.empty()) return false;
+    struct Side {
+        P axis{0}, inside[2]{}, outer{0}, middle{0};
+        double length{}, width{}, radius{}, start{}, end{};
+        double fraction[2]{}, depth[2]{};
+    };
+    std::vector<Side> shape(t.edges.size());
+    for (size_t idx=0;idx<t.edges.size();++idx) {
+        auto& e=t.edges[idx];
+        if (e.second==none) continue;
+        const Face& first=t.faces[e.first/3];
+        const Face& second=t.faces[e.second/3];
+        const P a=t.pos(t.point(e.first)), b=t.pos(t.point(e.first,1));
+        const P c=t.pos(t.point(e.first,2)), d=t.pos(t.point(e.second,2));
+        if (first.winding!=second.winding || glm::dot(first.normal,d-a)>=0 ||
+            glm::dot(second.normal,c-a)>=0) continue;
+        const double cosine=glm::dot(first.normal,second.normal);
+        if (cosine<=-.65 || cosine>=.865) continue;
+        Side& s=shape[idx];
+        s.length=glm::length(b-a);
+        s.axis=(b-a)/s.length;
+        double slope=1,scale=.081*s.length;
+        for (int j=0;j<2;++j) {
+            const P delta=(j?d:c)-a;
+            const double x=glm::dot(delta,s.axis);
+            const P side=delta-s.axis*x;
+            const double y=glm::length(side);
+            s.fraction[j]=x/s.length;
+            s.depth[j]=y;
+            s.inside[j]=side/y;
+            scale=std::min(scale,.11*y);
+            slope=std::max({slope,std::abs(x)/y,std::abs(s.length-x)/y});
+        }
+        s.width=double(bevel)*.01*std::min(scale,.065*s.length/slope);
+        s.start=s.end=.08;
+        for (int j=0;j<2;++j) {
+            const double k=s.width/s.depth[j];
+            s.start=std::max(s.start,k*(std::max(0.,s.fraction[j])+1.4));
+            s.end=std::max(s.end,k*(std::max(0.,1.-s.fraction[j])+1.4));
+        }
+        if (!(s.width>1.e-6 && s.start+s.end<.95)) continue;
+        s.radius=s.width*std::sqrt((1.+cosine)/(1.-cosine));
+        s.outer=unit(first.normal+second.normal);
+        s.middle=(s.inside[0]+s.inside[1])*(s.width*.5/(1.+std::sqrt(.5*(1.+cosine))));
+        e.active=true;
+    }
+    size_t triangles=0;
+    for (const auto& f:t.faces) {
+        unsigned cuts=0;
+        for (Id k:f.edge) cuts+=t.edges[k].active;
+        const size_t count=cuts?3u+cuts*(2u+4u*segments):1u;
+        if (count>limit-triangles) return false;
+        triangles+=count;
+    }
+    if (triangles==t.faces.size()) return false;
+    out.indices.reserve(triangles*3);
+    size_t face=0;
+    for (auto& sub:out.parts) {
+        const Id old=sub.ivtxFirst, width=sub.cvtx, nf=sub.indexCount/3;
+        out.begin(sub);
+        out.vertices.insert(out.vertices.end(),t.g.avtx.begin()+old,t.g.avtx.begin()+old+width);
+        for (Id m=0;m<nf;++m,++face) {
+            const Face& f=t.faces[face];
+            auto tri=[&](Id a,Id b,Id c) {
+                return a!=none && b!=none && c!=none && out.triangle(a,b,c,f.normal,f.winding);
+            };
+            Id original[3];
+            unsigned cuts=0;
+            for (int k=0;k<3;++k) {
+                original[k]=sub.ivtxFirst+f.v[k]-old;
+                cuts+=t.edges[f.edge[k]].active;
+            }
+            if (!cuts) {
+                if (!tri(original[0],original[1],original[2])) return false;
+                continue;
+            }
+            const unsigned third[3]={1,1,1};
+            VTXGLOB center{};
+            if (!interpolate(t.g,f,third,center)) return false;
+            center.pos=glm::vec3((t.pos(f.node[0])+t.pos(f.node[1])+t.pos(f.node[2]))/3.);
+            const Id hub=out.add(center);
+            for (unsigned k=0;k<3;++k) {
+                const Id a=original[k],b=original[(k+1)%3];
+                const auto& edge=t.edges[f.edge[k]];
+                if (!edge.active) {
+                    if (!tri(hub,a,b)) return false;
+                    continue;
+                }
+                const Side& s=shape[f.edge[k]];
+                const unsigned side=(face*3+k==edge.first)?0:1;
+                const P base=t.pos(t.point(edge.first));
+                auto corner=[&](unsigned endpoint,unsigned step) -> Id {
+                    const double along=(endpoint^side)?1.-s.end:s.start;
+                    const double u=double(step)/segments;
+                    // Sample the original material up to the exact old edge
+                    // at the join, never spilling into the adjacent atlas UV.
+                    const double z=(1.-u)*s.width/s.depth[side];
+                    const double second=along-z*s.fraction[side];
+                    const double y=side?1.-second-z:second;
+                    if (y<0 || y+z>1) return none;
+                    unsigned w[3];
+                    w[(k+1)%3]=unsigned(y*65535.+.5);
+                    w[(k+2)%3]=unsigned(z*65535.+.5);
+                    const unsigned sum=w[(k+1)%3]+w[(k+2)%3];
+                    if (sum>65535) return none;
+                    w[k]=65535-sum;
+                    VTXGLOB v{};
+                    if (!interpolate(t.g,f,w,v)) return none;
+                    const P n=step==segments?s.outer:unit((1.-u)*f.normal+u*s.outer);
+                    const P delta=step==segments?s.middle:
+                        s.inside[side]*s.width+s.radius*(n-f.normal);
+                    v.pos=glm::vec3(base+s.axis*(s.length*along)+delta);
+                    v.normal=glm::vec3(n);
+                    if (!finite(P(v.pos)) || !finiteUV(UV(v.uv))) return none;
+                    return out.add(v);
+                };
+                Id p=corner(0,0),q=corner(1,0);
+                if (!tri(hub,a,p) || !tri(hub,p,q) || !tri(hub,q,b)) return false;
+                for (unsigned j=1;j<=segments;++j) {
+                    const Id prevP=p,prevQ=q;
+                    p=corner(0,j);
+                    q=corner(1,j);
+                    if (!tri(prevP,p,prevQ) || !tri(p,q,prevQ) ||
+                        !tri(a,p,prevP) || !tri(b,prevQ,q)) return false;
+                }
+            }
+        }
+        out.end(sub);
+    }
+    return out.indices.size()==triangles*3;
 }
 
 // A planar fan may contain several triangle diagonals. All incidents in the
@@ -581,10 +766,11 @@ inline bool hard(Topology& t, Output& out, unsigned segments, unsigned bevel, si
 // copy is a fresh scene-side clone, never a live arena or the actor's model.
 // A failure leaves every array, range and cache in the input unchanged.
 inline bool Refine(GLOB& copy, unsigned method, unsigned quality, unsigned curvature,
-                   unsigned bevel, size_t maxTriangles) {
+                   unsigned bevel, size_t maxTriangles,
+                   const std::vector<refine_detail::Arch>& controls = {}) {
     using namespace refine_detail;
-    if (method < 1 || method > 2 || quality < 1 || quality > 4 || curvature > 100 || bevel > 100 ||
-        !(method == 1 ? curvature : bevel) || copy.meshk != MESHK_Strips || copy.fNoMesh ||
+    if ((method != 1 && method != 2 && method != 5) || quality < 1 || quality > 4 || curvature > 100 || bevel > 100 ||
+        (method == 1 ? (!curvature && controls.empty()) : (!bevel || !controls.empty())) || copy.meshk != MESHK_Strips || copy.fNoMesh ||
         copy.pgl || copy.fHistoryWorld || copy.pwrbg || copy.pidxtab || (copy.grfMesh & 12) ||
         (copy.grfMesh3 & 0x60) || copy.iglobTemplate >= 0 || copy.cbone < 0 ||
         size_t(copy.cbone) != copy.abone.size() || copy.avtx.empty() || copy.avtx.size() >= none ||
@@ -595,8 +781,9 @@ inline bool Refine(GLOB& copy, unsigned method, unsigned quality, unsigned curva
         Topology mesh(copy);
         if (!mesh.read()) return false;
         Output out(copy);
-        if (method == 1 ? !organic(mesh,out,quality+1,curvature,limit)
-                        : !hard(mesh,out,quality,bevel,limit)) return false;
+        if (method == 1 ? !organic(mesh,out,quality+1,curvature,limit,controls)
+                        : method==5 ? !rolled(mesh,out,quality,bevel,limit)
+                                    : !hard(mesh,out,quality,bevel,limit)) return false;
         // Never expand a native culling sphere. Some bind poses already
         // exceed it, so allow up to the original envelope in that case.
         auto fits = [&](P center, double radius) {

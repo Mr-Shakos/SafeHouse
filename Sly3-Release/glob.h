@@ -157,7 +157,7 @@ struct WRBG
     bool fInside = false;            // +0x1C (Sly 3): its object under the WR's anchor (0x2896D0)
 };
 
-namespace sly3::mesh { struct Detail; }
+namespace sly3::mesh { struct Detail; struct Border; }
 struct GLOB
 {
     MESHK meshk = MESHK_Strips;     // hdr+3
@@ -230,6 +230,7 @@ struct GLOB
     // visual copy. The ALO, collision, original lighting and rig stay intact.
     uint32_t meshSlot = 0;
     std::shared_ptr<const sly3::mesh::Detail> meshDetail;
+    std::shared_ptr<const sly3::mesh::Border> meshBorder;
 };
 
 // Whether any of the glob's vertices is lit at run time (VTXGLOB::fUnbaked), kept per vertex array: the flags are set

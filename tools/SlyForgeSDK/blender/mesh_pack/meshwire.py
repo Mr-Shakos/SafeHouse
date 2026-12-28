@@ -105,6 +105,24 @@ def check_sections(data, low, high):
                     .98<=(nx*nx+ny*ny+nz*nz)/(32767**2)<=1.02,'invalid surface data')
     require(high!=4 or film,'Cinematic needs a dedicated authored variant')
 
+ARCH=struct.Struct('<Ifff')
+def check_arches(blob):
+    require(0<len(blob)<=196608*ARCH.size and len(blob)%ARCH.size==0,'invalid curve table')
+    previous=-1
+    for side,x,y,z in ARCH.iter_unpack(blob):
+        require(previous<side<3*1048576 and any((x,y,z)) and
+                all(abs(d)<=16777216.0 for d in (x,y,z)), 'invalid curve control')
+        previous=side
+
+def encode_arches(controls):
+    """The first half-edge in triangle order, followed by its bind-space midpoint shift."""
+    payload=bytearray()
+    for control in controls:
+        require(len(payload)<196608*ARCH.size,'too many controls')
+        payload.extend(ARCH.pack(*control))
+    check_arches(payload)
+    return bytes(payload)
+
 def encode(rules, cinematic_mib=0):
     rows = sorted(rules, key=lambda rule:rule.sha256)
     require(1<=len(rows)<=524288 and 0<=cinematic_mib<=65536,"invalid count or budget")
@@ -116,12 +134,18 @@ def encode(rules, cinematic_mib=0):
         key = rule.sha256
         require(re.fullmatch("[0-9a-f]{64}",key) and key>previous,"duplicate or invalid source")
         previous = key
-        require(1<=rule.worlds<1<<40 and rule.regions in (1,2,3) and rule.method in (1,2,3)
+        require(1<=rule.worlds<1<<40 and rule.regions in (1,2,3) and rule.method in (1,2,3,4,5)
                 and 1<=rule.low<=rule.high<=4 and 0<=rule.curvature<=100 and 0<=rule.bevel<=100,
                 "invalid rule")
-        require(rule.surfaces or (rule.method==1 and rule.curvature) or (rule.method==2 and rule.bevel),
+        require(rule.surfaces or (rule.method==1 and rule.curvature) or (rule.method in (2,5) and rule.bevel),
                 "empty rule")
-        check_sections(rule.surfaces,rule.low,rule.high)
+        if rule.method==5:
+            require(not rule.surfaces and not rule.curvature and rule.high<=3,'invalid crease rule')
+        if rule.method==4:
+            require(rule.high<=3 and not rule.bevel,'unsupported curve level')
+            check_arches(rule.surfaces)
+        else:
+            check_sections(rule.surfaces,rule.low,rule.high)
         loc = start+len(body)
         size = len(rule.surfaces)
         require(loc+size<=LIMIT,"mesh pack exceeds the verified runtime memory limit")
