@@ -4,6 +4,7 @@
 #include "fastpaths.h"
 #include "graphics_quality.h"
 #include "mesh3.h"
+#include "mesh_view.h"
 #include "texmod.h"
 #include "render.h"
 #include "simdmat.h"
@@ -5065,6 +5066,43 @@ void RenderPass(const SCENE& scene, const PASSVIEW& pv, const RENDEROPTS& native
             g_renderstats.cmrd += blk.cmrd;
             g_renderstats.cculled += blk.cculled;
         }
+    }
+    // For operator-run comparisons with a catalogue-only pack. This path
+    // stays off in regular play, including when a visual pack is selected.
+    if (static const bool coverage=std::getenv("SLY3_MESH_SCREEN")!=nullptr;
+        coverage && pv.irtgt<0 && !pv.fForeground && sly3::mesh::Active()) {
+        sly3::mesh::view_detail::Coverage raster;
+        for (const auto& d:arec) {
+            const auto& g=*d.pglobGeom;
+            if (g.meshk!=MESHK_Strips || g.avtx.empty() || d.alpha<.5f || d.kind<1) continue;
+            raster.add(g,pv.matWorldToClip,*d.pmat,d.pamatBone);
+        }
+        const auto areas=raster.result();
+        std::printf("meshes: projected 192 108 %zu\n",areas.size());
+        for (auto [key,samples]:areas) std::printf("mesh-area %u %zu\n",key,samples);
+    }
+    // Run after all visibility workers have joined, with no pending draws
+    // using these pointers. Only change the visual mesh, never the material,
+    // culling, transform, contact or shadow owner of the source record.
+    if (scene.modelViews && opts.fMeshes && pv.irtgt<0 && !pv.fForeground && s_apglArena.empty()) {
+        static std::vector<sly3::mesh::Visible> visible;
+        visible.clear();
+        visible.resize(arec.size());
+        for (size_t j=0;j<arec.size();++j) {
+            const auto& d=arec[j];
+            if (!d.psgs || !d.pglobGeom->meshSlot || d.pglobGeom->meshDetail || d.pamatBone ||
+                (d.iglob<d.psgs->apglInst.size() && d.psgs->apglInst[d.iglob])) continue;
+            visible[j]={d.pglobGeom,d.pmat};
+        }
+        sly3::mesh::SelectViews(scene,pv.pos,pv.dir,visible,[](const std::shared_ptr<GLOBSET>& p){
+            SCENE part;
+            part.aglobset.emplace_back().pglobset=p;
+            UploadVisualSets(part);
+        },CollectVisualUploads);
+        for (size_t j=0;j<arec.size();++j)
+            if (visible[j].selected && visible[j].selected->pgl && visible[j].selected->pgl->vao)
+                arec[j].pglobGeom=visible[j].selected;
+        visible.clear();
     }
     if (static const bool s_fRecList = std::getenv("SLY2_RECLIST") != nullptr; s_fRecList && pv.irtgt < 0 && !pv.fForeground)   // debugging: the objects with records this frame
     {

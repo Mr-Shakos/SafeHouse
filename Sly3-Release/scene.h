@@ -17,6 +17,8 @@
 #include <string>
 #include <vector>
 
+namespace sly3::mesh { struct ViewCache; }
+
 struct SCENEGLOBSET
 {
     size_t ib = 0;                          // stream offset of the LoadGlob
@@ -100,6 +102,7 @@ struct SCENE
         bool tried=false;
     };
     std::vector<ModelActor> modelActors;
+    std::shared_ptr<sly3::mesh::ViewCache> modelViews;
     size_t modelActorBytes=0, modelFocus=size_t(-1);
 };
 

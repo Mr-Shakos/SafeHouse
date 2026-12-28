@@ -608,6 +608,7 @@ int CBuildSceneFromSw(SW* psw, SCENE& scene, std::vector<ALO*>* papalo, const st
                 target=std::make_shared<GLOBSET>(*target);
             else
                 target=std::move(item.geometry);
+            if (!item.stream.empty()) sly3::mesh::AttachViews(scene,psw->filter,item.index,item.stream);
         }
     }
     return c;

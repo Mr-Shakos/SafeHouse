@@ -8,6 +8,7 @@
 #include "graphics_quality.h"
 #include "mesh_refine.h"
 #include "mesh_border.h"
+#include "mesh_view.h"
 #include "mesh_fiber.h"
 #include "render.h"
 #include "../platform/render/gl_vertex_storage.h"
@@ -596,6 +597,18 @@ struct Plan {
         }
     }
 
+    // Each IDXTAB copy retains its own colours. A large world can have
+    // hundreds of instances sharing the same positions and different
+    // palettes. Decide proximity only after native culling, never by ordinal.
+    bool stream(const GLOBSET& source,size_t i,int oid) const {
+        const auto& g=source.aglob[i];
+        if (oid!=1 && source.aglob.size()<128) return false;
+        const size_t base=g.iglobTemplate>=0?size_t(g.iglobTemplate):i;
+        return base<borders.size() && borders[i]==borders.size() && borders[base]==borders.size() &&
+               aliases[base]==1 && g.abone.empty() && !g.cbone && !(g.grfMesh&1) &&
+               !g.meshBorder && !FGlobLit(g);
+    }
+
     Observation apply(const Placement& entry,size_t i,Bytes row,unsigned level,int world,
                       size_t vertexLimit,size_t& used,size_t budget) {
         const auto& source=*entry.geometry;
@@ -698,7 +711,8 @@ struct Plan {
 void Place(std::vector<Placement>& batch,int world,size_t& sceneBytes,Pass pass) {
     // Limit preloads in chapters with several playable actors. Additional
     // characters use the available space only once the player is resident.
-    const size_t budget=pass==Pass::Environment ? state.budget/4 : state.budget;
+    size_t budget=pass==Pass::Environment ? state.budget/4 :
+                        pass==Pass::Companion ? state.budget-state.budget/8 : state.budget;
     if (!Active() || world<0 || world>=40 || sceneBytes>=budget) return;
     try {
         struct Item { size_t owner,group; Bytes row; unsigned rank; };
@@ -725,10 +739,21 @@ void Place(std::vector<Placement>& batch,int world,size_t& sceneBytes,Pass pass)
                 if (row.empty()) continue;
                 if (!plans[j]) plans[j]=std::make_unique<Plan>(source);
                 if (g.iglobTemplate>=0 && plans[j]->tinted.count(size_t(g.iglobTemplate))) continue;
+                if ((pass==Pass::Environment || pass==Pass::All) && plans[j]->stream(source,i,ref.object)) {
+                    batch[j].stream.push_back(uint32_t(i));
+                    observe(g.meshSlot,eligible);
+                    continue;
+                }
                 const unsigned method=u8(row,49);
                 const unsigned rank=method==3?0u:method==4?1u:method==5?2u:!g.abone.empty()?3u:4u;
                 tasks.push_back({j,i,row,rank});
             }
+        }
+        if ((pass==Pass::All || pass==Pass::Environment) &&
+            std::any_of(batch.begin(),batch.end(),[](const auto& p){return !p.stream.empty();})) {
+            // Reserve room for the surfaces the player can actually see.
+            // A companion never displaces the controlled character.
+            budget=std::min(budget,pass==Pass::All?state.budget/2:state.budget/6);
         }
         std::stable_sort(tasks.begin(),tasks.end(),[](const Item& a,const Item& b){return a.rank<b.rank;});
         const size_t vertexLimit=VertexLimit();
@@ -920,6 +945,218 @@ void AnimateCoats(SCENE& scene,const glm::vec3& cam,float dt,int frame) {
                 std::printf("meshes: coat frame=%d oid=%d group=%zu roots=%zu zones=%zu drift=%.6f\n",
                     frame,current.oid,i,layer.guides.size(),layer.zones.size(),peak);
         }
+    }
+}
+
+// The per-scene table contains only references to fixed, unlit source
+// surfaces. Cells are physical instances: the same position/index stream
+// can have a different pair of day/night palettes on every house.
+struct ViewCache {
+    struct Cell {
+        std::weak_ptr<GLOBSET> owner;
+        uint32_t group=0;
+        int oid=0;
+        glm::vec3 centre{};
+        float radius=0;
+        unsigned level=0;
+        std::array<size_t,5> cost{};
+        std::shared_ptr<GLOBSET> asset;
+        std::vector<std::array<uint32_t,3>> colours;
+        uint64_t seen=0,chosen=0;
+        bool same(const GLOB& g) const {
+            if (colours.size()!=g.avtx.size()) return false;
+            for (size_t j=0;j<g.avtx.size();++j) {
+                const auto& v=g.avtx[j];
+                if (v.rgbaSrc!=colours[j][0] || v.rgbaA!=colours[j][1] || v.rgbaB!=colours[j][2])
+                    return false;
+            }
+            return true;
+        }
+        void retire() {
+            asset.reset();
+            decltype(colours){}.swap(colours);
+            level=0;
+        }
+    };
+    struct Request {
+        const GLOB* native;
+        Cell* cell;
+        float rank;
+        unsigned level;
+    };
+    std::unordered_map<const GLOB*,Cell> cells;
+    std::vector<Request> demand;
+    std::vector<Cell*> resident;
+    int world=0;
+    uint64_t frame=0;
+    bool disabled=false;
+};
+
+void AttachViews(SCENE& scene,int world,size_t index,const std::vector<uint32_t>& groups) {
+    if (!Active() || index>=scene.aglobset.size() || groups.empty()) return;
+    const auto& source=scene.aglobset[index];
+    if (!source.pglobset || world<0 || world>=40) return;
+    try {
+        if (!scene.modelViews) {
+            scene.modelViews=std::make_shared<ViewCache>();
+            scene.modelViews->world=world;
+        }
+        auto& table=*scene.modelViews;
+        if (table.disabled || table.world!=world) return;
+        for (auto k:groups) {
+            if (k>=source.pglobset->aglob.size()) continue;
+            const auto& g=source.pglobset->aglob[k];
+            if (ruleFor(g,world).empty() || FGlobLit(g)) continue;
+            ViewCache::Cell item;
+            if (!bounds(g,item.centre,item.radius)) continue;
+            item.group=k;
+            item.owner=source.pglobset;
+            item.oid=source.oid;
+            table.cells.try_emplace(&g,std::move(item));
+        }
+    } catch (const std::bad_alloc&) {
+        if (scene.modelViews) scene.modelViews->disabled=true;
+    }
+}
+
+namespace {
+void retain(const GLOB& g,ViewCache::Cell& cell,std::shared_ptr<GLOBSET> fresh,unsigned level) {
+    cell.colours.resize(g.avtx.size());
+    for (size_t k=0;k<g.avtx.size();++k) {
+        const auto& v=g.avtx[k];
+        cell.colours[k]={v.rgbaSrc,v.rgbaA,v.rgbaB};
+    }
+    cell.asset=std::move(fresh);
+    cell.level=level;
+}
+}
+
+void SelectViews(const SCENE& scene,const glm::vec3& eye,const glm::vec3& direction,
+                 std::vector<Visible>& visible,UploadView upload,void(*collect)()) {
+    if (!Active() || !scene.modelViews || scene.modelViews->disabled) return;
+    using namespace view_detail;
+    auto& table=*scene.modelViews;
+    const auto frame=++table.frame;
+    const auto committed=scene.modelBytes+scene.modelActorBytes;
+    Allowance space(state.budget,committed,frame>1);
+    auto& demand=table.demand;
+    demand.clear();
+    bool retired=false;
+    try {
+        for (auto& draw:visible) {
+            if (!draw.native || !draw.model) continue;
+            const auto found=table.cells.find(draw.native);
+            if (found==table.cells.end()) continue;
+            auto& cell=found->second;
+            auto owner=cell.owner.lock();
+            if (!owner || cell.group>=owner->aglob.size() || &owner->aglob[cell.group]!=draw.native) continue;
+            const auto& g=*draw.native;
+            const auto row=ruleFor(g,table.world);
+            if (row.empty() || FGlobLit(g)) continue;
+            const auto& m=*draw.model;
+            const float size=cell.radius*std::max({glm::length(glm::vec3(m[0])),glm::length(glm::vec3(m[1])),glm::length(glm::vec3(m[2]))});
+            if (!(size>1.e-5f && std::isfinite(size))) continue;
+            const auto delta=glm::vec3(m*glm::vec4(cell.centre,1.f))-eye;
+            const auto d=glm::length(delta);
+            const float distance=d/size;
+            const auto ceiling=std::min(state.level,unsigned(u8(row,51)));
+            const unsigned variant=choose(ceiling,cell.level,distance);
+            if (variant<u8(row,50)) continue;
+            const float score=priority(distance,glm::dot(direction,delta)/std::max(d,.001f),u8(row,49)==3,cell.level!=0);
+            if (score>0.f) demand.push_back({&g,&cell,score,variant});
+        }
+        std::stable_sort(demand.begin(),demand.end(),[](const auto& a,const auto& b){return a.rank>b.rank;});
+        const auto vertexLimit=VertexLimit();
+        for (const auto& request:demand) {
+            auto& cell=*request.cell;
+            if (cell.seen==frame) continue;
+            cell.seen=frame;
+            const auto& g=*request.native;
+            const auto row=record(state.pack.data,g.meshSlot-1);
+            const auto minimum=unsigned(u8(row,50));
+            const bool listed=bool(cell.asset);
+            if (cell.asset && !cell.same(g)) {
+                cell.retire();
+                retired=true;
+            }
+            bool invalid=false;
+            for (unsigned level=request.level;level>0 && level>=minimum;--level) {
+                const auto known=cell.cost[level];
+                if (known==noSpace) { invalid=true;continue; }
+                if (!space.admit(known?known:sizeof(GLOB),level!=cell.level)) continue;
+                if (level!=cell.level) {
+                    // One upload lives and retires as a unit. The original
+                    // group and the first-index offsets in the game never change.
+                    auto fresh=std::make_shared<GLOBSET>();
+                    fresh->fMeshVisual=true;
+                    auto& p=fresh->aglob.emplace_back(g);
+                    if (!build(p,g,row,level,cell.oid,65536)) {
+                        cell.cost[level]=noSpace;
+                        invalid=true;
+                        continue;
+                    }
+                    const size_t cost=sizeof(GLOBSET)+bytesOf(p)+sizeof(std::array<uint32_t,3>)*g.avtx.size();
+                    if (vertexLimit && p.avtx.size()>vertexLimit) {
+                        cell.cost[level]=std::numeric_limits<size_t>::max()-1;
+                        continue;
+                    }
+                    cell.cost[level]=cost;
+                    if (!space.admit(cost,true)) continue;
+                    if (!listed) table.resident.push_back(&cell);
+                    else retired=true;
+                    retain(g,cell,std::move(fresh),level);
+                    space.assign(cost,true);
+                    if (state.trace && (state.bindings++<120 || state.watch==cell.oid)) {
+                        std::printf("meshes: bind world=%d oid=%d group=%u key=%u level=%u bones=0 original=%zu resident=%zu bytes=%zu view=1\n",
+                            table.world,cell.oid,cell.group,g.meshSlot,level,g.aindex.size()/3,p.aindex.size()/3,cost);
+                    }
+                } else space.assign(known,false);
+                cell.chosen=frame;
+                observe(g.meshSlot,placed);
+                break;
+            }
+            if (cell.chosen!=frame && cell.asset && space.admit(cell.cost[cell.level],false)) {
+                // A fine version can remain hot as it already contains its
+                // middle and far ranges. No update is necessary this frame.
+                cell.chosen=frame;
+                space.assign(cell.cost[cell.level],false);
+            }
+            if (cell.chosen!=frame) observe(g.meshSlot,invalid?rejected:overBudget);
+        }
+        auto& items=table.resident;
+        items.erase(std::remove_if(items.begin(),items.end(),[&](auto* cell) {
+            if (!cell->asset) return true;
+            if (cell->chosen==frame) return false;
+            const size_t cost=cell->cost[cell->level];
+            if (cell->seen!=frame && frame-cell->seen<keepFrames && space.admit(cost,false)) {
+                space.assign(cost,false);
+                return false;
+            }
+            cell->retire();
+            retired=true;
+            return true;
+        }),items.end());
+        if (retired) collect();
+        for (const auto& cell:items) {
+            if (cell->chosen==frame && !cell->asset->aglob.front().pgl) upload(cell->asset);
+        }
+        for (auto& draw:visible) {
+            if (!draw.native) continue;
+            const auto found=table.cells.find(draw.native);
+            if (found==table.cells.end()) continue;
+            const auto& cell=found->second;
+            if (cell.chosen==frame && cell.asset && cell.asset->aglob.front().pgl)
+                draw.selected=&cell.asset->aglob.front();
+        }
+        state.peak=std::max(state.peak,state.budget-space.available);
+        if (state.trace && (frame<=2 || (space.count && frame%45==0)))
+            std::printf("meshes: visible=%zu held=%zu uploaded=%zu bytes=%zu committed=%zu available=%zu\n",
+                        demand.size(),items.size(),space.count,space.staged,committed,space.available);
+    } catch (const std::bad_alloc&) {
+        table.disabled=true;
+        for (auto* cell:table.resident) cell->retire();
+        table.resident.clear();
+        std::fprintf(stderr,"meshes: scene cache unavailable, using native surfaces\n");
     }
 }
 

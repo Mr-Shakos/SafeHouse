@@ -5,6 +5,7 @@
 #include "../../Sly3-Release/mesh_refine.h"
 #include "../../Sly3-Release/mesh_border.h"
 #include "../../Sly3-Release/mesh_fiber.h"
+#include "../../Sly3-Release/mesh_view.h"
 
 namespace sly3::mesh::test {
 
@@ -284,6 +285,32 @@ inline bool RefineChecks() {
         for (unsigned i=0;i<5;++i)
             if (!(glm::length(glm::cross(sample[i+1].pos-sample[i].pos,sample[i+2].pos-sample[i].pos))>1.e-5f))
                 return fail(__LINE__);
+    }
+    {
+        using namespace view_detail;
+        if (choose(4,4,15.f)!=4 || choose(4,3,15.f)!=3 || choose(4,4,17.f)!=3 ||
+            choose(2,0,33.f) || choose(3,0,49.f) || choose(1,0,21.f) ||
+            !(priority(1.f,.9f,true,false)>priority(9.f,.4f,true,true))) return fail(__LINE__);
+        Allowance a(128,96,false);
+        if (!a.admit(32,true) || a.admit(33,false)) return fail(__LINE__);
+        a.assign(32,true);
+        if (a.admit(1,false) || a.staged!=32 || a.count!=1 || a.available) return fail(__LINE__);
+        Allowance b(96,128,true);
+        if (b.admit(1,true)) return fail(__LINE__);
+        Allowance c(size_t(16)<<20,0,true);
+        c.assign(size_t(9)<<20,true);
+        if (c.admit(1,true) || !c.admit(1,false)) return fail(__LINE__);
+        Coverage view;
+        auto half=[&](uint32_t slot,float z) {
+            view.triangle({-1,-1,z,1},{1,-1,z,1},{1,1,z,1},slot);
+        };
+        half(1,.7f);half(2,.2f);
+        const auto first=view.result();
+        if (first.size()!=1 || first.begin()->first!=1 || first.begin()->second<9900) return fail(__LINE__);
+        view.triangle({-1,-1,.9f,1},{1,-1,.9f,1},{1,1,1.3f,1},3);
+        auto second=view.result();
+        if (!second[1] || !second[3] || second[1]+second[3]!=first.begin()->second)
+            return fail(__LINE__);
     }
     return true;
 }
