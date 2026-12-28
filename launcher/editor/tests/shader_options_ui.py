@@ -50,12 +50,13 @@ def exercise(launcher, root, shots):
     for lang, scale, bloom, grading in [("nl", 1.5, "Lichtgloed", "Kleurcorrectie"), ("en", 1, "Bloom", "Color grading")]:
         settings.write_text(json.dumps(dict(ui_scale=scale, regions=dict(sly3="europe"))), encoding="utf-8")
         ini.write_text("[Other]\nKeep = untouched\n[SlyForge Shaders]\nBloom = 75\nColor Grading = 50\n", encoding="utf-8")
-        render("bloom", 19, bloom, "left", (50, 50, 0))
-        render("grading", 20, grading, "left", (50, 25, 0))
-        render("off", 21, "Path tracing", expected=(50, 25, 0))
-        render("balance", 21, "Path tracing", "right", (50, 25, 1))
-        render("high", 21, "Path tracing", "right", (50, 25, 2))
-        render("wrap", 21, "Path tracing", "right", (50, 25, 0))
+        render("bloom", 20, bloom, "left", (50, 50, 0))
+        render("grading", 21, grading, "left", (50, 25, 0))
+        lighting = "Schermruimtebelichting" if lang == "nl" else "Screen-space lighting"
+        render("off", 22, lighting, expected=(50, 25, 0))
+        render("balance", 22, lighting, "right", (50, 25, 1))
+        render("high", 22, lighting, "right", (50, 25, 2))
+        render("wrap", 22, lighting, "right", (50, 25, 0))
 
 
 if __name__ == "__main__":
