@@ -350,6 +350,8 @@ void DetachActor3Base(LO* plo, LO* pproxy)
     }
     // 0x154350(p, slot i, 0) for the three item slots: a held item ended (gadget.cpp)
     EndActorAbilitySlots(pa);
+    // PAL 0x1528A8 / USA 0x1528B0. The next task re-applies its own lock.
+    if (plo->U32Field3(0, 0x1274)) plo->SetField3(0, 0x1274, 0);
 }
 NATIVEFN3(0x152828, DetachActor3Base);
 
