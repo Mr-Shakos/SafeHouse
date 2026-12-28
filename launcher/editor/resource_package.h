@@ -26,7 +26,7 @@ constexpr size_t indexLimit = 8 * 1024 * 1024;
 constexpr size_t layerLimit = 96 * 1024 * 1024;
 constexpr size_t rulesLimit = 4 * 1024 * 1024;
 constexpr size_t meshLimit = 48 * 1024 * 1024;
-constexpr size_t meshIndexLimit = 210;
+constexpr size_t meshIndexLimit = ::sly3::mesh::wire::receiptLimit;
 constexpr auto indexName = "SHA256SUMS";
 
 inline Json parse(const std::string& data,bool uniqueKeys=false) {
@@ -64,7 +64,7 @@ struct Info {
     std::string id, name, version, preset, indexHash, identity;
     unsigned textures = 0, materials = 0;
     std::string author;
-    unsigned meshes = 0;
+    unsigned meshes = 0, pages = 0;
     bool mesh() const { return meshes!=0; }
     std::string resources() const { return "ResourcePacks/" + id; }
     std::string geometry() const { return resources() + "/Meshes.bin"; }
@@ -97,12 +97,17 @@ inline Info describe(const std::string& raw) {
             "Invalid resource pack author.");
     const auto& d = json.at("resource_pack");
     require(d.is_object() && d.at("format").is_number_unsigned(), "Invalid resource pack format.");
-    if (d.at("format") == 2) {
-        require(d.size()==3 && d.at("meshes").is_number_unsigned() && d.at("meshes")>=1 &&
+    if (d.at("format") == 2 || d.at("format") == 3) {
+        const bool paged = d.at("format")==3;
+        require(d.size()==(paged?4u:3u) && d.at("meshes").is_number_unsigned() && d.at("meshes")>=1 &&
                 d.at("meshes")<=524288, "Invalid mesh pack file count.");
+        if (paged)
+            require(d.at("pages").is_number_unsigned() && d.at("pages")>=1 &&
+                    d.at("pages")<=::sly3::mesh::wire::maxPages && d.at("pages")<=d.at("meshes"),
+                    "Invalid mesh pack file count.");
         const auto hash=d.at("index_sha256").get<std::string>();
         require(lowercaseHash(hash), "Invalid mesh pack index.");
-        return {m.id,m.name,m.version,{},hash,digest(raw),0,0,m.author,d.at("meshes").get<unsigned>()};
+        return {m.id,m.name,m.version,{},hash,digest(raw),0,0,m.author,d.at("meshes").get<unsigned>(),paged?d.at("pages").get<unsigned>():0u};
     }
     require(d.size() == 5 && d.at("format") == 1 &&
             d.at("textures").is_number_unsigned() && d.at("textures") >= 1 && d.at("textures") <= 32768 &&
@@ -135,10 +140,11 @@ using Index = std::map<std::string,std::string>;
 inline Index readIndex(const Info& info, const std::string& data) {
     require(data.size() <= indexLimit && digest(data) == info.indexHash, "Resource pack index checksum failed.");
     if (info.mesh()) {
-        const auto file=info.geometry();
-        require(data.size()==64+2+file.size()+1 && lowercaseHash(std::string_view(data).substr(0,64)) &&
-                data.compare(64,std::string::npos,"  "+file+"\n")==0, "Invalid mesh pack contents.");
-        return {{file,data.substr(0,64)}};
+        Index result;
+        require(::sly3::mesh::wire::checksums(data,info.id,info.pages,
+                [&](unsigned,const std::string& path,std::string hash){result.emplace(path,std::move(hash));}),
+                "Invalid mesh pack contents.");
+        return result;
     }
     Index result;
     const auto folder = info.resources() + "/";
@@ -230,10 +236,14 @@ struct Package {
     Index index;
     Paired paired;
     std::string geometry;
+    std::map<std::string,::sly3::mesh::wire::Page> pages;
 };
-inline void validateMesh(const Info& info, const std::string& bytes, const std::string& checksum) {
+inline ::sly3::mesh::wire::Pages validateMesh(const Info& info, const std::string& bytes, const std::string& checksum) {
     require(!bytes.empty() && bytes.size()<=meshLimit && digest(bytes)==checksum, "Mesh pack checksum failed.");
-    require(::sly3::mesh::Validate(bytes,info.meshes), "Invalid mesh pack geometry.");
+    ::sly3::mesh::Capabilities ignored;
+    ::sly3::mesh::wire::Pages pages(info.pages);
+    require(::sly3::mesh::wire::inspect(bytes,info.meshes,0,ignored,&pages), "Invalid mesh pack geometry.");
+    return pages;
 }
 inline Package inspect(zip::Contents& contents) {
     Package p;
@@ -244,6 +254,16 @@ inline Package inspect(zip::Contents& contents) {
         if (file.path == indexName) p.checksums = smallEntry(contents,file.index,p.info.mesh()?meshIndexLimit:indexLimit);
     p.index = readIndex(p.info,p.checksums);
     require(contents.entries.size() == p.index.size()+2, "Unexpected resource pack contents.");
+    if (p.info.mesh()) {
+        for (const auto& file:contents.entries)
+            if (portable(file.path)==p.info.geometry()) p.geometry=smallEntry(contents,file.index,meshLimit);
+        auto pages=validateMesh(p.info,p.geometry,p.index.at(p.info.geometry()));
+        for (unsigned i=1;i<=p.info.pages;++i) {
+            const auto key=p.info.resources()+"/"+::sly3::mesh::wire::name(i);
+            pages[i-1].hash=p.index.at(key);
+            p.pages.emplace(key,std::move(pages[i-1]));
+        }
+    }
     for (const auto& file : contents.entries) {
         const auto name = portable(file.path);
         if (name == kManifestName || name == indexName) continue;
@@ -251,8 +271,10 @@ inline Package inspect(zip::Contents& contents) {
         require(p.index.contains(name) && mz_zip_reader_file_stat(reader,file.index,&s) &&
                 s.m_uncomp_size && s.m_uncomp_size <= layerLimit, "Invalid resource pack entry.");
         if (p.info.mesh()) {
-            p.geometry=smallEntry(contents,file.index,meshLimit);
-            validateMesh(p.info,p.geometry,p.index.at(name));
+            // Payload bytes are read once, on the cancellable worker. Preflight
+            // still verifies the exact entry set and every uncompressed size.
+            const auto size = name==p.info.geometry() ? p.geometry.size():p.pages.at(name).length;
+            require(size==s.m_uncomp_size,"Invalid mesh pack entry.");
             continue;
         }
         if (name.ends_with(".png")) continue;
@@ -319,6 +341,10 @@ inline void extract(zip::Contents& c, const Package& p, const fs::path& stage, P
     const auto payload = p.info.mesh() ? folder : folder/"Textures";
     fs::create_directories(payload);
     if (p.info.materials) fs::create_directory(folder/"Materials");
+    if (p.info.pages) {
+        fs::create_directory(folder/"Meshes");
+        config::safePath(folder/"Meshes");
+    }
     if (!p.info.preset.empty()) fs::create_directories(stage/p.info.shader());
     config::safePath(payload);
     if (p.info.materials) config::safePath(folder/"Materials");
@@ -337,6 +363,19 @@ inline void extract(zip::Contents& c, const Package& p, const fs::path& stage, P
         mz_zip_archive_file_stat stat{};
         require(!fs::exists(fs::symlink_status(path)) && mz_zip_reader_file_stat(reader,file.index,&stat),
                 "Resource path is already occupied.");
+        if (p.info.mesh() && name!=p.info.geometry()) {
+            // Never retain an entire large pack. A page is checked for its
+            // real CRC, digest, size, material ranges and every corner before
+            // it can become part of the private stage.
+            const auto& descriptor=p.pages.at(name);
+            const auto bytes=smallEntry(c,file.index,descriptor.length);
+            require(::sly3::mesh::wire::validatePage(descriptor,bytes),"Invalid mesh pack geometry.");
+            progress.check();
+            config::writeAtomic(path,bytes);
+            progress.bytes+=bytes.size();
+            ++progress.files;
+            continue;
+        }
         if (p.info.mesh()) {
             // Write the exact bytes verified by this worker, without reopening the ZIP.
             require(name==p.info.geometry() && p.geometry.size()==stat.m_uncomp_size, "Invalid mesh pack entry.");

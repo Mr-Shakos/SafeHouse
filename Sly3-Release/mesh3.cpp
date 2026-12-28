@@ -3,10 +3,13 @@
 // scripted visibility, the bone cache, and replacement/removal on a reload.
 #include "mesh3.h"
 #include "glob.h"
+#include "scene.h"
 #include "shd.h"
 #include "graphics_quality.h"
 #include "mesh_refine.h"
 #include "mesh_border.h"
+#include "mesh_fiber.h"
+#include "render.h"
 #include "../platform/render/gl_vertex_storage.h"
 #include "../platform/sly3_mesh_contract.h"
 #include <algorithm>
@@ -15,6 +18,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <map>
 #include <limits>
 #include <unordered_map>
 #include <utility>
@@ -22,7 +26,9 @@
 namespace sly3::mesh {
 
 struct Detail {
-    std::vector<Range> stock, hd;
+    std::vector<Range> stock, hd, skin;
+    mutable coat::Layer layer;
+    mutable unsigned samples=0;
     // Sum of weighted bind-space vertices, divided by the vertex count.
     // Applying a pose to these moments yields the actual animated centroid.
     std::vector<glm::vec4> moments;
@@ -39,12 +45,14 @@ struct State {
     Selection pack;
     unsigned level=0;
     size_t budget=0;
-    bool trace=false;
+    bool trace=false,fur=true;
     int watch=0;
-    size_t reserved=0;
     unsigned bindings=0, draws=0;
     std::vector<uint8_t> census;
     size_t peak=0;
+    unsigned currentPage=0;
+    std::string contents;
+    std::vector<uint8_t> unreadable;
 };
 State state;
 enum Observation : uint8_t {
@@ -130,6 +138,106 @@ bool corner(const GLOB& src,const SUBGLOB& sub,Bytes d,VTXGLOB& v) {
     return true;
 }
 
+// Close-up strips are attached only after validating their native UVs,
+// their replacement carrier triangle and its actual root position. Hair
+// is never included in the shell's ink edges or the collision mesh.
+bool groom(GLOB& out,const GLOB& src,const SUBGLOB& old,Bytes fibers,
+           size_t skinFirst,size_t skinEnd,Detail& detail) {
+    auto& coatLayer=detail.layer;
+    auto& guides=coatLayer.guides;
+    if (fibers.size()/fiber>maxFibers-guides.size()) return false;
+    guides.reserve(guides.size()+fibers.size()/fiber);
+    std::array<unsigned,32> zones{};
+    for (auto h=fibers;!h.empty();h.remove_prefix(fiber)) {
+        const auto start=uint32_t(out.avtx.size());
+        const auto carrier=skinFirst+size_t(u32(h,40))*3;
+        if (carrier+3>skinEnd) return false;
+        const auto& a=out.avtx[out.aindex[carrier]];
+        const auto& b=out.avtx[out.aindex[carrier+1]];
+        const auto& c=out.avtx[out.aindex[carrier+2]];
+        const auto v0=b.pos-a.pos,v1=c.pos-a.pos;
+        const auto plane=glm::cross(v0,v1);
+        const auto area=glm::dot(plane,plane);
+        VTXGLOB root{};
+        if (!corner(src,old,h,root) || !(area>1.e-18f)) return false;
+        const auto delta=root.pos-a.pos;
+        // Project to the carrier, including along very thin triangles.
+        float wb=glm::dot(glm::cross(delta,v1),plane)/area;
+        float wc=glm::dot(glm::cross(v0,delta),plane)/area;
+        if (!std::isfinite(wb) || !std::isfinite(wc)) return false;
+        wb=std::clamp(wb,0.f,1.f);
+        wc=std::clamp(wc,0.f,1.f-wb);
+        const float wa=1.f-wb-wc;
+        const auto attached=a.pos+v0*wb+v1*wc;
+        const float error=glm::length(root.pos-attached);
+        if (!(error<=std::max(.0002f,detail.radius*.0005f))) return false;
+        if (!src.abone.empty()) {
+            float cumulative=0.f;
+            unsigned previous=0;
+            for (int j=0;j<4;++j) {
+                if (a.abone[j]!=b.abone[j] || a.abone[j]!=c.abone[j]) return false;
+                cumulative+=float(a.aw[j])*wa+float(b.aw[j])*wb+float(c.aw[j])*wc;
+                const auto next=unsigned(std::clamp(cumulative+.5f,0.f,255.f));
+                root.abone[j]=a.abone[j];
+                root.aw[j]=uint8_t(next-previous);
+                previous=next;
+            }
+            if (previous!=255) return false;
+        }
+        coat::Strand strand;
+        strand.start=start;
+        const auto& n=root.normal;
+        strand.normal=n;
+        const float length=scalar(h,36);
+        if (!(length>0 && length<=detail.radius*.4f)) return false;
+        auto tangent=glm::normalize(glm::vec3(snorm(h,28),snorm(h,30),snorm(h,32)));
+        tangent=coat::unit(tangent+n*std::max(0.f,.04f-glm::dot(tangent,n)),n);
+        auto across=coat::unit(glm::cross(tangent,n),
+            coat::unit(glm::cross(n,glm::vec3(0,0,1)),glm::vec3(1,0,0)));
+        const auto seed=coat::scramble(uint32_t(guides.size()+239u));
+        auto random=[seed](unsigned k) {return float((seed>>k)&255)/255.f;};
+        strand.root=attached-n*(.008f*length);
+        strand.axis=tangent;
+        strand.side=across;
+        strand.length=length;
+        strand.width=length*(float(u16(h,34))/65535.f)*(.81f+.38f*random(0));
+        strand.loft=.060f+.080f*random(8);
+        strand.flex=.63f+.54f*random(16);
+        strand.turn=(random(24)-.5f)*.38f;
+        const auto region=u16(h,26);
+        if (!region || region>zones.size()) return false;
+        auto& handle=zones[region-1];
+        if (!handle) {
+            coat::Zone zone;
+            zone.guide=uint32_t(guides.size());
+            coatLayer.zones.push_back(zone);
+            handle=unsigned(coatLayer.zones.size());
+        }
+        strand.zone=handle-1;
+        const float hue=.87f+.23f*random(24);
+        for (unsigned j=0;j<7;++j) {
+            const float edge=j==6?0.f:((j&1)?.18f:-.18f);
+            const float factor=hue*(j<2?.83f:j<4?1.f:j<6?1.06f:1.13f);
+            VTXGLOB v=root;
+            v.normal=coat::unit(n+across*edge-tangent*(.09f*float(j)/6.f),n);
+            v.rgbaSrc=coat::tint(v.rgbaSrc,factor);
+            v.rgbaA=coat::tint(v.rgbaA,factor);
+            v.rgbaB=coat::tint(v.rgbaB,factor);
+            out.avtx.push_back(v);
+        }
+        strand.pose(out.avtx,glm::vec3(0.f));
+        const bool flip=glm::dot(plane,n)<0.f;
+        for (uint32_t i=0;i<5;++i) {
+            const bool backwards=bool(i&1)!=flip;
+            out.aindex.push_back(start+i+uint32_t(backwards));
+            out.aindex.push_back(start+i+uint32_t(!backwards));
+            out.aindex.push_back(start+i+2);
+        }
+        guides.push_back(strand);
+    }
+    return true;
+}
+
 // Rebuild per-material ranges, including the unmodified far LOD in the
 // same vertex buffer. RelightForward expects all of one part's vertices in
 // one contiguous interval. Source face references never cross intervals.
@@ -159,7 +267,27 @@ bool build(GLOB& result,const GLOB& src,Bytes row,unsigned level,int oid,size_t 
     const auto nparts=src.asubglob.size();
     std::vector<Bytes> additions(nparts),film(nparts);
     bool hasFilm=false,hasHD=false;
-    Bytes edits=Bytes(state.pack.data).substr(u32(row,40),u32(row,44));
+    Bytes edits;
+    const bool separate=method==3 && !state.pack.pages.empty();
+    if (separate) {
+        const unsigned page=u32(row,40);
+        if (!page || page>state.pack.pages.size() || state.unreadable[page-1]) return false;
+        if (state.currentPage!=page) {
+            state.currentPage=0;
+            std::string{}.swap(state.contents);
+            try {
+                state.contents=ReadPage(state.pack,page);
+                state.currentPage=page;
+            } catch (const std::bad_alloc&) {
+                throw;
+            } catch (const std::exception&) {
+                state.unreadable[page-1]=1;
+                std::fprintf(stderr,"meshes: page %u damaged or unavailable, using native surfaces\n",page);
+                return false;
+            }
+        }
+        edits=state.contents;
+    } else edits=Bytes(state.pack.data).substr(u32(row,40),u32(row,44));
     std::vector<refine_detail::Arch> controls;
     if (method==4) {
         if (edits.size()/16>src.aindex.size() || edits.size()/16>maxTriangles) return false;
@@ -173,7 +301,9 @@ bool build(GLOB& result,const GLOB& src,Bytes row,unsigned level,int oid,size_t 
         const auto i=u16(edits,0);
         const auto low=u8(edits,2),high=u8(edits,3);
         if (i>=nparts || !src.asubglob[i].indexCount) return false;
-        const auto bytes=section+3*vertex*u32(edits,8);
+        Patch sectionData;
+        if (!parsePatch(edits,separate,sectionData)) return false;
+        const auto bytes=sectionData.size;
         const auto baseLevel=std::min(level,3u);
         if (low<=baseLevel && baseLevel<=high) { additions[i]=edits.substr(0,bytes);hasHD=true; }
         if (level==4 && low==4) { film[i]=edits.substr(0,bytes);hasFilm=true; }
@@ -213,48 +343,74 @@ bool build(GLOB& result,const GLOB& src,Bytes row,unsigned level,int oid,size_t 
         auto append=[&](const GLOB& from,Bytes patch,Range& range)->bool {
             range.first=uint32_t(out.aindex.size());
             const auto& piece=from.asubglob[i];
+            const bool replace=!patch.empty() && (u32(patch,4)&1u);
             if (&range!=&detail->stock[i]) {
-                const size_t native=patch.empty() || !u32(patch,4)?piece.indexCount:0;
+                const size_t native=replace?0:piece.indexCount;
                 const size_t authored=patch.empty()?0:3*size_t(u32(patch,8));
                 if (extra+native+authored>3*maxTriangles) return false;
             }
-            if (patch.empty() || u32(patch,4)==0) {
+            if (!replace) {
                 const auto base=uint32_t(out.avtx.size());
                 out.avtx.insert(out.avtx.end(),from.avtx.begin()+piece.ivtxFirst,
                                 from.avtx.begin()+piece.ivtxFirst+piece.cvtx);
                 for (uint32_t k=0;k<piece.indexCount;++k)
                     out.aindex.push_back(base+(from.aindex[piece.firstIndex+k]-piece.ivtxFirst));
             }
+            uint32_t hairIndices=0;
             if (!patch.empty()) {
+                const size_t skinFirst=out.aindex.size();
                 // Corner records are immutable slices of the active pack. A
                 // repeated corner in the same slot and LOD has identical UV,
                 // position, normal, weights and light transfer. Reuse it.
+                Patch view;
+                if (!parsePatch(patch,separate,view)) return false;
                 std::unordered_map<Bytes,uint32_t> remap;
-                remap.reserve(std::min<size_t>(u32(patch,8),16384));
-                patch.remove_prefix(section);
-                while (!patch.empty()) {
+                std::vector<uint32_t> indexed;
+                if (view.indices.empty()) remap.reserve(std::min<size_t>(u32(patch,8),16384));
+                else indexed.reserve(view.vertices.size()/vertex);
+                for (unsigned k=0;k<view.corners;k+=3) {
                     const auto first=out.aindex.size();
-                    for (int j=0;j<3;++j) {
-                        auto found=remap.emplace(patch.substr(0,vertex),uint32_t(out.avtx.size()));
-                        if (!found.second) {
-                            out.aindex.push_back(found.first->second);
-                            patch.remove_prefix(vertex);
-                            continue;
+                    for (unsigned j=k;j<k+3;++j) {
+                        auto v=view.corner(j);
+                        const auto nextIndex=uint32_t(out.avtx.size());
+                        if (view.indices.empty()) {
+                            auto found=remap.emplace(v,nextIndex);
+                            if (!found.second) {
+                                out.aindex.push_back(found.first->second);
+                                continue;
+                            }
+                        } else {
+                            const unsigned which=view.index(j);
+                            if (which<indexed.size()) {
+                                out.aindex.push_back(indexed[which]);
+                                continue;
+                            }
+                            if (which!=indexed.size()) return false;
+                            indexed.push_back(nextIndex);
                         }
                         VTXGLOB next{};
-                        if (!corner(src,old,patch,next) ||
+                        if (!corner(src,old,v,next) ||
                             glm::any(glm::lessThan(next.pos,lo-margin)) ||
                             glm::any(glm::greaterThan(next.pos,hi+margin))) return false;
-                        out.aindex.push_back(uint32_t(out.avtx.size()));
+                        out.aindex.push_back(nextIndex);
                         out.avtx.push_back(next);
-                        patch.remove_prefix(vertex);
                     }
                     const auto& a=out.avtx[out.aindex[first]].pos;
                     const auto n=glm::cross(out.avtx[out.aindex[first+1]].pos-a,out.avtx[out.aindex[first+2]].pos-a);
                     if (!(glm::dot(n,n)>1.e-18f)) return false;
                 }
+                if (!view.fibers.empty() && state.fur) {
+                    const size_t count=view.fibers.size()/fiber;
+                    if (extra+out.aindex.size()-range.first+count*15>3*maxTriangles) return false;
+                    if (!groom(out,src,old,view.fibers,skinFirst,out.aindex.size(),*detail)) return false;
+                    hairIndices=uint32_t(count*15);
+                }
             }
             range.count=uint32_t(out.aindex.size())-range.first;
+            if (hairIndices) {
+                if (detail->skin.empty()) detail->skin.resize(nparts);
+                detail->skin[i]={range.first,range.count-hairIndices};
+            }
             return (range.count!=0)==(old.indexCount!=0);
         };
         auto& original=detail->stock[i];
@@ -277,6 +433,10 @@ bool build(GLOB& result,const GLOB& src,Bytes row,unsigned level,int oid,size_t 
         dst.indexCount=nearRange.count;
         dst.cvtx=uint32_t(out.avtx.size())-dst.ivtxFirst;
     }
+    if (!detail->skin.empty()) {
+        for (size_t k=0;k<nparts;++k)
+            if (!detail->skin[k].count) detail->skin[k]={out.asubglob[k].firstIndex,out.asubglob[k].indexCount};
+    }
     if (!extra) return false;
     out.pgl=nullptr;
     out.pvtxLitKey=nullptr;
@@ -292,10 +452,11 @@ size_t bytesOf(const GLOB& g) {
     size_t size=sizeof(GLOB)+g.avtx.size()*(sizeof(VTXGLOB)+96)+g.aindex.size()*12u+
         g.asubglob.size()*(sizeof(SUBGLOB)+80)+g.abone.size()*sizeof(GLOBBONE);
     if (g.meshBorder)
-        size+=sizeof(Border)+g.meshBorder->points.size()/4*border_detail::edgeBytes;
+        size+=sizeof(Border)+g.meshBorder->points.size()/4*border_detail::edgeBytes(g.meshBorder->skinned);
     if (g.meshDetail)
         size+=sizeof(Detail)+g.meshDetail->moments.size()*sizeof(glm::vec4)+
-              (g.meshDetail->stock.size()+g.meshDetail->hd.size())*sizeof(Range);
+              (g.meshDetail->stock.size()+g.meshDetail->hd.size()+g.meshDetail->skin.size())*sizeof(Range)+
+              g.meshDetail->layer.bytes();
     // Cel borders expand each group of four indices to four positions and
     // four (weight, bone ID) pairs, even for rigid groups. Include staging.
     for (const auto& c:g.asubcel)
@@ -345,6 +506,7 @@ Session::Session(const std::filesystem::path& mods,std::string_view region) {
     quality::resources={};
     try {
         state.pack=Load(mods,region);
+        state.unreadable.resize(state.pack.pages.size());
         const auto& cap=state.pack.capabilities;
         if (!cap.enabled) return;
         quality::resources=quality::detail::checkBudget({true,cap.maxQuality,cap.minCinematicMiB});
@@ -352,6 +514,8 @@ Session::Session(const std::filesystem::path& mods,std::string_view region) {
         if (state.trace)
             if (const auto* oid=std::getenv("SLY3_MESH_OID")) state.watch=std::atoi(oid);
     } catch (const std::exception&) {
+        state=State{};
+        quality::resources={};
         std::fprintf(stderr,"meshes: invalid or unavailable pack, using the original models\n");
     }
 }
@@ -373,6 +537,7 @@ Session::~Session() {
     state=State{};quality::resources={};
 }
 void Session::start() {
+    state.fur=std::getenv("SLY3_COAT_OFF")==nullptr;
     if (!state.pack.capabilities.enabled) return;
     const auto* v=std::getenv("SLY3_MESH_QUALITY");
     const auto& cap=quality::resources;
@@ -380,16 +545,6 @@ void Session::start() {
     state.level=std::min(request,cap.cinematic()?4u:std::min(3u,cap.maxMesh));
     const unsigned mib=state.level>=4?256:state.level==3?160:state.level==2?96:40;
     state.budget=size_t(cap.budgetKnown?std::min(mib,cap.freeMiB/4):mib)<<20;
-    // Keep headroom for authored models even when a large world loads
-    // thousands of scenery batches before the player. The file header and
-    // fixed-size index do not count as authored geometry.
-    size_t authoredBytes=0;
-    for (unsigned i=0;i<u32(state.pack.data,8);++i) {
-        const auto r=record(state.pack.data,i);
-        if ((u8(r,48)&state.pack.region) && u8(r,49)!=4 && state.level>=u8(r,50))
-            authoredBytes+=u32(r,44);
-    }
-    state.reserved=std::min(state.budget/3,authoredBytes*5);
     if (!state.budget) state.level=0;
     if (state.trace && std::getenv("SLY3_MESH_AUDIT"))
         state.census.resize(wire::u32(state.pack.data,8));
@@ -417,26 +572,18 @@ uint32_t Lookup(const uint8_t* source,size_t size) {
     return row.substr(0,32)==needle && (u8(row,48)&state.pack.region) ? a+1 : 0;
 }
 
-void Place(std::shared_ptr<GLOBSET>& placement,int world,int object,size_t& sceneBytes) {
-    if (!Active() || world<0 || world>=40) return;
-    if (!placement || placement->fMeshVisual) return;
-    const auto& source=*placement;
-    if (std::none_of(source.aglob.begin(),source.aglob.end(),[&](const GLOB& g){return !ruleFor(g,world).empty();})) return;
-    const size_t clone=cloneBytes(source);
-    if (sceneBytes>=state.budget || clone>=state.budget-sceneBytes) {
-        if (!state.census.empty()) for (const auto& g:source.aglob)
-            if (!ruleFor(g,world).empty()) { observe(g.meshSlot,eligible);observe(g.meshSlot,overBudget); }
-        return;
-    }
-    try {
-        std::shared_ptr<GLOBSET> out;
-        size_t used=clone;
-        const auto borders=border_detail::match(source);
-        std::vector<size_t> aliases(source.aglob.size(),1);
-        // Palette variants own their UV/colour arrays but share the cel
-        // template. Commit them in the same transaction as the base mesh.
-        const size_t vertexLimit=VertexLimit();
-        std::map<size_t,std::vector<size_t>> tinted;
+namespace {
+// Work on detached sets; only commit an entire surface with all of its
+// material variants and, where applicable, the matching animated outline.
+struct Plan {
+    std::shared_ptr<GLOBSET> out;
+    std::vector<size_t> borders,aliases;
+    std::map<size_t,std::vector<size_t>> tinted;
+    size_t baseCost=0;
+
+    explicit Plan(const GLOBSET& source)
+        : borders(border_detail::match(source)), aliases(source.aglob.size(),1),
+          baseCost(cloneBytes(source)) {
         for (size_t j=0;j<source.aglob.size();++j) {
             const auto& g=source.aglob[j];
             if (g.iglobTemplate<0 || size_t(g.iglobTemplate)>=source.aglob.size()) continue;
@@ -447,110 +594,332 @@ void Place(std::shared_ptr<GLOBSET>& placement,int world,int object,size_t& scen
                 ++aliases[owner];
             }
         }
-        for (size_t i=0;i<source.aglob.size();++i) {
-            const auto& g=source.aglob[i];
-            const auto row=ruleFor(g,world);
-            if (row.empty()) continue;
-            if (g.iglobTemplate>=0 && tinted.count(size_t(g.iglobTemplate))) continue;
+    }
+
+    Observation apply(const Placement& entry,size_t i,Bytes row,unsigned level,int world,
+                      size_t vertexLimit,size_t& used,size_t budget) {
+        const auto& source=*entry.geometry;
+        const auto& g=source.aglob[i];
+        const size_t clone=out?0:baseCost;
+        if (used>=budget || clone>=budget-used) return overBudget;
+        const size_t remaining=budget-used-clone;
+        const size_t contour=borders[i];
+        if (contour>source.aglob.size()) return missingBorder;
+        const size_t limit=std::min<size_t>(remaining/aliases[i]/120,65536);
+        if (!limit) return overBudget;
+        GLOB candidate=g;
+        if (!build(candidate,g,row,level,entry.object,limit))
+            return limit<65536?overBudget:rejected;
+        if (vertexLimit && candidate.avtx.size()>vertexLimit) return overBudget;
+        const auto after=bytesOf(candidate),before=bytesOf(g);
+        const size_t growth=after>before?after-before:0;
+        if (growth>remaining/aliases[i]) return overBudget;
+        size_t extra=growth*aliases[i];
+        std::vector<std::pair<size_t,GLOB>> copies;
+        const auto batch=tinted.find(i);
+        if (batch!=tinted.end()) {
+            for (auto j:batch->second) {
+                const auto& original=source.aglob[j];
+                if (original.meshSlot!=g.meshSlot || ruleFor(original,world).empty()) return rejected;
+                copies.emplace_back(j,original);
+                auto& copy=copies.back().second;
+                if (!build(copy,original,row,level,entry.object,limit) ||
+                    copy.aindex!=candidate.aindex || copy.avtx.size()!=candidate.avtx.size())
+                    return rejected;
+                const auto size=bytesOf(copy), previous=bytesOf(original);
+                extra-=growth;
+                if (size>previous && size-previous>remaining-extra) return overBudget;
+                extra+=size>previous?size-previous:0;
+                copy.meshDetail=candidate.meshDetail;
+            }
+        }
+        // Charge every lit alias for its extra vertices. The outline uses
+        // the shared geometry, so it only needs one allocation per pair.
+        std::shared_ptr<Border> lines;
+        if (contour<source.aglob.size()) {
+            const auto& lod=candidate.meshDetail->hd;
+            bool capacity=false;
+            const auto& skin=candidate.meshDetail->skin;
+            lines=border_detail::make(source.aglob[contour],candidate,lod.empty()?nullptr:lod.data(),
+                                      remaining-extra,capacity,cane::gl::vtxstore::TexelLimit(),skin.empty()?nullptr:skin.data());
+            if (!lines) return capacity?overBudget:missingBorder;
+            extra+=sizeof(Border)+lines->points.size()/4*border_detail::edgeBytes(lines->skinned);
+        }
+        if (!out) {
+            out=std::make_shared<GLOBSET>(source);
+            out->fMeshVisual=true;
+            for (auto& item:out->aglob) {
+                item.pgl=nullptr;
+                item.pvtxLitKey=nullptr;
+                for (auto& sub:item.asubglob) sub.pgpu=nullptr;
+            }
+        }
+        if (lines) {
+            auto& cel=out->aglob[contour];
+            if (state.trace && state.watch==entry.object)
+                std::printf("meshes: ink oid=%d group=%zu cel=%zu edges=%u/%u/%u\n",entry.object,i,contour,
+                            lines->stock.count,lines->hd.count,lines->close.count);
+            cel.meshBorder=std::move(lines);
+            cel.meshDetail=candidate.meshDetail;
+        }
+        if (state.trace && ((state.watch && entry.object==state.watch) || state.bindings++<80))
+            std::printf("meshes: bind world=%d oid=%d group=%zu key=%u level=%u bones=%zu original=%zu resident=%zu bytes=%zu cost=%zu\n",
+                world,entry.object,i,g.meshSlot,level,g.abone.size(),g.aindex.size()/3,candidate.aindex.size()/3,after,clone+extra);
+        if (state.trace && !candidate.meshDetail->layer.guides.empty())
+            std::printf("meshes: coat bind oid=%d group=%zu roots=%zu zones=%zu\n",entry.object,i,
+                        candidate.meshDetail->layer.guides.size(),candidate.meshDetail->layer.zones.size());
+        out->aglob[i]=std::move(candidate);
+        for (auto& copy:copies) out->aglob[copy.first]=std::move(copy.second);
+        used+=clone+extra;
+        return placed;
+    }
+
+    void finish() {
+        if (!out) return;
+        // A rebuild can do only ApproximateBakeLighting. Materialize lit
+        // instances here too so each can be relit on the very first frame.
+        for (auto& g:out->aglob) {
+            if (!litAlias(*out,g)) continue;
+            const auto& base=out->aglob[size_t(g.iglobTemplate)];
+            if (!base.meshDetail) continue;
+            g.avtx=base.avtx;
+            g.aindex=base.aindex;
+            g.asubglob=base.asubglob;
+            g.meshSlot=base.meshSlot;
+            g.meshDetail=base.meshDetail;
+            g.grfMesh=base.grfMesh;
+            g.sRadiusLight=-1.f;
+            g.pvtxLitKey=nullptr;
+        }
+    }
+};
+} // namespace
+
+void Place(std::vector<Placement>& batch,int world,size_t& sceneBytes,Pass pass) {
+    // Limit preloads in chapters with several playable actors. Additional
+    // characters use the available space only once the player is resident.
+    const size_t budget=pass==Pass::Environment ? state.budget/4 : state.budget;
+    if (!Active() || world<0 || world>=40 || sceneBytes>=budget) return;
+    try {
+        struct Item { size_t owner,group; Bytes row; unsigned rank; };
+        std::vector<Item> tasks;
+        std::vector<std::unique_ptr<Plan>> plans(batch.size());
+        std::vector<size_t> owners;
+        owners.reserve(batch.size());
+        std::unordered_map<const GLOBSET*,size_t> shared;
+        // This cache lasts only for one scene build. Share exactly those
+        // placements which already share a native, unlit immutable template.
+        for (size_t j=0;j<batch.size();++j) {
+            const auto& ref=batch[j];
+            owners.push_back(j);
+            if (!ref.geometry || ref.geometry->fMeshVisual) continue;
+            const auto& source=*ref.geometry;
+            if (ref.share) {
+                auto p=shared.emplace(&source,j);
+                owners.back()=p.first->second;
+                if (!p.second) continue;
+            }
+            for (size_t i=0;i<source.aglob.size();++i) {
+                const auto& g=source.aglob[i];
+                const auto row=ruleFor(g,world);
+                if (row.empty()) continue;
+                if (!plans[j]) plans[j]=std::make_unique<Plan>(source);
+                if (g.iglobTemplate>=0 && plans[j]->tinted.count(size_t(g.iglobTemplate))) continue;
+                const unsigned method=u8(row,49);
+                const unsigned rank=method==3?0u:method==4?1u:method==5?2u:!g.abone.empty()?3u:4u;
+                tasks.push_back({j,i,row,rank});
+            }
+        }
+        std::stable_sort(tasks.begin(),tasks.end(),[](const Item& a,const Item& b){return a.rank<b.rank;});
+        const size_t vertexLimit=VertexLimit();
+        size_t used=sceneBytes,lower=0,original=0;
+        for (const auto& task:tasks) {
+            const auto& ref=batch[task.owner];
+            const auto& g=ref.geometry->aglob[task.group];
+            auto& plan=*plans[task.owner];
+            const unsigned ceiling=pass==Pass::Companion ? std::min(state.level,3u) : state.level;
+            const unsigned top=std::min(ceiling,unsigned(u8(task.row,51)));
+            const unsigned minimum=u8(task.row,50);
+            Observation result=overBudget;
+            unsigned level=top;
+            for (;;) {
+                result=plan.apply(ref,task.group,task.row,level,world,vertexLimit,used,budget);
+                // A valid close-up can be too large for this device. Choose
+                // a complete lower LOD rather than dropping the whole object.
+                if (result==placed || level<=minimum) break;
+                --level;
+            }
             observe(g.meshSlot,eligible);
-            const bool authored=u32(row,44) && u8(row,49)!=4;
-            const auto budget=state.budget-(authored?0:state.reserved);
-            if (sceneBytes+used>=budget) { observe(g.meshSlot,overBudget);continue; }
-            const size_t remaining=budget-sceneBytes-used;
-            if (borders[i]>source.aglob.size()) { observe(g.meshSlot,missingBorder);continue; }
-            const unsigned level=std::min(state.level,unsigned(u8(row,51)));
-            GLOB candidate=g;
-            const size_t limit=std::min<size_t>(remaining/aliases[i]/120,65536);
-            if (!build(candidate,g,row,level,object,limit)) { observe(g.meshSlot,rejected);continue; }
-            if (vertexLimit && candidate.avtx.size()>vertexLimit) {
-                observe(g.meshSlot,overBudget);continue;
-            }
-            const size_t growth=bytesOf(candidate)>bytesOf(g)?bytesOf(candidate)-bytesOf(g):0;
-            if (growth>remaining/aliases[i]) { observe(g.meshSlot,overBudget);continue; }
-            size_t extra=growth*aliases[i];
-            std::vector<std::pair<size_t,GLOB>> copies;
-            auto batch=tinted.find(i);
-            if (batch!=tinted.end()) {
-                bool ok=true;
-                for (auto j:batch->second) {
-                    const auto& original=source.aglob[j];
-                    if (original.meshSlot!=g.meshSlot || ruleFor(original,world).empty()) { ok=false;break; }
-                    copies.emplace_back(j,original);
-                    auto& copy=copies.back().second;
-                    if (!build(copy,original,row,level,object,limit) ||
-                        copy.aindex!=candidate.aindex || copy.avtx.size()!=candidate.avtx.size()) {
-                        ok=false;break;
-                    }
-                    const auto size=bytesOf(copy), previous=bytesOf(original);
-                    extra-=growth;
-                    if (size>previous && size-previous>remaining-extra) { ok=false;break; }
-                    extra+=size>previous?size-previous:0;
-                    copy.meshDetail=candidate.meshDetail;
-                }
-                if (!ok) { observe(g.meshSlot,rejected);continue; }
-            }
-            // Charge the extra surface once per lit alias. The outline is
-            // drawn from the shared geometry and reserved once per pair.
-            const size_t contour=borders[i];
-            std::shared_ptr<Border> lines;
-            if (contour<source.aglob.size()) {
-                const auto& lod=candidate.meshDetail->hd;
-                bool capacity=false;
-                lines=border_detail::make(source.aglob[contour],candidate,lod.empty()?nullptr:lod.data(),
-                                          remaining-extra,capacity,cane::gl::vtxstore::TexelLimit());
-                if (!lines) { observe(g.meshSlot,capacity?overBudget:missingBorder);continue; }
-            }
-            if (!out) {
-                out=std::make_shared<GLOBSET>(source);
-                out->fMeshVisual=true;
-                for (auto& item:out->aglob) {
-                    item.pgl=nullptr;
-                    item.pvtxLitKey=nullptr;
-                    for (auto& sub:item.asubglob) sub.pgpu=nullptr;
-                }
-            }
-            if (lines) {
-                auto& cel=out->aglob[contour];
-                used+=sizeof(Border)+lines->points.size()/4*border_detail::edgeBytes;
-                if (state.trace && state.watch==object)
-                    std::printf("meshes: ink oid=%d group=%zu cel=%zu edges=%u/%u/%u\n",object,i,contour,
-                                lines->stock.count,lines->hd.count,lines->close.count);
-                cel.meshBorder=std::move(lines);
-                cel.meshDetail=candidate.meshDetail;
-            }
-            used+=extra;
-            if (state.trace && ((state.watch && object==state.watch) || state.bindings++<80))
-                std::printf("meshes: bind world=%d oid=%d group=%zu key=%u level=%u bones=%zu original=%zu resident=%zu bytes=%zu\n",
-                    world,object,i,g.meshSlot,level,g.abone.size(),g.aindex.size()/3,candidate.aindex.size()/3,bytesOf(candidate));
-            observe(g.meshSlot,placed);
-            out->aglob[i]=std::move(candidate);
-            for (auto& copy:copies) out->aglob[copy.first]=std::move(copy.second);
+            observe(g.meshSlot,result);
+            if (result!=placed) {
+                ++original;
+                if (state.trace && ref.object==state.watch)
+                    std::printf("meshes: stock oid=%d group=%zu key=%u reason=%u remaining=%zu\n",
+                        ref.object,task.group,g.meshSlot,unsigned(result),budget-used);
+            } else if (level!=top) ++lower;
         }
-        if (out) {
-            // Some scene rebuilds run only ApproximateBakeLighting. Prepare
-            // lit instances here as well, so they can be relit independently
-            // on the first frame after a costume or level change.
-            for (auto& g:out->aglob) {
-                if (!litAlias(*out,g)) continue;
-                const auto& base=out->aglob[size_t(g.iglobTemplate)];
-                if (!base.meshDetail) continue;
-                g.avtx=base.avtx;
-                g.aindex=base.aindex;
-                g.asubglob=base.asubglob;
-                g.meshSlot=base.meshSlot;
-                g.meshDetail=base.meshDetail;
-                g.grfMesh=base.grfMesh;
-                g.sRadiusLight=-1.f;
-                g.pvtxLitKey=nullptr;
-            }
-            placement=std::move(out);
-            sceneBytes+=used;
-            state.peak=std::max(state.peak,sceneBytes);
+        for (auto& plan:plans) if (plan) plan->finish();
+        // Keep the entire batch atomic, including late failures in the lit
+        // aliases above. Do not disturb the native submission order.
+        for (size_t j=0;j<batch.size();++j) {
+            const auto& plan=plans[owners[j]];
+            if (plan && plan->out) batch[j].geometry=plan->out;
         }
+        sceneBytes=used;
+        state.peak=std::max(state.peak,used);
+        if (state.trace && !tasks.empty())
+            std::printf("meshes: planned=%zu lower=%zu stock=%zu used=%zu budget=%zu\n",
+                        tasks.size(),lower,original,used,budget);
     } catch (const std::bad_alloc&) {
-        state.budget=state.reserved=0;
+        state.budget=0;
         state.level=0;
         std::fprintf(stderr,"meshes: memory budget reached, retaining stock geometry\n");
+    }
+}
+
+// An episode loads every member of the team, including inactive costumes.
+// Defer high-detail actor sets until the scene has chosen a player and posed
+// its characters. No level or model record is edited in place.
+bool DeferActor(const GLOBSET& source,int object,int world) {
+    if (!Active() || state.pack.pages.empty() || world<0 || world>=40 ||
+        !((object>=24 && object<=26) || (object>=28 && object<=31) || object==27899))
+        return false;
+    for (const auto& g:source.aglob) {
+        const auto row=ruleFor(g,world);
+        if (!row.empty() && u8(row,49)==3) return true;
+    }
+    return false;
+}
+
+static void resetLighting(SCENEGLOBSET& item) {
+    item.aiglobLit.clear();
+    item.pglobLitKey=nullptr;
+    item.cglobLitKey=0;
+    item.apglInst.clear();
+    item.amatLit.clear();
+    item.aalLit.clear();
+    item.aamatBoneLit.clear();
+    item.akeyBake.clear();
+    item.akeyBakeLights.clear();
+    item.aversionKey.clear();
+    item.worldShaderLit=glm::vec4(-1.f);
+    item.versionLit=0;
+    item.fPosLightMoved=true;
+}
+
+// The original geometry is already lit and uploaded. Retain its exact
+// pointer while the visual override lives. Releasing the last override
+// lets the normal GPU collection pass retire its complete upload.
+bool FocusActors(SCENE& scene,int world,size_t player) {
+    auto& cast=scene.modelActors;
+    if (cast.empty() || !Active() || world<0 || world>=40) return false;
+    constexpr auto none=size_t(-1);
+    auto visible=[&](size_t k) {
+        if (k>=scene.aglobset.size()) return false;
+        const auto& group=scene.aglobset[k];
+        return std::any_of(group.afVisible.begin(),group.afVisible.end(),[](uint8_t v){return v!=0;});
+    };
+    if (std::none_of(cast.begin(),cast.end(),[&](const auto& a){return a.index==player;}))
+        player=none;
+    if (player==none) {
+        if (visible(scene.modelFocus)) player=scene.modelFocus;
+        else for (const auto& a:cast) if (visible(a.index)) { player=a.index;break; }
+    }
+    if (player==none) return false;
+    const bool switched=player!=scene.modelFocus;
+    bool changed=false;
+    if (switched) {
+        for (auto& a:cast) {
+            if (a.original && a.index<scene.aglobset.size()) {
+                auto& item=scene.aglobset[a.index];
+                item.pglobset=std::move(a.original);
+                resetLighting(item);
+                changed=true;
+            }
+            a.tried=false;
+        }
+        scene.modelActorBytes=0;
+        scene.modelFocus=player;
+    }
+    for (int pass=0;pass<2;++pass) for (auto& a:cast) {
+        const bool main=a.index==player;
+        if ((pass==0)!=main || a.tried || a.index>=scene.aglobset.size() ||
+            (!main && !visible(a.index))) continue;
+        auto& current=scene.aglobset[a.index];
+        const size_t previous=scene.modelBytes+scene.modelActorBytes;
+        if (previous>=state.budget) return changed;
+        size_t used=previous;
+        std::vector<Placement> one{{current.pglobset,a.index,current.oid,false,false}};
+        Place(one,world,used,main?Pass::Player:Pass::Companion);
+        a.tried=true;
+        if (one.front().geometry==current.pglobset) continue;
+        a.original=std::move(current.pglobset);
+        current.pglobset=std::move(one.front().geometry);
+        scene.modelActorBytes+=used-previous;
+        resetLighting(current);
+        changed=true;
+        if (state.trace)
+            std::printf("meshes: actor oid=%d focus=%d actor-bytes=%zu used=%zu budget=%zu\n",
+                current.oid,int(main),scene.modelActorBytes,used,state.budget);
+    }
+    return changed;
+}
+
+// Called once per simulation advance, after the final camera and poses are
+// known. Reflection, shadow and secondary passes reuse this same vertex data.
+void AnimateCoats(SCENE& scene,const glm::vec3& cam,float dt,int frame) {
+    if (!Active() || state.level!=4 || !(dt>0.f)) return;
+    static const bool rigid=std::getenv("SLY3_COAT_STILL")!=nullptr;
+    if (rigid) return;
+    for (const auto& actor:scene.modelActors) {
+        if (!actor.original || actor.index>=scene.aglobset.size()) continue;
+        auto& current=scene.aglobset[actor.index];
+        auto& props=current.pglobset->aglob;
+        for (size_t i=0;i<props.size();++i) {
+            auto& g=props[i];
+            if (!g.meshDetail || g.meshBorder || !g.pgl) continue;
+            const auto& d=*g.meshDetail;
+            auto& layer=d.layer;
+            if (layer.guides.empty() || i>=current.amatGlob.size() ||
+                i>=current.aamatBone.size() || i>=current.afVisible.size()) continue;
+            bool changed=false;
+            const auto& bones=current.aamatBone[i];
+            float peak=0.f;
+            for (auto& zone:layer.zones) {
+                const auto& sample=layer.guides[zone.guide];
+                const auto& v=g.avtx[sample.start];
+                glm::mat4 world=current.amatGlob[i];
+                if (!bones.empty()) {
+                    world=glm::mat4(0.f);
+                    for (int j=0;j<4;++j)
+                        if (v.aw[j] && v.abone[j]<bones.size())
+                            world+=bones[v.abone[j]]*(float(v.aw[j])/255.f);
+                }
+                const auto basis=glm::mat3(world);
+                const auto target=glm::vec3(world*glm::vec4(sample.root+sample.axis*sample.length,1.f));
+                const auto radius=d.radius*std::max({glm::length(basis[0]),glm::length(basis[1]),glm::length(basis[2])});
+                if (!current.afVisible[i] || !coat::valid(target) ||
+                    !(glm::length(cam-target)<radius*17.f) ||
+                    !(std::abs(glm::determinant(basis))>1.e-9f)) {
+                    zone.response={};
+                    continue;
+                }
+                const auto scale=glm::length(basis*sample.axis)*sample.length;
+                auto offset=glm::inverse(basis)*zone.response.step(target,scale,dt);
+                if (!coat::valid(offset)) offset=glm::vec3(0.f);
+                peak=std::max(peak,glm::length(offset));
+                if (glm::length(offset-zone.shift)<1.e-5f && (offset!=glm::vec3(0.f) || zone.shift==offset)) continue;
+                changed=true;
+                zone.shift=offset;
+            }
+            if (!changed) continue;
+            for (const auto& strand:layer.guides)
+                strand.pose(g.avtx,layer.zones[strand.zone].shift);
+            UpdateGlobVerticesGpu(g);
+            if (state.trace && state.watch==current.oid && d.samples++<180)
+                std::printf("meshes: coat frame=%d oid=%d group=%zu roots=%zu zones=%zu drift=%.6f\n",
+                    frame,current.oid,i,layer.guides.size(),layer.zones.size(),peak);
+        }
     }
 }
 

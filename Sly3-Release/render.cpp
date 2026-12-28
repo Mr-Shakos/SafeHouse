@@ -855,6 +855,7 @@ void BuildGlobGpu(GLOB& glob, GLOBUPLOADS& uploads)
             for (const auto& v : glob.meshBorder->points)
             {
                 aedge.emplace_back(v.position,1.0f);
+                if (!glob.meshBorder->skinned) continue;
                 EDGESKIN sk{};
                 for (int k=0;k<4;++k) {
                     sk.w[k]=float(v.weights[k])/255.0f;

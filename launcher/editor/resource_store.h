@@ -186,7 +186,8 @@ inline void verifyInstalled(const fs::path& root, const Info& info, Progress& pr
             progress.check();
             auto path=entry.path();
             if (packs::plain(path,true)) {
-                require(!info.mesh() && (path==dir/"Textures" || (info.materials && path==dir/"Materials")),changed);
+                require((!info.mesh() && (path==dir/"Textures" || (info.materials && path==dir/"Materials"))) ||
+                        (info.pages && path==dir/"Meshes"),changed);
                 continue;
             }
             auto it=entries.find(portable(path.lexically_relative(root)));
@@ -387,6 +388,7 @@ inline void discardIndexed(const fs::path& base,const Info& info,const Index& in
         removeEmpty(base/info.shader());
     }
     const auto payload=base/info.resources();
+    if (info.pages) removeEmpty(payload/"Meshes");
     if (!info.mesh()) {
         removeEmpty(payload/"Textures");
         removeEmpty(payload/"Materials");

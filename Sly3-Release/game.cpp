@@ -133,6 +133,7 @@ extern uint32_t g_uRandState;  // xfmath.cpp
 #include "light.h"
 #include "lightsw.h"
 #include "render.h"
+#include "mesh3.h"
 #include "scene.h"
 #include "scenesw.h"
 #include "shd.h"
@@ -464,6 +465,40 @@ void WriteFrameDump(FILE* pf, const SW* psw, int frame)
             std::fprintf(pf, "%d %d %08x %.3f %.3f %.3f\n", cid, plo->oid, plo->iupd >= 0 ? 0u : plo->grfUpd, pos.x, pos.y,
                          pos.z);
         }
+}
+
+// Optional one-shot rig fitting trace. Only the requested actor and
+// simulation frame, including the matrices the renderer actually receives.
+// Four triples, in the same column order as a native affine transform.
+void TraceModelPose(const std::vector<ALO*>& actors,const SCENE& scene,int frame)
+{
+    static const char* request=std::getenv("SLY3_MESH_POSE");
+    if (!request) return;
+    static const int object=std::atoi(request);
+    static const auto* separator=std::strchr(request,':');
+    static const int when=separator?std::atoi(separator+1):-1;
+    static bool sent=false;
+    if (frame!=when || sent || object<=0) return;
+    auto matrix=[&](int group,size_t bone,const glm::mat4& m) {
+        std::printf("mesh-pose %d,%d,%d,%zu",frame,object,group,bone);
+        for (int j=0;j<4;++j) for (int k=0;k<3;++k) std::printf(",%.9g",double(m[j][k]));
+        std::printf("\n");
+    };
+    for (size_t j=0;j<std::min(actors.size(),scene.aglobset.size());++j) {
+        if (!actors[j] || actors[j]->oid!=object) continue;
+        const auto& item=scene.aglobset[j];
+        const auto& transforms=actors[j]->axf;
+        for (size_t b=0;b<std::min<size_t>(transforms.size(),2048);++b)
+            if (transforms[b]) matrix(-1,b,transforms[b]->matWorld);
+        size_t remaining=4096;
+        for (size_t group=0;group<item.aamatBone.size() && remaining;++group) {
+            const auto& palette=item.aamatBone[group];
+            for (size_t b=0;b<palette.size() && remaining;++b,--remaining)
+                matrix(int(group),b,palette[b]);
+        }
+        sent=true;
+        return;
+    }
 }
 
 // (s3-ai-4) SLY3_XFDUMP=oid[:every]: that object's transform records every N frames (default 30): each record's index,
@@ -2770,6 +2805,14 @@ int RunGame(const GAMEOPTS& go)
             // third of an uncapped frame's time. (60 Hz and below: every frame is a step.)
             static const bool s_fRelightAll = std::getenv("SLY2N_RELIGHTALL") != nullptr;   // (debug: every drawn frame, as before)
             const bool fRelight = !accum.fActive || cstep > 0 || s_fRelightAll;
+            TraceModelPose(apalo,scene,frame);
+            if (fRelight && !scene.modelActors.empty()) {
+                const auto* player=PloPoCurrent(psw.get());
+                auto chosen=size_t(-1);
+                for (const auto& actor:scene.modelActors)
+                    if (actor.index<apalo.size() && apalo[actor.index]==player) { chosen=actor.index;break; }
+                if (sly3::mesh::FocusActors(scene,psw->filter,chosen)) BuildSceneGpu(scene);
+            }
             // the light contexts' positions: each entry's root object (0x1F2500: the top without a parent)
             auto posLightOf = [&](size_t k) {
                 const ALO* proot = apalo[k];
@@ -2964,6 +3007,8 @@ int RunGame(const GAMEOPTS& go)
 #endif
             // Align glare and shaft cross-sections with the final view, including
             // the editor camera, while light origins stay on the authored lenses.
+            if (!scene.modelActors.empty() && cstep>0 && !g_transition.fPending && !FMenuShown())
+                sly3::mesh::AnimateCoats(scene,cam.pos,g_clock.dt*float(cstep),frame);
             const sly3::ModVehicleHeadlightDrawScope drawVehicleHeadlights(scene, psw.get(), cam.pos);
             {
                 void PlaceSkiesAtCamera(SCENE& scene, const std::vector<ALO*>& apalo, const glm::vec3& posCam);   // sky.cpp

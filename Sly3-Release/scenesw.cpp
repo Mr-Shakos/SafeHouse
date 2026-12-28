@@ -545,6 +545,8 @@ constexpr int kCidAloFirst3 = 0x2F, kCidAloEnd3 = 0x82;
 int CBuildSceneFromSw(SW* psw, SCENE& scene, std::vector<ALO*>* papalo, const std::unordered_set<const ALO*>* psetHave)
 {
     int c = 0;
+    std::vector<sly3::mesh::Placement> visual;
+    const bool useModels = sly3::mesh::Active();
     std::vector<ALO*> apaloPc;   // (PC addition, debug menu only: a guest character's objects last, pccharacter.h)
     AppendPcCharSceneAlos(apaloPc);
     const std::vector<LO*> aploPc(apaloPc.begin(), apaloPc.end());
@@ -577,16 +579,37 @@ int CBuildSceneFromSw(SW* psw, SCENE& scene, std::vector<ALO*>* papalo, const st
             const bool needLitClone = fLit && palo->Cid() != S3CID(0x69) && palo->pglobset.use_count() > 1;
             sgs.pglobset = palo->pglobset;
             // Trails and ropes write new vertices to the live ALO each frame.
-            if (sly3::mesh::Active() && palo->Cid()!=S3CID(0x69) &&
+            if (useModels && palo->Cid()!=S3CID(0x69) &&
                 !(palo->pcls && palo->pcls->PfnOrig(15)==0x1E9858))
-                sly3::mesh::Place(sgs.pglobset,psw->filter,palo->oid,scene.modelBytes);
-            if (needLitClone && sgs.pglobset == palo->pglobset)
+            {
+                if (sly3::mesh::DeferActor(*sgs.pglobset,palo->oid,psw->filter)) {
+                    scene.modelActors.push_back({scene.aglobset.size(),{},false});
+                    if (needLitClone) sgs.pglobset=std::make_shared<GLOBSET>(*sgs.pglobset);
+                } else visual.push_back({sgs.pglobset,scene.aglobset.size(),palo->oid,!fLit,needLitClone});
+            }
+            else if (needLitClone)
                 sgs.pglobset = std::make_shared<GLOBSET>(*palo->pglobset);
             PlaceGlobset(palo, sgs);
             scene.aglobset.push_back(std::move(sgs));
             if (papalo) papalo->push_back(palo);
             ++c;
         }
+    // Place actors and compute their bone matrices in the original order.
+    // The visual replacements preserve the group and bone indices. No
+    // renderer or light bake reads the scene until the batch is complete.
+    if (!visual.empty()) {
+        auto used=scene.modelBytes+scene.modelActorBytes;
+        sly3::mesh::Place(visual,psw->filter,used,
+                         scene.modelActors.empty()?sly3::mesh::Pass::All:sly3::mesh::Pass::Environment);
+        scene.modelBytes=used-scene.modelActorBytes;
+        for (auto& item:visual) {
+            auto& target=scene.aglobset[item.index].pglobset;
+            if (item.copyLit && item.geometry==target)
+                target=std::make_shared<GLOBSET>(*target);
+            else
+                target=std::move(item.geometry);
+        }
+    }
     return c;
 }
 

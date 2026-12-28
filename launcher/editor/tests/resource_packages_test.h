@@ -67,6 +67,43 @@ std::vector<Entry> makeMeshes(const std::string& id,const std::string& version,
     return {{path,bytes},{"SHA256SUMS",sums},{"mod.json",doc.dump()}};
 }
 
+// Two regional source records share one indexed, independently verified model.
+std::string testQuad() {
+    // One four-corner section and two triangles. Each corner keeps a distinct
+    // barycentric reference and the same unit normal.
+    std::string bytes(16+4*28+6*2,'\0');
+    bytes[2]=4; bytes[3]=4; bytes[4]=3; bytes[8]=2; bytes[12]=4;
+    for (unsigned i=0;i<4;i++) {
+        const auto start=16+28*i;
+        bytes[start]=char(i);
+        if (i%2) { bytes[start+10]=char(128);bytes[start+11]=63; }
+        if (i>=2) { bytes[start+14]=char(128);bytes[start+15]=63; }
+        bytes[start+24]=char(255); bytes[start+25]=127;
+    }
+    const unsigned refs[]={0,1,2,2,1,3};
+    for (unsigned i=0;i<6;i++) bytes[128+2*i]=char(refs[i]);
+    return bytes;
+}
+
+std::vector<Entry> makePagedMeshes(const std::string& page=testQuad()) {
+    std::string bytes(160,'\0');
+    bytes.replace(0,6,"SHMESH");
+    bytes[6]=2; bytes[8]=2; bytes[16]=1;
+    for (unsigned i=0;i<2;++i) {
+        const unsigned off=32+64*i;
+        bytes[off]=char(i+1); bytes[off+32]=16;
+        bytes[off+40]=1; bytes[off+44]=char(page.size());
+        bytes[off+48]=char(i+1); bytes[off+49]=3; bytes[off+50]=2; bytes[off+51]=4;
+    }
+    const std::string name="ResourcePacks/roof/Meshes.bin",part="ResourcePacks/roof/Meshes/1.bin";
+    const auto index=res::digest(bytes)+"  "+name+"\n"+res::digest(page)+"  "+part+"\n";
+    res::Json doc={{"format","safehouse-mod"},{"format_version",1},{"id","roof"},{"game","sly3"},
+                   {"regions",{"Europe","USA"}},{"version","3.0.0"},
+                   {"resource_pack",{{"format",3},{"meshes",2},{"pages",1},{"index_sha256",res::digest(index)}}}};
+    // The Studio streaming writer produces the individual pages first.
+    return {{part,page},{name,bytes},{"mod.json",doc.dump()},{"SHA256SUMS",index}};
+}
+
 void meshPackages(const World& world) {
     const auto dir=world.root/"mesh-tests";
     fs::create_directory(dir);
@@ -217,6 +254,75 @@ void meshPackages(const World& world) {
     check(!fs::exists(live) && !fs::exists(previous) && res::readMeshSelection(read(prefs)).id.empty() &&
           read(root/".slyforge/resource-pack.json")==textures && read(root/".slyforge/shader-engine.json")==shader &&
           slyforge::packs::selectedResources(root)==root/"ResourcePacks/brick","mesh removal affected another selection");
+
+    const auto shared=makePagedMeshes();
+    const auto page=live/"Meshes/1.bin";
+    const auto quad=testQuad();
+    // A valid close-up coat and malformed copies with matching receipts.
+    std::string comb=quad;
+    comb[4]=7;
+    comb.resize(188,'\0');
+    comb[140]=1;                      // one guide follows the triangle table
+    comb[168]=char(255);comb[169]=127;// surface normal, +Z
+    comb[170]=1;                      // zone
+    comb[172]=char(255);comb[173]=127;// tangent, +X
+    comb[179]=10;                     // width
+    comb[182]=char(128);comb[183]=63; // length
+    check(sly3::mesh::wire::patches(comb,2,4,true) &&
+          !sly3::mesh::wire::patches(comb,2,4,false),"coat revision mismatch");
+    for (auto i:{140,168,170,172,179,182,184}) {
+        auto wrong=comb;
+        if (i==184) wrong[i]=2;
+        else { wrong[i]=0; if (i==168 || i==172 || i==182) wrong[i+1]=0; }
+        write(w.archive,zipOf(makePagedMeshes(wrong)));
+        reject([&]{ apply(review()); },"invalid hair attachment admitted");
+        check(!fs::exists(live) && res::meshChoice(root).empty(),"failed coat became active");
+    }
+    for (unsigned i:{12u,128u,130u,138u}) {
+        auto wrongPage=quad;
+        // A missing corner, an unexpected first reference, a collapsed
+        // triangle or a reference to a non-existent corner.
+        wrongPage[i]=i==130?0:char(5);
+        write(w.archive,zipOf(makePagedMeshes(wrongPage)));
+        reject([&]{ apply(review()); },"broken geometry passed through matching checksums");
+        check(!fs::exists(live) && res::meshChoice(root).empty(),"failed import became active");
+    }
+    auto broken=shared;
+    broken.front().data[16]^=1;
+    write(w.archive,zipOf(broken));
+    reject([&]{apply(review());},"model page digest unchecked");
+    for (const char* alias:{"01.bin","1.BIN","../1.bin","2.bin"}) {
+        broken=shared;
+        broken.front().name="ResourcePacks/roof/Meshes/"+std::string(alias);
+        write(w.archive,zipOf(broken));
+        reject([&]{apply(review());},"unlisted model page accepted");
+    }
+    write(w.archive,first);
+    apply(review());
+    write(w.archive,zipOf(shared));
+    apply(review("Europe"));
+    check(review().same && read(page)==quad && read(previous/"Meshes.bin")==validMeshBytes(),
+          "a paged upgrade dropped its original copy");
+    for (const char* region:{"pal","usa"}) {
+        const auto active=::sly3::mesh::Load(root,region);
+        check(active.capabilities.maxQuality==4 && active.pages.size()==1 &&
+              ::sly3::mesh::ReadPage(active,1)==quad,"shared regional page unavailable");
+        auto edited=quad;
+        edited[16]^=1;
+        write(page,edited);
+        reject([&]{(void)::sly3::mesh::ReadPage(active,1);},"modified model page rendered");
+        reject([&]{apply(res::reviewChange(root,"roof",res::Action::Remove));},"modified model page lost");
+        check(read(page)==edited && res::meshChoice(root)=="roof","edited pack was not preserved");
+        write(page,quad);
+    }
+    apply(res::reviewChange(root,"roof",res::Action::Restore));
+    check(!fs::exists(page) && read(previous/"Meshes/1.bin")==quad,"model data lost on rollback");
+    apply(res::reviewChange(root,"roof",res::Action::Restore));
+    check(read(page)==quad && res::meshChoice(root)=="roof","model pages not restored");
+    apply(res::reviewChange(root,"roof",res::Action::Remove));
+    check(!fs::exists(live) && !fs::exists(previous) && res::meshChoice(root).empty() &&
+          read(root/".slyforge/resource-pack.json")==textures && read(root/".slyforge/shader-engine.json")==shader,
+          "paged removal affected another selection");
 }
 
 void resourcePackages(const World& world) {

@@ -4,6 +4,7 @@
 
 #include "../../Sly3-Release/mesh_refine.h"
 #include "../../Sly3-Release/mesh_border.h"
+#include "../../Sly3-Release/mesh_fiber.h"
 
 namespace sly3::mesh::test {
 
@@ -245,10 +246,45 @@ inline bool RefineChecks() {
     set.aglob.push_back(box);
     if (border_detail::match(set)[0]!=4) return fail(__LINE__);
     bool cap=false;
-    const auto border=border_detail::make(ink,box,nullptr,1u<<20,cap,13*8);
+    const auto border=border_detail::make(ink,box,nullptr,1u<<20,cap,13*4);
     if (cap || !border || border->stock.count!=1 || border->close.first!=1 ||
         border->close.count!=12 || border->points.size()!=48) return fail(__LINE__);
-    if (border_detail::make(ink,box,nullptr,1u<<20,cap,12*8) || !cap) return fail(__LINE__);
+    if (border->skinned || border_detail::make(ink,box,nullptr,1u<<20,cap,12*4) || !cap) return fail(__LINE__);
+    ink.cbone=box.cbone=1;
+    cap=false;
+    const auto skin=border_detail::make(ink,box,nullptr,1u<<20,cap,13*8);
+    if (cap || !skin || !skin->skinned || skin->points.size()!=48 ||
+        border_detail::make(ink,box,nullptr,1u<<20,cap,12*8) || !cap) return fail(__LINE__);
+    {
+        // A guide is attached at both base vertices, including under lateral
+        // shocks. No drift in a static pose, no response while paused, no
+        // attraction across a teleport, and no camera-dependent phase.
+        coat::Response response;
+        const auto zero=glm::vec3(0.f);
+        constexpr float step=1.f/60.f;
+        if (response.step(zero,1.f,step)!=zero) return fail(__LINE__);
+        const auto atRest=glm::vec3(.8f,0.f,0.f);
+        const auto lag=response.step(atRest,1.f,step);
+        if (!(lag.x<-.001f && glm::length(lag)<=.2101f) ||
+            response.step(atRest,1.f,0.f)!=lag) return fail(__LINE__);
+        for (unsigned j=0;j<90;++j) response.step(atRest,1.f,step);
+        if (glm::length(response.bend)>1.e-5f ||
+            response.step(glm::vec3(1000.f),1.f,step)!=zero) return fail(__LINE__);
+        coat::Strand hair;
+        hair.axis={1,0,0}; hair.normal={0,0,1}; hair.side={0,-1,0};
+        hair.width=.08f; hair.length=hair.flex=1.f; hair.loft=.1f;
+        std::array<VTXGLOB,7> sample{};
+        hair.pose(sample,zero);
+        const auto tips=sample[6].pos;
+        const auto anchored=sample[0].pos;
+        hair.pose(sample,{0,.2f,-1.f});
+        if (sample[0].pos!=anchored || sample[6].pos==tips ||
+            sample[6].pos.z<0.f || std::abs(glm::length(sample[6].pos)-1.f)>1.e-5f ||
+            (coat::tint(0x80776f31u,.7f)>>24)!=128) return fail(__LINE__);
+        for (unsigned i=0;i<5;++i)
+            if (!(glm::length(glm::cross(sample[i+1].pos-sample[i].pos,sample[i+2].pos-sample[i].pos))>1.e-5f))
+                return fail(__LINE__);
+    }
     return true;
 }
 } // namespace sly3::mesh::test

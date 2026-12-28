@@ -156,22 +156,33 @@ inline bool append(Border& result,Range& range,const GLOB& body,
     return range.count>0;
 }
 
-constexpr size_t edgeBytes=4*(2*sizeof(Border::Point)+2*(2*sizeof(glm::vec4)+sizeof(glm::uvec4)));
+constexpr size_t edgeBytes(bool skinned) {
+    // Includes both the CPU and staging copies. In the rigid shader path
+    // PosWorld exits before the vertex weights are fetched.
+    return 4*(2*sizeof(Border::Point)+2*(sizeof(glm::vec4)+
+              (skinned ? sizeof(glm::vec4)+sizeof(glm::uvec4) : 0u)));
+}
 inline std::shared_ptr<Border> make(const GLOB& cel,const GLOB& body,
-                                    const Range* mid,size_t remaining,bool& capacity,size_t texels=0) {
-    if (remaining<=sizeof(Border)+edgeBytes) { capacity=true;return {}; }
+                                    const Range* mid,size_t remaining,bool& capacity,size_t texels=0,
+                                    const Range* surfaceOnly=nullptr) {
+    const bool skinned=!body.abone.empty() || body.cbone>0 || !cel.abone.empty() ||
+                       cel.cbone>0 || body.iglobTemplate>=0 || cel.iglobTemplate>=0;
+    const size_t cost=edgeBytes(skinned);
+    if (remaining<sizeof(Border)+cost) { capacity=true;return {}; }
     auto border=std::make_shared<Border>();
-    size_t maxEdges=std::min<size_t>(65536,(remaining-sizeof(Border))/edgeBytes);
+    border->skinned=skinned;
+    size_t maxEdges=std::min<size_t>(65536,(remaining-sizeof(Border))/cost);
     for (const auto& s:cel.asubcel) border->stock.count+=uint32_t(s.aedge.size()/4);
     if (!border->stock.count || !maxEdges) return {};
     if (texels) {
-        // Four edge vertices, each with a weight vector and a bone vector.
-        // Reserve both buffers even for rigid draws to avoid a partial bind.
-        if (border->stock.count>=texels/8) { capacity=true;return {}; }
-        maxEdges=std::min(maxEdges,texels/8-border->stock.count);
+        // The native skin stream stays intact, including on rigid draws.
+        const size_t stride=skinned?8u:4u;
+        if (border->stock.count>texels/8 || border->stock.count>=texels/stride)
+            { capacity=true;return {}; }
+        maxEdges=std::min(maxEdges,texels/stride-border->stock.count);
     }
     if (mid && !append(*border,border->hd,body,mid,maxEdges,capacity)) return {};
-    if (!append(*border,border->close,body,nullptr,maxEdges,capacity)) return {};
+    if (!append(*border,border->close,body,surfaceOnly,maxEdges,capacity)) return {};
     if (!mid) border->hd=border->close;
     return border;
 }

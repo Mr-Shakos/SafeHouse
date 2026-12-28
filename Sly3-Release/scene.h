@@ -93,7 +93,14 @@ struct SCENE
     int nForeground = -1;   // 0: no entry has fForeground (kept by the game loop: the frame need not look through them); -1: not known
     int cblockShd = 0, cblockBulk = 0, cfail = 0;
     std::vector<std::shared_ptr<SCREENOBJ>> aso;   // the screen objects (HUD / menus / fonts)
-    size_t modelBytes = 0;                       // incremental geometry in this scene, including live LODs
+    size_t modelBytes = 0;                       // geometry that stays with the scene
+    struct ModelActor {
+        size_t index;
+        std::shared_ptr<GLOBSET> original;        // exactly the stock set for this placement
+        bool tried=false;
+    };
+    std::vector<ModelActor> modelActors;
+    size_t modelActorBytes=0, modelFocus=size_t(-1);
 };
 
 // Loads every texture block and glob of the world through its parse map; checks each block ends exactly where
