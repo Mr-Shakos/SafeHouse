@@ -91,6 +91,7 @@ struct SUBGLOB
     int ibatch = 0;
     uint32_t ivtxFirst = 0;         // first strip vertex in GLOB::avtx
     uint32_t cvtx = 0;
+    uint32_t cvtxBase = 0;          // original lighting sample count, zero when no extra ranges
     uint32_t firstIndex = 0;        // triangles in GLOB::aindex
     uint32_t indexCount = 0;
     uint32_t ishdFile = 0;          // shader index in the owning group's Graphics.bin
@@ -156,6 +157,7 @@ struct WRBG
     bool fInside = false;            // +0x1C (Sly 3): its object under the WR's anchor (0x2896D0)
 };
 
+namespace sly3::mesh { struct Detail; }
 struct GLOB
 {
     MESHK meshk = MESHK_Strips;     // hdr+3
@@ -224,6 +226,10 @@ struct GLOB
     mutable const VTXGLOB* pvtxLitKey = nullptr;
     mutable size_t cvtxLitKey = 0;
     mutable bool fLitKey = false;
+    // Slot 0 is stock. Extra draw ranges only exist on a scene's private
+    // visual copy. The ALO, collision, original lighting and rig stay intact.
+    uint32_t meshSlot = 0;
+    std::shared_ptr<const sly3::mesh::Detail> meshDetail;
 };
 
 // Whether any of the glob's vertices is lit at run time (VTXGLOB::fUnbaked), kept per vertex array: the flags are set
@@ -256,6 +262,7 @@ struct GLOBSPHERE
 
 struct GLOBSET
 {
+    bool fMeshVisual = false;           // private visual copy, never owned by an ALO
     ALO* palo = nullptr;
     bool fNoDraw = false;               // first byte: no draw records
     glm::vec3 posCenter{0.0f};

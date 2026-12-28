@@ -14,12 +14,18 @@
 namespace cane::ui {
 namespace packsui = mods::resource;
 
-inline std::string resourceError(const std::exception& e) {
+inline std::string resourceError(const std::exception& e, bool mesh=false) {
     const std::string_view reason=e.what();
     if (reason=="Cancelled") return tr("Cancelled");
+    if (reason=="This folder already contains a different pack.") return tr("This folder already contains a different pack.");
+    if (mesh) {
+        if (reason=="Select a newer pack version.") return tr("Choose a newer version of this 3D model pack.");
+        if (reason==packsui::changed) return tr("The 3D model pack changed. Your files have been kept.");
+        if (reason=="Not enough free space for this resource pack.") return tr("Not enough free space for this 3D model pack.");
+        return trf("Cannot use this 3D model pack: %s",e.what());
+    }
     if (reason=="Select a newer pack version.") return tr("Choose a newer version of this resource pack.");
     if (reason==packsui::changed) return tr("The resource pack was changed. Your files have been kept.");
-    if (reason=="This folder already contains a different pack.") return tr("This folder already contains a different pack.");
     if (reason=="Not enough free space for this resource pack.") return tr("Not enough free space for this resource pack.");
     return trf("Cannot use this resource pack: %s",e.what());
 }
@@ -33,7 +39,9 @@ inline bool supportsPackShaders() {
 }
 
 inline void resourceDependency(const packsui::Info& info,bool enabled) {
-    if (!slyforge::packs::materialAtlasShader || !modguest::supported())
+    if (info.mesh())
+        caption(tr("No texture pack or shader is needed. The Low preset always uses the original models."),color::text2);
+    else if (!slyforge::packs::materialAtlasShader || !modguest::supported())
         textWrapped(tr("HD textures only. This build cannot load materials or shaders."),fonts().body,color::warning);
     else if (!info.preset.empty() && !supportsPackShaders())
         textWrapped(tr("HD textures and materials work here. The included shader requires SafeHouse for Windows."),fonts().body,color::text2);
@@ -52,7 +60,7 @@ class ResourceDialog {
     std::optional<Review> item;
     std::shared_ptr<Progress> progress;
     std::future<void> worker;
-    bool pending=false, textures=true, shader=false;
+    bool pending=false, usePack=true, shader=false;
     std::string error;
 public:
     bool active() const { return item.has_value(); }
@@ -60,13 +68,17 @@ public:
     ~ResourceDialog() { if (progress) progress->cancel=true; }
 
     void open(Review review, const fs::path& mods) {
-        textures=true;
+        usePack=true;
         shader=false;
-        if (review.current) {
+        if (review.info.mesh()) {
+            // A fresh install must not replace another selection. Updates and
+            // restores inherit the user's choice, including an inactive pack.
+            usePack=review.current && review.action!=Action::Remove && packsui::meshChoice(mods)==review.info.id;
+        } else if (review.current) {
             slyforge::packs::Library lib;
             lib.root=mods;
             lib.resources=true;
-            textures=lib.selection().id==review.info.id;
+            usePack=lib.selection().id==review.info.id;
             if (review.samePreset && supportsPackShaders()) {
                 lib.resources=false;
                 shader=lib.selection().id==review.info.preset;
@@ -88,14 +100,20 @@ public:
         const auto& r=*item;
         const bool remove=r.action==Action::Remove;
         const bool restore=r.action==Action::Restore;
-        const char* action=remove?tr("Remove resource pack"):restore?tr("Restore previous version"):
-            r.current?tr("Update resource pack"):tr("Install resource pack");
+        const bool mesh=r.info.mesh();
+        const char* action=restore ? tr("Restore previous version") :
+            remove ? (mesh ? tr("Remove 3D model pack") : tr("Remove resource pack")) :
+            r.current ? (mesh ? tr("Update 3D model pack") : tr("Update resource pack")) :
+            (mesh ? tr("Install 3D model pack") : tr("Install resource pack"));
         const auto title=std::string(action)+"###resource-review";
         if (pending) { ImGui::OpenPopup(title.c_str()); pending=false; }
         auto* viewport=ImGui::GetMainViewport();
-        ImGui::SetNextWindowPos(viewport->GetWorkCenter(),ImGuiCond_Always,{.5f,.5f});
+        auto center=viewport->GetWorkCenter();
+        if (mesh) center.y=ImGui::GetWindowPos().y+ImGui::GetWindowHeight()*.5f;
+        const float maxHeight=mesh ? ImGui::GetWindowHeight()-px(20) : viewport->WorkSize.y-px(32);
+        ImGui::SetNextWindowPos(center,ImGuiCond_Always,{.5f,.5f});
         ImGui::SetNextWindowSize({std::min(px(610),viewport->WorkSize.x-px(24)),
-                                  std::min(px(remove?352:510),viewport->WorkSize.y-px(32))});
+                                  std::min(px(remove?352:mesh?420:510),maxHeight)});
         ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding,px(12));
         ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize,px(1));
         const bool visible=ImGui::BeginPopupModal(title.c_str(),nullptr,ImGuiWindowFlags_NoSavedSettings|
@@ -107,12 +125,13 @@ public:
             try {
                 worker.get();
                 if (!r.same) {
-                    status=remove?tr("Resource pack removed."):restore?tr("Previous version restored."):
-                        tr("Resource pack installed. Restart Sly 3 to apply changes.");
+                    status=restore ? tr("Previous version restored.") :
+                        remove ? (mesh ? tr("3D model pack removed.") : tr("Resource pack removed.")) :
+                        (mesh ? tr("3D model pack installed.") : tr("Resource pack installed. Restart Sly 3 to apply changes."));
                     done=dismiss=true;
                 }
             } catch (const std::exception& e) {
-                error=resourceError(e);
+                error=resourceError(e,mesh);
             }
             progress.reset();
         }
@@ -137,7 +156,9 @@ public:
         if (!info.author.empty()) version+="  ·  "+info.author;
         caption(version.c_str());
         gap(5);
-        textWrapped(trf("Textures %u · Material maps %u",info.textures,info.materials).c_str(),fonts().body,color::text);
+        const auto counts=mesh ? trf("Model rules: %u",info.meshes) :
+            trf("Textures %u · Material maps %u",info.textures,info.materials);
+        textWrapped(counts.c_str(),fonts().body,color::text);
         if (!remove && !restore && !r.same) {
             const auto space=trf("%.2f GB",std::ceil(double(r.bytes+(16ull<<20))/1.e7)/100.);
             caption(trf("Required space: %s",space.c_str()).c_str(),color::text2);
@@ -150,7 +171,8 @@ public:
             const auto total=progress->total.load();
             textWrapped(r.same ? tr("Checking the installed version…") :
                         phase==Progress::Phase::Installing ? tr("Finishing installation…") :
-                        phase==Progress::Phase::Checking ? tr("Checking files…") : tr("Installing textures…"),fonts().tab,color::text);
+                        phase==Progress::Phase::Checking ? tr("Checking files…") :
+                        mesh ? tr("Installing…") : tr("Installing textures…"),fonts().tab,color::text);
             const auto files=progress->fileCount.load();
             if (files && phase!=Progress::Phase::Installing) {
                 const auto fraction=std::min(1.0, total ? double(progress->bytes.load())/double(total) :
@@ -164,17 +186,19 @@ public:
                 caption(percent,color::text);
             }
         } else if (remove) {
-            textWrapped(tr("Only this resource pack, its included shader and its backup will be removed."),fonts().body,color::warning);
+            textWrapped(mesh ? tr("Only this 3D model pack and its backup will be removed.") :
+                        tr("Only this resource pack, its included shader and its backup will be removed."),fonts().body,color::warning);
         } else if (r.same) {
             textWrapped(tr("This version is already installed."),fonts().body,color::text);
         } else if (!dismiss) {
             if (r.current && !restore) caption(tr("The previous version will remain available."));
-            toggleRow(tr("Use these textures"),&textures,nullptr,px(45));
-            if (!info.preset.empty() && supportsPackShaders() && enabled) {
+            toggleRow(mesh ? tr("Use these models") : tr("Use these textures"),&usePack,nullptr,px(45));
+            if (!mesh && !info.preset.empty() && supportsPackShaders() && enabled) {
                 toggleRow(tr("Use the included shader"),&shader,slyforge::packs::title(info.preset).c_str());
                 textWrapped(tr("Only enable shaders from a source you trust."),fonts().caption,color::warning);
             } else resourceDependency(info,enabled);
-            textWrapped(slyforge::packs::labels(l10n::current()).restart,fonts().caption,color::text2);
+            caption(mesh ? tr("Changes apply the next time you start the game.") :
+                    slyforge::packs::labels(l10n::current()).restart,color::text2);
         }
         endCard();
         const ImVec2 size{stacked?width:0.f,controlHeight()};
@@ -190,7 +214,7 @@ public:
                 if (!stacked) ImGui::SameLine(0,px(8));
                 if (button(action,remove?Tone::Danger:Tone::Primary,size) && !dismiss) {
                     progress=std::make_shared<Progress>();
-                    worker=std::async(std::launch::async,[mods,review=r,p=progress,use=textures,effect=shader&&enabled] {
+                    worker=std::async(std::launch::async,[mods,review=r,p=progress,use=usePack,effect=!mesh&&shader&&enabled] {
                         packsui::apply(mods,review,*p,use,effect);
                     });
                 }

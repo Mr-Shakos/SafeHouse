@@ -32,6 +32,31 @@ inline std::optional<Info> installed(const fs::path& root, const std::string& id
     return info;
 }
 
+constexpr auto meshPreference="mesh-pack.json";
+inline constexpr const char* preferenceNames[]={"resource-pack.json","shader-engine.json",meshPreference};
+struct MeshSelection {
+    std::string id, identity;
+};
+inline MeshSelection readMeshSelection(const std::string& bytes) {
+    const auto doc=parse(bytes,true);
+    MeshSelection s{doc.at("selected").get<std::string>(),doc.at("identity").get<std::string>()};
+    require(doc.size()==2 && ((s.id.empty() && s.identity.empty()) ||
+            (validName(s.id) && lowercaseHash(s.identity))), "Invalid mesh pack choice.");
+    return s;
+}
+inline std::string meshSettings(const Info* info) {
+    return Json{{"selected",info?info->id:""},{"identity",info?info->identity:""}}.dump();
+}
+inline std::string meshChoice(const fs::path& root) {
+    if (root.empty()) return {};
+    const auto path=root/".slyforge"/meshPreference;
+    if (!occupied(path)) return {};
+    const auto choice=readMeshSelection(receipt(path,512));
+    if (choice.id.empty()) return {};
+    const auto info=installed(root,choice.id);
+    return info && info->mesh() && info->identity==choice.identity ? choice.id : std::string{};
+}
+
 enum class Action { Install, Restore, Remove };
 struct Review {
     Action action = Action::Install;
@@ -102,6 +127,8 @@ inline Review reviewInstall(zip::Contents& c, const fs::path& file, const fs::pa
         r.current=installed(root,r.info.id);
         r.previous=installed(backup(root,r.info.id),r.info.id);
         if (r.current) {
+            require(r.current->mesh()==r.info.mesh() && (!r.previous || r.previous->mesh()==r.info.mesh()),
+                    "This folder already contains a different pack.");
             require(r.current->preset==r.info.preset, "A new pack must keep the previous shader name.");
             r.same=r.info.identity==r.current->identity;
             require(r.same || compareVersions(r.info.version,r.current->version)>0, "Select a newer pack version.");
@@ -129,6 +156,7 @@ inline Review reviewChange(const fs::path& mods, const std::string& id, Action a
     r.current=installed(root,id);
     r.previous=installed(backup(root,id),id);
     require(r.current && (action==Action::Remove || (action==Action::Restore && r.previous)), "No matching resource pack.");
+    require(!r.previous || r.current->mesh()==r.previous->mesh(), "This folder already contains a different pack.");
     r.info=action==Action::Restore ? *r.previous : *r.current;
     if (action==Action::Restore && !r.info.preset.empty() && r.info.preset==r.current->preset) {
         const auto f=r.info.fragment();
@@ -142,7 +170,7 @@ inline void verifyInstalled(const fs::path& root, const Info& info, Progress& pr
     // Refuse to retire modified packs, arbitrary additional files, links and
     // extra directories. The two small receipts are bound to the reviewed id.
     const auto dir=root/info.resources();
-    auto entries=readIndex(info,receipt(dir/indexName,indexLimit));
+    auto entries=readIndex(info,receipt(dir/indexName,info.mesh()?meshIndexLimit:indexLimit));
     entries.emplace(info.resources()+"/"+kManifestName,info.identity);
     entries.emplace(info.resources()+"/"+indexName,info.indexHash);
     if (!info.preset.empty()) entries.emplace(info.shader()+"/.resource-owner",digest(info.identity));
@@ -158,15 +186,17 @@ inline void verifyInstalled(const fs::path& root, const Info& info, Progress& pr
             progress.check();
             auto path=entry.path();
             if (packs::plain(path,true)) {
-                require(path==dir/"Textures" || (info.materials && path==dir/"Materials"),changed);
+                require(!info.mesh() && (path==dir/"Textures" || (info.materials && path==dir/"Materials")),changed);
                 continue;
             }
             auto it=entries.find(portable(path.lexically_relative(root)));
             require(it!=entries.end() && packs::plain(path,false) && fs::hard_link_count(path)==1 &&
                     fs::file_size(path)<=layerLimit,changed);
-            const auto signature=hashFile(path,[&]{return progress.cancel.load();});
+            if (info.mesh() && it->first==info.geometry())
+                validateMesh(info,receipt(path,meshLimit),it->second);
+            else
+                require(hashFile(path,[&]{return progress.cancel.load();})==it->second,changed);
             progress.check();
-            require(signature==it->second,changed);
             entries.erase(it);
             ++progress.files;
         }
@@ -212,7 +242,9 @@ struct Transaction {
         // become visible. Publish the user's choices last, under the same
         // journal as the files. A restart can reverse either half.
         std::vector<Move> settings;
-        for (const char* name : {"resource-pack.json","shader-engine.json"}) {
+        require(!plan.contains(meshPreference) || (preset.empty() && !plan.contains("resource-pack.json") &&
+                !plan.contains("shader-engine.json")), "Invalid mesh pack transaction.");
+        for (const char* name : preferenceNames) {
             if (!plan.contains(name)) continue;
             const auto priorHash=plan.at(name).at("before").get<std::string>();
             const auto nextHash=plan.at(name).at("after").get<std::string>();
@@ -297,6 +329,29 @@ inline void recover(const fs::path& mods) {
     recoverLocked(root);
 }
 
+inline void selectMesh(const fs::path& mods,const std::string& id) {
+    require(!mods.empty() && (id.empty() || validName(id)), "Invalid mesh pack choice.");
+    if (id.empty() && !occupied(mods)) return;
+    const auto root=absoluteRoot(mods);
+    FileLock lock(lockPath(root));
+    recoverLocked(root);
+    const auto path=root/".slyforge"/meshPreference;
+    const bool exists=occupied(path);
+    const auto old=exists?receipt(path,512):std::string{};
+    if (exists) readMeshSelection(old);
+    std::optional<Info> selected;
+    if (!id.empty()) {
+        selected=installed(root,id);
+        require(selected && selected->mesh(), "No matching mesh pack.");
+        Progress progress;
+        verifyInstalled(root,*selected,progress);
+    }
+    const auto data=meshSettings(selected ? &*selected : nullptr);
+    if (old==data || (!exists && id.empty())) return;
+    require(occupied(path)==exists && (!exists || old==receipt(path,512)),changed);
+    config::writeAtomic(path,data,true);
+}
+
 inline bool same(const std::optional<Info>& a,const std::optional<Info>& b) {
     return (!a && !b) || (a && b && a->identity==b->identity);
 }
@@ -332,8 +387,10 @@ inline void discardIndexed(const fs::path& base,const Info& info,const Index& in
         removeEmpty(base/info.shader());
     }
     const auto payload=base/info.resources();
-    removeEmpty(payload/"Textures");
-    removeEmpty(payload/"Materials");
+    if (!info.mesh()) {
+        removeEmpty(payload/"Textures");
+        removeEmpty(payload/"Materials");
+    }
     // Keep both receipts available across interruptions during payload cleanup.
     discardMatching(payload/indexName,info.indexHash,progress);
     discardMatching(payload/kManifestName,info.identity,progress);
@@ -350,7 +407,7 @@ inline void cleanCommitted(const Transaction& t, Progress& progress) {
     const auto op=Action(plan.at("action").get<int>());
     const auto marker=stage/".committed";
     require(!t.moves.empty() && plan.at("pending")==t.moves.size() &&
-            plan.size()==8u+plan.contains("resource-pack.json")+plan.contains("shader-engine.json") &&
+            plan.size()==8u+plan.contains("resource-pack.json")+plan.contains("shader-engine.json")+plan.contains(meshPreference) &&
             (op!=Action::Remove || plan.at("current")==plan.at("new")) && config::read(marker)==plan,changed);
     auto retire=[&](const fs::path& base,const std::string& owner) {
         const auto dir=base/"ResourcePacks"/id;
@@ -359,7 +416,7 @@ inline void cleanCommitted(const Transaction& t, Progress& progress) {
             const auto info=describe(receipt(dir/kManifestName,metadataLimit));
             require(info.id==id && info.identity==owner && info.preset==plan.at("preset").get<std::string>(),changed);
             if (occupied(dir/indexName)) {
-                const auto index=readIndex(info,receipt(dir/indexName,indexLimit));
+                const auto index=readIndex(info,receipt(dir/indexName,info.mesh()?meshIndexLimit:indexLimit));
                 if (!info.preset.empty() && occupied(base/info.fragment()))
                     require(receipt(base/info.shader()/".resource-owner",64)==owner,changed);
                 discardIndexed(base,info,index,progress);
@@ -369,7 +426,7 @@ inline void cleanCommitted(const Transaction& t, Progress& progress) {
     };
     if (op==Action::Remove) retire(stage/"old",plan.at("current").get<std::string>());
     if (op!=Action::Restore) retire(stage/"discard",plan.at("previous").get<std::string>());
-    for (const auto* key:{"resource-pack.json","shader-engine.json"})
+    for (const auto* key:preferenceNames)
         if (plan.contains(key)) discardMatching(stage/"old"/key,plan.at(key).at("before").get<std::string>(),progress);
     if (op==Action::Install) discardMatching(stage/".receiving",digest(plan.at("new").get<std::string>()),progress);
     for (const auto* key:{"new","old","discard"}) {
@@ -441,6 +498,19 @@ inline void reclaimIncoming(const fs::path& root,const Package& pack,Progress& p
     }
 }
 
+inline void stageMeshChoice(Json& plan,const fs::path& root,const fs::path& stage,
+                            const Info& info,bool enable) {
+    const auto path=root/".slyforge"/meshPreference;
+    const bool exists=occupied(path);
+    const auto old=exists?receipt(path,512):std::string{};
+    const auto choice=exists?readMeshSelection(old):MeshSelection{};
+    // Upgrades and restores keep the id, but must bind it to the new manifest.
+    if (enable ? choice.id==info.id && choice.identity==info.identity : choice.id!=info.id) return;
+    const auto data=meshSettings(enable?&info:nullptr);
+    config::writeAtomic(needFolder(stage,"choices")/meshPreference,data);
+    plan[meshPreference]={{"before",exists?digest(old):""},{"after",digest(data)}};
+}
+
 inline void stageChoice(Json& plan,const fs::path& root,const fs::path& stage,
                         bool resources,const std::string& id,bool enable) {
     if (id.empty()) return;
@@ -482,7 +552,7 @@ inline void apply(const fs::path& mods,const Review& r,Progress& progress,bool t
         const auto actual=installed(where,r.info.id);
         require(same(actual,expected),changed);
         if (actual) {
-            require(actual->preset==r.info.preset,changed);
+            require(actual->mesh()==r.info.mesh() && actual->preset==r.info.preset,changed);
         } else require(r.info.preset.empty() || !occupied(where/r.info.shader()),"This folder already contains a different pack.");
     };
     check(root,r.current);
@@ -518,8 +588,11 @@ inline void apply(const fs::path& mods,const Review& r,Progress& progress,bool t
     Json plan={{"id",r.info.id},{"preset",r.info.preset},{"action",int(r.action)},
                {"stage",portable(stage.filename())},{"new",r.info.identity},
                {"current",r.current?r.current->identity:""},{"previous",r.previous?r.previous->identity:""}};
-    stageChoice(plan,root,stage,true,r.info.id,textures && !remove);
-    stageChoice(plan,root,stage,false,r.info.preset,shader && !remove);
+    if (r.info.mesh()) stageMeshChoice(plan,root,stage,r.info,textures && !remove);
+    else {
+        stageChoice(plan,root,stage,true,r.info.id,textures && !remove);
+        stageChoice(plan,root,stage,false,r.info.preset,shader && !remove);
+    }
     Transaction t(root,std::move(plan));
     progress.phase=Progress::Phase::Installing;
     try {

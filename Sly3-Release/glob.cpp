@@ -6,6 +6,7 @@
 
 #include "fastpaths.h"
 #include "glob.h"
+#include "mesh3.h"
 #include "worldglobals.h"
 
 #include "loadtrace.h"
@@ -188,6 +189,7 @@ void LoadGlobSubmeshFromBrx(GLOBSET* pglobset, int iglobTemplate, bool fDraw, CB
         // The chain is duplicated and the 0x20 entries recoloured: native instances get their own vertex copy
         // only when they are recoloured.
         glob.avtx = tmpl.avtx;
+        glob.meshSlot = tmpl.meshSlot;
         glob.asubglob = tmpl.asubglob;
         glob.aindex = tmpl.aindex;
         for (const SUBGLOB& sub : glob.asubglob)
@@ -208,7 +210,7 @@ void LoadGlobSubmeshesFromBrx(GLOBSET* pglobset, int iglobTemplate, int csub, bo
 // mesh flags, S8 animation index (Sly 2: S16), the view-angle block, the colour sets (0x1929B0), the warp block
 // (flag 0x20; Sly 2: 4), a box (flag 8: 3 vectors, 0x195028), then the batches as Sly 2's (the bones are read by
 // LoadGlobsetFromBrx now).
-void LoadGlobMesh0FromBrx(GLOBSET* pglobset, int iglob, int csub, bool fDraw, CBinaryInputStream* pbis)
+void LoadGlobMesh0FromBrx(GLOBSET* pglobset, int iglob, int csub, bool fDraw, CBinaryInputStream* pbis, size_t source)
 {
     LOAD_SCOPE(0x18FF98, pbis);
     GLOB* pglob = &pglobset->aglob[size_t(iglob)];
@@ -366,6 +368,10 @@ void LoadGlobMesh0FromBrx(GLOBSET* pglobset, int iglob, int csub, bool fDraw, CB
     pglob->pidxtab = ptab;
     if (pglob->cbone) ++g_globstats.cskinned;
     BuildTriangles(pglob);
+    // Exclude the world's condition prefixes and trailing placements. The
+    // same rule never binds to an unrelated object with a reused ordinal.
+    if (source < pbis->m_ib && pbis->m_ib <= pbis->m_cb && pbis->m_pb)
+        pglob->meshSlot = sly3::mesh::Lookup(pbis->m_pb+source,pbis->m_ib-source);
     LoadGlobSubmeshesFromBrx(pglobset, iglob, csub, fDraw, pbis);
 }
 
@@ -513,7 +519,7 @@ void LoadGlobSpheresFromBrx(GLOBSET* pglobset, const std::vector<int>& mpiglob, 
 
 // orig3: 0x18FD10 (new in Sly 3: the mesh dispatcher; F32 uFog and S8 rtck (Sly 2 read them in LoadGlob's header),
 // then the mesh loader of the glob's type)
-void LoadGlobMeshFromBrx(GLOBSET* pglobset, int iglob, int csub, bool fDraw, CBinaryInputStream* pbis)
+void LoadGlobMeshFromBrx(GLOBSET* pglobset, int iglob, int csub, bool fDraw, CBinaryInputStream* pbis, size_t source=SIZE_MAX)
 {
     LOAD_SCOPE(0x18FD10, pbis);
     GLOB* pglob = &pglobset->aglob[size_t(iglob)];
@@ -521,7 +527,7 @@ void LoadGlobMeshFromBrx(GLOBSET* pglobset, int iglob, int csub, bool fDraw, CBi
     pglob->rtck = pbis->S8Read();
     switch (pglob->meshk)
     {
-    case MESHK_Strips: LoadGlobMesh0FromBrx(pglobset, iglob, csub, fDraw, pbis); break;
+    case MESHK_Strips: LoadGlobMesh0FromBrx(pglobset, iglob, csub, fDraw, pbis, source); break;
     case MESHK_CelBorder: LoadGlobMesh1FromBrx(pglobset, iglob, csub, fDraw, pbis); break;
     case MESHK_Effect: LoadGlobMesh2FromBrx(pglobset, iglob, csub, fDraw, pbis); break;
     case MESHK_Indexed: LoadGlobMesh3FromBrx(pglobset, iglob, csub, fDraw, pbis); break;
@@ -552,7 +558,7 @@ int LoadGlobsetKeyedFromBrx(GLOBSET* pglobset, int key, CBinaryInputStream* pbis
             continue;
         }
         if (paiglob) paiglob->push_back(i);   // (before the load: the caller keeps the glob without its mesh for the unload)
-        LoadGlobMeshFromBrx(pglobset, i, 0, glob.fDraw, pbis);
+        LoadGlobMeshFromBrx(pglobset, i, 0, glob.fDraw, pbis, pbis->m_ib);
         pglobset->aglob[size_t(i)].fNoMesh = false;
         if (static const bool s_f = std::getenv("SLY3_OUTFITPRINT") != nullptr; s_f)
             std::printf("outfit: glob %d n0 %d: its mesh streamed (%zu vertices)\n", i, key, pglobset->aglob[size_t(i)].avtx.size());
@@ -611,6 +617,7 @@ void LoadGlobsetFromBrx(GLOBSET* pglobset, ALO* palo, CBinaryInputStream* pbis)
         const int iglob = static_cast<int>(pglobset->aglob.size());
         pglobset->aglob.emplace_back();
         GLOB* pglob = &pglobset->aglob.back();
+        const auto source = pbis->m_ib;
         pglob->meshk = static_cast<MESHK>(pbis->S8Read());
         const int csub = pbis->U16Read();
         pglob->oidOwner = pbis->S16Read();
@@ -656,7 +663,7 @@ void LoadGlobsetFromBrx(GLOBSET* pglobset, ALO* palo, CBinaryInputStream* pbis)
             if (csub != 0) throw std::runtime_error("LoadGlob: a glob without a mesh has instances");
         }
         else
-            LoadGlobMeshFromBrx(pglobset, iglob, csub, fDraw, pbis);
+            LoadGlobMeshFromBrx(pglobset, iglob, csub, fDraw, pbis,source);
         for (int k = 0; k <= csub && j + k < cglobStream; ++k) mpiglob[size_t(j + k)] = iglob + k;
         j += csub;
     }

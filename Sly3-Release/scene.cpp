@@ -236,7 +236,9 @@ void ApproximateBakeLighting(SCENE& scene)
             for (const SUBGLOB& sub : glob.asubglob)
             {
                 if (!(sub.grf & 0x20) || !sub.pshd || (sub.pshd->shdk != 1 && sub.pshd->shdk != 7)) continue;
-                for (uint32_t k = 0; k < sub.cvtx; ++k)
+                // Additional detail levels must not bias the ambient estimate.
+                const auto sampleCount = sub.cvtxBase ? sub.cvtxBase : sub.cvtx;
+                for (uint32_t k = 0; k < sampleCount; ++k)
                 {
                     const VTXGLOB& v = glob.avtx[sub.ivtxFirst + k];
                     for (int c = 0; c < 3; ++c) sumA[c] += (v.rgbaA >> (8 * c)) & 0xFF;
@@ -604,6 +606,8 @@ void ApplyLighting(SCENE& scene, const LIGHTSET& lights)
                 glob.avtx = tmpl.avtx;
                 glob.aindex = tmpl.aindex;
                 glob.asubglob = tmpl.asubglob;
+                glob.meshDetail = tmpl.meshDetail;
+                glob.meshSlot = tmpl.meshSlot;
                 glob.grfMesh = tmpl.grfMesh;
             }
             if (!FGlobLit(glob)) continue;

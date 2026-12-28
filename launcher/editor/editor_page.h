@@ -12,6 +12,7 @@
 #include "mod_archive.h"
 #include "../../platform/sly3_mod_library.h"
 #include "mod_config_editor.h"
+#include "mesh_picker.h"
 #include "pack_picker.h"
 #include "mod_covers.h"
 #include "mod_play.h"
@@ -67,10 +68,10 @@ public:
     }
     void releaseGraphics() { m_modCovers.clear(); }
     bool processingImport() const {
-        return m_modImport.valid() || m_resources.busy() || m_sdk.busy() || m_refreshSdk;
+        return m_modImport.valid() || m_resources.busy() || m_meshPicker.busy() || m_sdk.busy() || m_refreshSdk;
     }
     bool importing() const {
-        return m_modPickerOpen || m_modImport.valid() || m_resources.active() || m_review.active() ||
+        return m_modPickerOpen || m_modImport.valid() || m_resources.active() || m_meshPicker.busy() || m_review.active() ||
                !m_dropped.empty() || (m_sdk.busy() && m_sdk.action()!=modsdk::Action::List);
     }
     void queueDrops(std::vector<std::string> files) {
@@ -299,6 +300,7 @@ private:
                     break;
                 }
             if (next(lang.resources)) m_picker.open(modsDir());
+            if (m_meshPicker.available() && next(tr("3D models"))) m_meshPicker.open(modsDir());
         }
         ImGui::EndDisabled();
         if (sly3() && !modguest::supported()) caption(tr("Mods with program code do not run on this device. Other mods do."));
@@ -306,14 +308,19 @@ private:
         else if (m_sdk.busy() && (m_sdk.action() == modsdk::Action::Import || m_sdk.action() == modsdk::Action::Approve))
             caption(tr("Importing mod package…"));
         else if (m_sdk.busy() && m_sdk.action() != modsdk::Action::List) caption("SlyForge…");
-        else if (m_packages.empty() && !m_activePack) caption(tr("No installed mod packages."));
+        else if (m_packages.empty() && !m_activePack && !(sly3() && m_meshPicker.available()))
+            caption(tr("No installed mod packages."));
         if (sly3() && m_mode==Mode::Sly3Mods) {
             if (m_activePack) {
                 const auto& lang=slyforge::packs::labels(l10n::current());
                 textWrapped((std::string(lang.resources)+"  ·  "+m_activePack->name+"  "+m_activePack->version).c_str(),
                             fonts().tab,color::text);
                 resourceDependency(*m_activePack,shaderEnabled);
-            } else if (m_status.empty() && !modBusy()) caption(dropHint());
+            }
+            if (const auto* model=m_meshPicker.current())
+                textWrapped((std::string(tr("3D models"))+"  ·  "+model->name+"  "+model->version).c_str(),
+                            fonts().tab,color::text);
+            else if (!m_activePack && m_status.empty() && !modBusy()) caption(dropHint());
         }
         if (sly3() && !m_status.empty()) textWrapped(m_status.c_str(),fonts().body,m_statusError?color::warning:color::text2);
         if (m_dropPaused && !m_dropped.empty()) {
@@ -340,6 +347,11 @@ private:
                 m_picker.saved=false;
                 m_status.clear();
                 refreshSelectedPack();
+            }
+            if (m_meshPicker.draw(modsDir(),m_resources)) {
+                m_statusError=false;
+                m_status=tr("Changes apply the next time you start the game.");
+                m_meshPicker.scan(modsDir());
             }
             if (m_resources.draw(modsDir(),shaderEnabled,m_status)) {
                 m_statusError=false;
@@ -735,7 +747,10 @@ private:
 
     static const char* modPickerTitle() { return tr("Choose a mod archive"); }
 
-    bool modBusy() const { return (sly3() && m_taskBusy) || m_modPickerOpen || m_modImport.valid() || m_sdk.busy() || m_resources.active(); }
+    bool modBusy() const {
+        return (sly3() && m_taskBusy) || m_modPickerOpen || m_modImport.valid() ||
+               m_sdk.busy() || m_resources.active() || m_meshPicker.busy();
+    }
 
     std::string sdkRegion() const {
         return m_inst.region.empty() ? m_backend.selectedRegion(m_game) : regionKey(m_inst.region);
@@ -846,7 +861,7 @@ private:
             } catch (const ResourceReady& ready) {
                 try { m_resources.open(ready.review,modsDir()); }
                 catch (const std::exception& e) {
-                    m_status=resourceError(e);
+                    m_status=resourceError(e,ready.review.info.mesh());
                     m_statusError=true;
                     m_dropPaused=!m_dropped.empty();
                 }
@@ -988,7 +1003,9 @@ private:
                 const auto path=slyforge::packs::selectedResources(modsDir());
                 if (!path.empty() && packsui::occupied(path/mods::kManifestName))
                     m_activePack=packsui::installed(modsDir(),packsui::portable(path.filename()));
+                if (m_activePack && m_activePack->mesh()) m_activePack.reset();
             } catch (const std::exception& e) { m_statusError=true; m_status=resourceError(e); }
+            m_meshPicker.scan(modsDir());
         }
     }
     void scanPackages() {
@@ -1114,6 +1131,7 @@ private:
     ModCoverCache m_modCovers;
     ModConfigEditor m_configEditor;
     PackPicker m_picker;
+    MeshPicker m_meshPicker;
     struct ResourceReady { packsui::Review review; };
     ResourceDialog m_resources;
     std::optional<packsui::Info> m_activePack;

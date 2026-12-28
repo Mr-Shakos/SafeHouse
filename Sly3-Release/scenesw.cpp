@@ -1,5 +1,6 @@
 #include "fastpaths.h"
 #include "scenesw.h"
+#include "mesh3.h"
 #include "mod_test_world.h"
 #include "mod_vehicle_driver.h"
 #include "game/sly3.h"
@@ -574,6 +575,10 @@ int CBuildSceneFromSw(SW* psw, SCENE& scene, std::vector<ALO*>* papalo, const st
             for (const GLOB& g : palo->pglobset->aglob)
                 fLit = fLit || (g.grfMesh & 1) || std::any_of(g.avtx.begin(), g.avtx.end(), [](const VTXGLOB& v) { return v.fUnbaked != 0; });
             sgs.pglobset = fLit && palo->Cid() != S3CID(0x69) && palo->pglobset.use_count() > 1 ? std::make_shared<GLOBSET>(*palo->pglobset) : palo->pglobset;
+            // Trails and ropes write new vertices to the live ALO each frame.
+            if (sly3::mesh::Active() && palo->Cid()!=S3CID(0x69) &&
+                !(palo->pcls && palo->pcls->PfnOrig(15)==0x1E9858))
+                sly3::mesh::Place(sgs.pglobset,psw->filter,palo->oid,scene.modelBytes);
             PlaceGlobset(palo, sgs);
             scene.aglobset.push_back(std::move(sgs));
             if (papalo) papalo->push_back(palo);

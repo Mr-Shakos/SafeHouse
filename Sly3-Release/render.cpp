@@ -3,6 +3,7 @@
 #include "hackgame3.h"
 #include "fastpaths.h"
 #include "graphics_quality.h"
+#include "mesh3.h"
 #include "texmod.h"
 #include "render.h"
 #include "simdmat.h"
@@ -52,6 +53,7 @@ void CollectHackSwarmDraws(const SCENE& scene, std::vector<EXTRADRAW>& aextra); 
 #include <limits>
 #include <deque>
 #include <map>
+#include <memory>
 #include <unordered_map>
 #include <unordered_set>
 #include <string>
@@ -133,6 +135,27 @@ using GLOBUPLOADS = std::vector<std::unique_ptr<GLGLOB>>;
 struct ARENABUFFERS { GLuint vao = 0, vbo = 0, vboColor = 0, ebo = 0; };
 GLOBUPLOADS s_aglglob;
 std::map<std::pair<const BMP*, const CLUT*>, GLuint> s_mptex;
+// Visual copies have no owner in the world. One upload owns an arena shared
+// by the new placements, plus any instance lighting buffers. A camera snapshot
+// can keep the set alive after the game has already rebuilt its main scene.
+struct VISUALUPLOAD
+{
+    std::vector<std::weak_ptr<const GLOBSET>> users;
+    std::vector<ARENABUFFERS> arenas;
+    GLOBUPLOADS globs;
+    std::deque<SUBGLOBGPU> subs;
+    std::unordered_map<const GLOB*, std::vector<glm::vec3>> hulls;
+    size_t serial = 0;
+};
+std::vector<std::unique_ptr<VISUALUPLOAD>> s_visualUploads;
+std::unordered_map<GLuint, VISUALUPLOAD*> s_visualVaos;
+VISUALUPLOAD* VisualOfVao(GLuint vao)
+{
+    if (s_visualVaos.empty()) return nullptr;
+    const auto it = s_visualVaos.find(vao);
+    return it == s_visualVaos.end() ? nullptr : it->second;
+}
+uint32_t s_genArenaPull = 0;
 #ifdef SLY_RUNTIME_BEHAVIOR
 // A streamed tile gets one exclusive geometry arena. None of its source
 // pointers (shader, bitmap, palette, sub-draw) enter the world caches.
@@ -153,7 +176,6 @@ ATLASGPU* AtlasOfVao(GLuint vao)
 }
 bool s_fAtlasAlive = true;
 std::vector<GLuint> s_atlasVaosFreed, s_atlasBuffersFreed;
-uint32_t s_genAtlasPull = 0;
 #endif
 // (bumped when the texture cache is reset: a SUBGLOB's cached states name its GL textures, which are deleted then. Only
 // the PC guests' kept-world globs (pcloader.h) outlive a world load with their cache: they are drawn again in the next
@@ -1083,37 +1105,40 @@ struct DSTATEHASH
 };
 std::vector<DSTATE> s_astate;
 std::unordered_map<DSTATE, uint32_t, DSTATEHASH> s_mpstate;
-#ifdef SLY_RUNTIME_BEHAVIOR
 // PacketStateOf caches the backend's pipeline per index. Only reuse a
-// retired tile's index for the same pipeline (VAO and texture are bound
+// retired arena's index for the same pipeline (VAO and texture are bound
 // separately), so a round trip cannot leak packet states or mix materials.
-DSTATE AtlasPipeline(DSTATE st)
+DSTATE ArenaPipeline(DSTATE st)
 {
     st.vao = st.tex = 0;
     return st;
 }
-std::unordered_map<DSTATE, std::vector<uint32_t>, DSTATEHASH> s_freeAtlasStates;
+std::unordered_map<DSTATE, std::vector<uint32_t>, DSTATEHASH> s_freeArenaStates;
+bool IsPrivateArena(GLuint vao)
+{
+#ifdef SLY_RUNTIME_BEHAVIOR
+    if (AtlasOfVao(vao)) return true;
 #endif
+    return VisualOfVao(vao) != nullptr;
+}
 uint32_t IstateOf(const DSTATE& st)
 {
     auto it = s_mpstate.find(st);
     if (it != s_mpstate.end()) return it->second;
-#ifdef SLY_RUNTIME_BEHAVIOR
-    if (!s_freeAtlasStates.empty() && AtlasOfVao(st.vao))
+    if (!s_freeArenaStates.empty() && IsPrivateArena(st.vao))
     {
-        const auto free = s_freeAtlasStates.find(AtlasPipeline(st));
-        if (free != s_freeAtlasStates.end())
+        const auto free = s_freeArenaStates.find(ArenaPipeline(st));
+        if (free != s_freeArenaStates.end())
         {
             const uint32_t i = free->second.back();
             free->second.pop_back();
-            if (free->second.empty()) s_freeAtlasStates.erase(free);
+            if (free->second.empty()) s_freeArenaStates.erase(free);
             s_astate[i] = st;
             s_mpstate.emplace(st, i);
             if (g_fGlobArrays) ++s_genArray; // the optional state ranking visits vacant slots too
             return i;
         }
     }
-#endif
     const uint32_t i = uint32_t(s_astate.size());
     s_astate.push_back(st);
     s_mpstate.emplace(st, i);
@@ -1215,8 +1240,9 @@ ALLPASS AllPassOf(uint32_t istate)
 }
 
 std::deque<SUBGLOBGPU> s_asubgpu;
-SUBGLOBGPU* NewSubgpu([[maybe_unused]] GLuint vao)
+SUBGLOBGPU* NewSubgpu(GLuint vao)
 {
+    if (auto* visual = VisualOfVao(vao)) return &visual->subs.emplace_back();
 #ifdef SLY_RUNTIME_BEHAVIOR
     if (auto* atlas = AtlasOfVao(vao))
     {
@@ -2759,7 +2785,8 @@ void DrawProjVolume(const CMD& cmd)
 std::unordered_map<const GLOB*, std::vector<glm::vec3>> s_mpatri;
 const std::vector<glm::vec3>& HullTriangles(const GLOB& glob)
 {
-    auto [it, fNew] = s_mpatri.try_emplace(&glob);
+    auto* visual = glob.pgl ? VisualOfVao(glob.pgl->vao) : nullptr;
+    auto [it, fNew] = (visual ? visual->hulls : s_mpatri).try_emplace(&glob);
     std::vector<glm::vec3>& atri = it->second;
     if (fNew)
         for (const SUBFX& fx : glob.asubfx)
@@ -3639,16 +3666,156 @@ void UploadGlobColorsGpu(const GLOB& glob, const GLGLOB* pgl, const GLOBCOLORS& 
 }
 #endif
 
+namespace
+{
+void ForgetArena(GLuint vao)
+{
+    if (!vao) return;
+    s_mppullarena.erase(vao);
+    if (s_vaoPullBound == vao) s_vaoPullBound = 0;
+    if (s_vaoPullCur == vao) s_vaoPullCur = 0;
+    ++s_genArenaPull;
+    for (auto it = s_mpstate.begin(); it != s_mpstate.end();)
+    {
+        if (it->first.vao != vao) { ++it; continue; }
+        const uint32_t i = it->second;
+        s_freeArenaStates[ArenaPipeline(it->first)].push_back(i);
+        s_astate[i] = {};
+        if (i < s_aistateNoStencil.size()) s_aistateNoStencil[i] = UINT32_MAX;
+        if (i < s_aistateFba.size()) s_aistateFba[i] = UINT32_MAX;
+        if (i < s_aallpass.size()) s_aallpass[i] = {};
+        it = s_mpstate.erase(it);
+    }
+    // These maps assign contiguous class numbers. Rebuild only the
+    // derived classifications, leaving other arenas and textures live.
+    s_mpclassArray.clear();
+    s_mpclass.clear();
+    s_mpdsclass.clear();
+    ++s_genArray;
+    ++s_genHandle;
+}
+
+void TraceVisualUpload(const char* action, const VISUALUPLOAD& upload)
+{
+    if (!std::getenv("SLY3_MESH_TRACE")) return;
+    const bool released = std::strcmp(action, "release") == 0;
+    bool valid = !upload.users.empty() && !upload.globs.empty();
+    size_t buffers = 0;
+    for (const auto& a : upload.arenas)
+    {
+        buffers += (a.vbo != 0) + (a.vboColor != 0) + (a.ebo != 0);
+        const auto pull = s_mppullarena.find(a.vao);
+        if (released)
+        {
+            if (VisualOfVao(a.vao) || pull != s_mppullarena.end() || s_vaoPullBound == a.vao ||
+                s_vaoPullCur == a.vao) valid = false;
+            for (const auto& entry : s_mpstate) if (entry.first.vao == a.vao) valid = false;
+            for (const auto& entry : s_mptexapsub)
+                for (const auto* p : entry.second) if (p->vao == a.vao) valid = false;
+        }
+        else if (!a.vao || !a.vbo || !a.vboColor || !a.ebo || VisualOfVao(a.vao) != &upload ||
+                 (g_fDrawUniform && (pull == s_mppullarena.end() || pull->second.vbo != a.vbo ||
+                                      pull->second.vboColor != a.vboColor))) valid = false;
+    }
+    for (const auto& g : upload.globs)
+    {
+        if (g->cedge && (!g->ssboEdges || !g->ssboEdgeSkin)) valid = false;
+        buffers += (g->ssboEdges != 0) + (g->ssboEdgeSkin != 0);
+    }
+    std::printf("meshes: gpu %s id=%zu sets=%zu globs=%zu buffers=%zu live-vaos=%zu cache=%s\n",
+                action, upload.serial, upload.users.size(), upload.globs.size(), buffers,
+                s_visualVaos.size(), valid ? "ok" : "ERROR");
+}
+
+// Only called with the renderer current, before building or drawing a scene.
+// In particular no GL calls are made from a scene or snapshot destructor.
+void CollectVisualUploads()
+{
+    for (auto it = s_visualUploads.begin(); it != s_visualUploads.end();)
+    {
+        auto& upload = **it;
+        if (std::any_of(upload.users.begin(), upload.users.end(), [](const auto& p) { return !p.expired(); }))
+        {
+            ++it;
+            continue;
+        }
+        // A streamed replacement can arrive after this model has gone.
+        // Remove all weak subscriptions before releasing the cached commands.
+        for (auto sub = s_mptexapsub.begin(); sub != s_mptexapsub.end();)
+        {
+            auto& refs = sub->second;
+            for (auto p = refs.begin(); p != refs.end();)
+                if (VisualOfVao((*p)->vao) == &upload) p = refs.erase(p);
+                else ++p;
+            if (refs.empty()) sub = s_mptexapsub.erase(sub);
+            else ++sub;
+        }
+        for (const auto& a : upload.arenas)
+        {
+            ForgetArena(a.vao);
+            s_visualVaos.erase(a.vao);
+            GlDeleteVertexArray(a.vao);
+            GlDeleteBuffer(a.vbo);
+            GlDeleteBuffer(a.vboColor);
+            GlDeleteBuffer(a.ebo);
+        }
+        for (const auto& g : upload.globs)
+        {
+            GlDeleteBuffer(g->ssboEdges);
+            GlDeleteBuffer(g->ssboEdgeSkin);
+        }
+        TraceVisualUpload("release", upload);
+        it = s_visualUploads.erase(it);
+    }
+}
+
+void FlushVisualArena(VISUALUPLOAD& upload)
+{
+    if (s_apglArena.empty()) return;
+    auto& a = upload.arenas.emplace_back();
+    FlushArena(&a);
+    if (a.vao) s_visualVaos.emplace(a.vao, &upload);
+}
+
+void UploadVisualSets(const SCENE& scene)
+{
+    static size_t serial = 0;
+    auto upload = std::make_unique<VISUALUPLOAD>();
+    for (const auto& draw : scene.aglobset)
+    {
+        if (!draw.pglobset->fMeshVisual) continue;
+        const size_t before = upload->globs.size();
+        for (auto& g : draw.pglobset->aglob) BuildGlobGpu(g, upload->globs);
+        if (upload->globs.size() != before) upload->users.emplace_back(draw.pglobset);
+    }
+    if (upload->globs.empty()) return; // incremental build, all copies already resident
+    upload->serial = ++serial;
+    auto& resident = *s_visualUploads.emplace_back(std::move(upload));
+    FlushVisualArena(resident);
+    TraceVisualUpload("upload", resident);
+}
+}  // namespace
+
 GLGLOB* PglInstanceCopyGpu(const GLOB& glob)
 {
     if (glob.meshk != MESHK_Strips || glob.avtx.empty() || glob.aindex.empty()) return nullptr;
+    // The usual visual set is per placement. If it is shared, its lit
+    // instances must not be appended to the permanent world arena either.
+    auto* visual = glob.pgl ? VisualOfVao(glob.pgl->vao) : nullptr;
+    if (visual) FlushArena();
     auto pgl = std::make_unique<GLGLOB>();
     std::vector<GPUVTX> av;
     GpuVerticesOfGlob(glob, av);
     AppendArena(pgl.get(), av, glob.aindex);
     SetSubBounds(pgl.get(), glob);
     GLGLOB* p = pgl.get();
-    s_aglglob.push_back(std::move(pgl));
+    if (visual)
+    {
+        visual->globs.push_back(std::move(pgl));
+        FlushVisualArena(*visual);
+        TraceVisualUpload("instance", *visual);
+    }
+    else s_aglglob.push_back(std::move(pgl));
     return p;
 }
 
@@ -3697,31 +3864,7 @@ void slyforge::commands::atlasApi::ReleaseAtlasSceneGpu(SCENE& scene)
         s_atexFreed.push_back(tex);
     }
 
-    if (const GLuint vao = atlas.arena.vao)
-    {
-        s_mppullarena.erase(vao);
-        if (s_vaoPullBound == vao) s_vaoPullBound = 0;
-        if (s_vaoPullCur == vao) s_vaoPullCur = 0;
-        ++s_genAtlasPull;
-        for (auto it = s_mpstate.begin(); it != s_mpstate.end();)
-        {
-            if (it->first.vao != vao) { ++it; continue; }
-            const uint32_t i = it->second;
-            s_freeAtlasStates[AtlasPipeline(it->first)].push_back(i);
-            s_astate[i] = {};
-            if (i < s_aistateNoStencil.size()) s_aistateNoStencil[i] = UINT32_MAX;
-            if (i < s_aistateFba.size()) s_aistateFba[i] = UINT32_MAX;
-            if (i < s_aallpass.size()) s_aallpass[i] = {};
-            it = s_mpstate.erase(it);
-        }
-        // These maps assign contiguous class numbers. Rebuild only the
-        // derived classifications, leaving other arenas and textures live.
-        s_mpclassArray.clear();
-        s_mpclass.clear();
-        s_mpdsclass.clear();
-        ++s_genArray;
-        ++s_genHandle;
-    }
+    ForgetArena(atlas.arena.vao);
     const auto& arena = atlas.arena;
     if (arena.vao) s_atlasVaosFreed.push_back(arena.vao);
     for (GLuint buf : {arena.vbo, arena.vboColor, arena.ebo})
@@ -3912,16 +4055,26 @@ void PrewarmRenderer(int scope)
 
 void BuildSceneGpu(SCENE& scene)
 {
+    if (!s_visualUploads.empty()) CollectVisualUploads();
     UploadSceneGpu(scene, s_aglglob, nullptr);
 }
 
 static void UploadSceneGpu(SCENE& scene, GLOBUPLOADS& uploads, ARENABUFFERS* owner)
 {
     InitCommon();
+    bool hasVisual = false;
     for (SCENEGLOBSET& sgs : scene.aglobset)
+    {
+        if (!owner && sgs.pglobset->fMeshVisual)
+        {
+            hasVisual = true;
+            continue;
+        }
         for (GLOB& glob : sgs.pglobset->aglob)
             BuildGlobGpu(glob, uploads);
+    }
     FlushArena(owner);
+    if (hasVisual) UploadVisualSets(scene);
     for (int iprog = 0; iprog <= CPROGGLOB + 1; ++iprog)
     {
         const GLSHADER& sh = iprog < CPROGGLOB ? *s_apshGlob[iprog] : iprog == CPROGGLOB ? glGlobShaderVol : glGlobShaderVolNoGeom;   // (s_auVol)
@@ -5433,7 +5586,9 @@ void RenderPass(const SCENE& scene, const PASSVIEW& pv, const RENDEROPTS& native
             }
             // (sorted kinds) the pixels its entries' draws can reach in each eye (SortJoinSegment): the arena's own unmoved,
             // unskinned, unwarped vertices only
-            const bool fSubRects = fSortJoin && fSortedKind(rec.kind) && !rec.pamatBone && s_arecgpu.back().warp.x == 0 && pglDraw->fBoundsExact &&
+            const auto* detailRanges = geom.meshDetail ?
+                sly3::mesh::Ranges(geom,*rec.pmat,pv.pos,rec.pamatBone) : nullptr;
+            const bool fSubRects = !detailRanges && fSortJoin && fSortedKind(rec.kind) && !rec.pamatBone && s_arecgpu.back().warp.x == 0 && pglDraw->fBoundsExact &&
                                    pglDraw->asphereSub.size() == geom.asubglob.size();
             // the bound of the record's vertex alpha x object alpha, for the alpha tests it passes on every fragment
             // (AllPassOf); 0: not decided (the view-angle alpha changes it per vertex)
@@ -5453,6 +5608,11 @@ void RenderPass(const SCENE& scene, const PASSVIEW& pv, const RENDEROPTS& native
                 base.idraw = uint32_t(s_adrawgpu.size());
                 base.count = sub.indexCount;
                 base.firstIndex = pglDraw->firstIndex + sub.firstIndex;
+                if (detailRanges) {
+                    const auto& lod = detailRanges[&sub-geom.asubglob.data()];
+                    base.count = lod.count;
+                    base.firstIndex = pglDraw->firstIndex + lod.first;
+                }
                 base.psub = &sub;
                 base.irect = UINT32_MAX;
                 if (fSubRects)
@@ -5970,11 +6130,9 @@ void RenderPass(const SCENE& scene, const PASSVIEW& pv, const RENDEROPTS& native
         PULLCACHE& pc = s_mppullcache[(pv.fForeground ? 1000 : 0) + pv.irtgt + 1];
         ppc = &pc;
         s_arunsig.clear();
-#ifdef SLY_RUNTIME_BEHAVIOR
-        // A newly allocated tile can be given a previously used VAO name
-        // and the same index counts while its index data has changed.
-        s_arunsig.push_back(s_genAtlasPull);
-#endif
+        // A new tile or model can reuse a VAO name and index counts with
+        // different index data, even when the draw commands compare equal.
+        s_arunsig.push_back(s_genArenaPull);
         for (const RUN& run : s_arun)
         {
             s_arunsig.push_back(run.ideiFirst);
@@ -7024,6 +7182,7 @@ void PutEye1Red(GLuint fbo, int dx, int dy) { PutEyeTex(s_eye1, fbo, dx, dy, tru
 
 void RenderScene(const SCENE& scene, const CAMERA& cam, const RENDEROPTS& opts)
 {
+    if (!s_visualUploads.empty()) CollectVisualUploads();
     g_renderstats.cdraw = g_renderstats.cpass = g_renderstats.ccel = g_renderstats.cfailAll = 0;
     g_renderstats.cbatch = g_renderstats.cculled = g_renderstats.cmrd = 0;
     s_ring.BeginFrame();

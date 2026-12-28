@@ -26,19 +26,22 @@ class PackPicker {
             managed.clear();
             backups.clear();
             if (lib.resources) {
-                for (const auto& id:lib.ids) {
+                std::erase_if(lib.ids,[&](const std::string& id) {
                     // A legacy or damaged receipt is not a reason to block
                     // switching to another installed pack or the stock game.
                     try {
-                        if (!packsui::occupied(lib.folder()/id/mods::kManifestName)) continue;
+                        if (!packsui::occupied(lib.folder()/id/mods::kManifestName)) return false;
                         if (auto info=packsui::installed(lib.root,id)) {
+                            // A stray Textures folder must not turn a model receipt into a texture choice.
+                            if (info->mesh()) return true;
                             if (packsui::installed(packsui::backup(lib.root,id),id)) backups.insert(id);
                             managed.emplace(id,*info);
                         }
                     } catch (const std::exception& e) {
                         if (error.empty()) error=id+" · "+resourceError(e);
                     }
-                }
+                    return false;
+                });
                 slyforge::packs::Library effects;
                 effects.root=lib.root;
                 shaderReadable=true;

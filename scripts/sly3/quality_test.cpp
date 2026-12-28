@@ -1,6 +1,7 @@
 // Run against the same settings reader and atmosphere code as the game.
 #include "../../Sly3-Release/mod_shader_options.h"
 #include "quality_limits_test.h"
+#include "mesh_refine_test.h"
 
 #include <cstdio>
 
@@ -11,6 +12,7 @@ using Mode = q::Mode;
 #define CHECK(test) do { if (!(test)) { std::fprintf(stderr, "quality:%d: %s\n", __LINE__, #test); return 1; } } while (0)
 
 int main() {
+    CHECK(sly3::mesh::test::RefineChecks());
     CHECK(q::test::ProbeChecks());
     CHECK(q::read(st::sly3FromIni("")) == Mode::Custom);
     CHECK(q::read(st::sly3FromIni("[Sly 3 Quality]\nPreset=UltraPlus\n")) == Mode::Custom);

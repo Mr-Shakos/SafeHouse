@@ -6,6 +6,7 @@
 #include "../../platform/sha256.h"
 #include "../../platform/shader_packs.h"
 #include "../../platform/shader_source.h"
+#include "../../platform/sly3_mesh_contract.h"
 
 #include <atomic>
 #include <charconv>
@@ -24,11 +25,17 @@ constexpr size_t metadataLimit = 32 * 1024;
 constexpr size_t indexLimit = 8 * 1024 * 1024;
 constexpr size_t layerLimit = 96 * 1024 * 1024;
 constexpr size_t rulesLimit = 4 * 1024 * 1024;
+constexpr size_t meshLimit = 48 * 1024 * 1024;
+constexpr size_t meshIndexLimit = 210;
 constexpr auto indexName = "SHA256SUMS";
 
-inline Json parse(const std::string& data) {
-    return Json::parse(data, [](int depth, auto, auto&) {
+inline Json parse(const std::string& data,bool uniqueKeys=false) {
+    std::set<std::string> keys[7];
+    return Json::parse(data, [&](int depth, Json::parse_event_t event, Json& value) {
         require(depth <= 6, "Invalid resource pack metadata.");
+        if (uniqueKeys && event==Json::parse_event_t::object_start && depth<6) keys[depth+1].clear();
+        if (uniqueKeys && event==Json::parse_event_t::key)
+            require(keys[depth].insert(value.get<std::string>()).second, "Duplicate resource pack field.");
         return true;
     });
 }
@@ -57,17 +64,20 @@ struct Info {
     std::string id, name, version, preset, indexHash, identity;
     unsigned textures = 0, materials = 0;
     std::string author;
+    unsigned meshes = 0;
+    bool mesh() const { return meshes!=0; }
     std::string resources() const { return "ResourcePacks/" + id; }
+    std::string geometry() const { return resources() + "/Meshes.bin"; }
     std::string shader() const { return "ShaderPacks/" + preset; }
     std::string fragment() const { return shader() + "/post.frag"; }
 };
 
 inline Info describe(const std::string& raw) {
     require(raw.size() <= metadataLimit, "Resource pack manifest is too large.");
-    const auto json = parse(raw);
+    const auto json = parse(raw,true);
     Manifest m;
     std::string error;
-    require(json.is_object() && json.value("format_version", 0) == 1 && json.at("format_version").is_number_integer() &&
+    require(json.is_object() && json.at("format_version").is_number_unsigned() && json.at("format_version") == 1 &&
             manifestFromJson(json, m, error) && m.game == "sly3" && validName(m.id) &&
             json.contains("version") && versionNumber(m.version), "Invalid Sly 3 resource pack manifest.");
     for (const auto& [key, value] : json.items()) {
@@ -77,7 +87,7 @@ inline Info describe(const std::string& raw) {
     }
     // Resource selection is shared by both regions. Texture names already
     // include the game's content hash; unknown names fall back to the disc.
-    require(m.regions.size() == 2 && std::set<std::string>(m.regions.begin(), m.regions.end()) ==
+    require(json.at("regions").is_array() && m.regions.size() == 2 && std::set<std::string>(m.regions.begin(), m.regions.end()) ==
             std::set<std::string>{"Europe","USA"}, "This pack must support both Europe and USA.");
     require(!m.name.empty() && m.name.size() <= 100 && m.name.find("##") == m.name.npos &&
             std::none_of(m.name.begin(), m.name.end(), [](unsigned char ch){return ch < 32 || ch == 127;}),
@@ -86,7 +96,15 @@ inline Info describe(const std::string& raw) {
             std::none_of(m.author.begin(), m.author.end(), [](unsigned char ch){return ch < 32 || ch == 127;}),
             "Invalid resource pack author.");
     const auto& d = json.at("resource_pack");
-    require(d.is_object() && d.size() == 5 && d.at("format").is_number_integer() && d.at("format") == 1 &&
+    require(d.is_object() && d.at("format").is_number_unsigned(), "Invalid resource pack format.");
+    if (d.at("format") == 2) {
+        require(d.size()==3 && d.at("meshes").is_number_unsigned() && d.at("meshes")>=1 &&
+                d.at("meshes")<=524288, "Invalid mesh pack file count.");
+        const auto hash=d.at("index_sha256").get<std::string>();
+        require(lowercaseHash(hash), "Invalid mesh pack index.");
+        return {m.id,m.name,m.version,{},hash,digest(raw),0,0,m.author,d.at("meshes").get<unsigned>()};
+    }
+    require(d.size() == 5 && d.at("format") == 1 &&
             d.at("textures").is_number_unsigned() && d.at("textures") >= 1 && d.at("textures") <= 32768 &&
             d.at("materials").is_number_unsigned() && d.at("materials") <= 8192, "Invalid resource pack file counts.");
     Info result{m.id, m.name, m.version, d.at("preset").get<std::string>(), d.at("index_sha256").get<std::string>(),
@@ -116,6 +134,12 @@ inline bool textureName(std::string_view name, Dimensions& dims) {
 using Index = std::map<std::string,std::string>;
 inline Index readIndex(const Info& info, const std::string& data) {
     require(data.size() <= indexLimit && digest(data) == info.indexHash, "Resource pack index checksum failed.");
+    if (info.mesh()) {
+        const auto file=info.geometry();
+        require(data.size()==64+2+file.size()+1 && lowercaseHash(std::string_view(data).substr(0,64)) &&
+                data.compare(64,std::string::npos,"  "+file+"\n")==0, "Invalid mesh pack contents.");
+        return {{file,data.substr(0,64)}};
+    }
     Index result;
     const auto folder = info.resources() + "/";
     const auto textures = folder + "Textures/";
@@ -205,14 +229,19 @@ struct Package {
     std::string checksums;
     Index index;
     Paired paired;
+    std::string geometry;
 };
+inline void validateMesh(const Info& info, const std::string& bytes, const std::string& checksum) {
+    require(!bytes.empty() && bytes.size()<=meshLimit && digest(bytes)==checksum, "Mesh pack checksum failed.");
+    require(::sly3::mesh::Validate(bytes,info.meshes), "Invalid mesh pack geometry.");
+}
 inline Package inspect(zip::Contents& contents) {
     Package p;
     p.info = describe(contents.manifest);
     auto* reader = &contents.archive.reader;
     require(contents.entries.size() == mz_zip_reader_get_num_files(reader), "Unexpected resource directory entry.");
     for (const auto& file : contents.entries)
-        if (file.path == indexName) p.checksums = smallEntry(contents,file.index,indexLimit);
+        if (file.path == indexName) p.checksums = smallEntry(contents,file.index,p.info.mesh()?meshIndexLimit:indexLimit);
     p.index = readIndex(p.info,p.checksums);
     require(contents.entries.size() == p.index.size()+2, "Unexpected resource pack contents.");
     for (const auto& file : contents.entries) {
@@ -221,6 +250,11 @@ inline Package inspect(zip::Contents& contents) {
         mz_zip_archive_file_stat s{};
         require(p.index.contains(name) && mz_zip_reader_file_stat(reader,file.index,&s) &&
                 s.m_uncomp_size && s.m_uncomp_size <= layerLimit, "Invalid resource pack entry.");
+        if (p.info.mesh()) {
+            p.geometry=smallEntry(contents,file.index,meshLimit);
+            validateMesh(p.info,p.geometry,p.index.at(name));
+            continue;
+        }
         if (name.ends_with(".png")) continue;
         const bool shader = name == p.info.fragment();
         const auto data = smallEntry(contents,file.index,shader ? 16384 : rulesLimit);
@@ -282,10 +316,11 @@ struct Output {
 inline void extract(zip::Contents& c, const Package& p, const fs::path& stage, Progress& progress) {
     auto* reader = &c.archive.reader;
     const auto folder = stage/p.info.resources();
-    fs::create_directories(folder/"Textures");
+    const auto payload = p.info.mesh() ? folder : folder/"Textures";
+    fs::create_directories(payload);
     if (p.info.materials) fs::create_directory(folder/"Materials");
     if (!p.info.preset.empty()) fs::create_directories(stage/p.info.shader());
-    config::safePath(folder/"Textures");
+    config::safePath(payload);
     if (p.info.materials) config::safePath(folder/"Materials");
     if (!p.info.preset.empty()) config::safePath(stage/p.info.shader());
     progress.bytes = 0;
@@ -302,6 +337,14 @@ inline void extract(zip::Contents& c, const Package& p, const fs::path& stage, P
         mz_zip_archive_file_stat stat{};
         require(!fs::exists(fs::symlink_status(path)) && mz_zip_reader_file_stat(reader,file.index,&stat),
                 "Resource path is already occupied.");
+        if (p.info.mesh()) {
+            // Write the exact bytes verified by this worker, without reopening the ZIP.
+            require(name==p.info.geometry() && p.geometry.size()==stat.m_uncomp_size, "Invalid mesh pack entry.");
+            config::writeAtomic(path,p.geometry);
+            progress.bytes+=p.geometry.size();
+            ++progress.files;
+            continue;
+        }
         Output target{progress, std::ofstream(path,std::ios::binary),stat.m_uncomp_size};
         target.image=name.ends_with(".png");
         const bool ok = target.out && mz_zip_reader_extract_to_callback(reader,file.index,Output::write,&target,0);

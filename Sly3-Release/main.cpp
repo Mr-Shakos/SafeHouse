@@ -20,6 +20,7 @@
 #include "bis.h"
 #include "display.h"
 #include "graphics_quality.h"
+#include "mesh3.h"
 #include "brx.h"
 #include "cls.h"
 #include "disc.h"
@@ -1622,18 +1623,16 @@ int main(int argc, char** argv)
             g_fDevCard = false;
         }
         // the game (default: the Paris hub): the PC options from <user-dir>/Settings.ini
+        bool allowPacks = !fNoModPackages && !modsDir.empty() && !go.fModTestWorld;
+#ifdef SLY_RUNTIME_BEHAVIOR
+        allowPacks = allowPacks && !slyforge::ModLoader::privateLibrary() && levelPackage.empty() && levelPreview.empty();
+#endif
+        const auto meshRegion = g_disc.Region();
+        sly3::mesh::Session meshes(allowPacks ? cane::path(modsDir) : std::filesystem::path{},
+            meshRegion == DISCREGION::Europe ? "pal" : meshRegion == DISCREGION::Usa ? "usa" : "");
         if (!go.fHeadless)
         {
             std::string message;
-            bool allowPacks = !fNoModPackages && !modsDir.empty();
-#ifdef SLY_RUNTIME_BEHAVIOR
-            allowPacks = allowPacks && !slyforge::ModLoader::privateLibrary() && levelPackage.empty();
-#endif
-            if (allowPacks) {
-                const auto discRegion = g_disc.Region();
-                sly3::quality::resources = sly3::quality::Probe(cane::path(modsDir),
-                    discRegion == DISCREGION::Europe ? "pal" : discRegion == DISCREGION::Usa ? "usa" : "");
-            } else sly3::quality::resources = {};
             FLoadDisplaySettings(cane::userDirectory(), &message);
             std::printf("settings: %s\n", message.c_str());
             ApplyLanguageSetting(g_saveopts.language);   // (region.h: Settings.ini's Language)
@@ -1655,6 +1654,7 @@ int main(int argc, char** argv)
             g_nLangChosen=lang;
             std::printf("sea language: package=%s game=%s\n",g_seaLocale.c_str(),SzLanguage(lang));
         }
+        meshes.start();   // after the saved preset has supplied its quality ceiling
         StartTextureMods();   // (texmod.h: the replacement textures' folders listed beside the start)
         applyDisplayOverrides();
         {

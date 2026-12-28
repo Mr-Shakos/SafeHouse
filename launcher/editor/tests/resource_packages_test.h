@@ -49,7 +49,159 @@ std::vector<Entry> makeResources(const std::string& version, bool effects=true) 
     return files;
 }
 
+std::string validMeshBytes() {
+    std::string bytes(96,'\0');
+    bytes.replace(0,6,"SHMESH");
+    bytes[6]=1; bytes[8]=1; bytes[32]=1; bytes[64]=16;
+    bytes[80]=3; bytes[81]=1; bytes[82]=1; bytes[83]=3; bytes[84]=60;
+    return bytes;
+}
+
+std::vector<Entry> makeMeshes(const std::string& id,const std::string& version,
+                              const std::string& bytes=validMeshBytes(),unsigned count=1) {
+    const auto path="ResourcePacks/"+id+"/Meshes.bin";
+    const auto sums=res::digest(bytes)+"  "+path+"\n";
+    res::Json doc={{"format","safehouse-mod"},{"format_version",1},{"id",id},{"game","sly3"},
+                   {"regions",{"Europe","USA"}},{"version",version},
+                   {"resource_pack",{{"format",2},{"meshes",count},{"index_sha256",res::digest(sums)}}}};
+    return {{path,bytes},{"SHA256SUMS",sums},{"mod.json",doc.dump()}};
+}
+
+void meshPackages(const World& world) {
+    const auto dir=world.root/"mesh-tests";
+    fs::create_directory(dir);
+    World w{dir,dir/"Mods",dir/"mesh.sly3mod"};
+    const auto& root=w.mods;
+    const auto prefs=root/".slyforge/mesh-pack.json";
+    const auto live=root/"ResourcePacks/roof";
+    const auto previous=res::backup(root,"roof")/"ResourcePacks/roof";
+    auto review=[&](const std::string& region="USA") {
+        res::zip::Contents c;
+        res::zip::open(c,w.archive);
+        return res::reviewInstall(c,w.archive,root,region);
+    };
+    auto apply=[&](const res::Review& r,bool enable=true) {
+        res::Progress p;
+        res::apply(root,r,p,enable,true);
+        check(p.committed,"mesh transaction committed");
+    };
+    auto reject=[](auto operation,const char* why) {
+        try { operation(); check(false,why); } catch (const std::exception&) {}
+    };
+    const auto files=makeMeshes("roof","1.0.0");
+    const auto first=zipOf(files);
+    w.refused("mesh cannot become overlay",first);
+    w.refused("mesh exceeds 48 MiB",withSize(first,files.front().name,48u*1024*1024+1),[&]{review();});
+    for (unsigned n : {0u,2u,524289u})
+        w.refused("mesh record count",zipOf(makeMeshes("roof","1.0.0",validMeshBytes(),n)),[&]{review();});
+    auto invalid=validMeshBytes();
+    invalid[0]='?';
+    const auto malformed=makeMeshes("roof","1.0.0",invalid);
+    w.refused("mesh invalid, hashes valid",zipOf(malformed),[&]{review();});
+    auto wrong=files;
+    wrong.front().data=invalid;
+    w.refused("mesh checksum",zipOf(wrong),[&]{review();});
+    wrong=files;
+    wrong[1].data[0]^=1;
+    w.refused("mesh index checksum",zipOf(wrong),[&]{review();});
+    for (auto field:{"textures","materials","preset","behavior"}) {
+        auto doc=res::Json::parse(files.back().data);
+        doc["resource_pack"][field]=0;
+        reject([&]{res::describe(doc.dump());},"mesh manifest accepted an extra field");
+    }
+    auto duplicate=files.back().data;
+    duplicate.insert(duplicate.find("\"meshes\""),"\"meshes\":2,");
+    reject([&]{res::describe(duplicate);},"mesh manifest accepted duplicate counts");
+    reject([&]{res::readMeshSelection(R"({"selected":"roof","selected":"","identity":""})");},
+           "duplicate mesh selection");
+    for (const char* extra:{"ResourcePacks/roof/Materials.json","files/x","binaries/main.wasm","ShaderPacks/evening/post.frag"}) {
+        wrong=files;
+        wrong.push_back({extra,"no"});
+        w.refused("mesh extra file",zipOf(wrong),[&]{review();});
+    }
+    write(w.archive,first);
+    const auto one=review("Europe v1.00");
+    check(one.info.mesh() && one.info.meshes==1 && !one.info.textures && one.info.preset.empty() &&
+          review().info.identity==one.info.identity && !fs::exists(root),"one mesh review for PAL and USA");
+    reject([&]{review("Japan");},"mesh unsupported region");
+    write(w.archive,zipOf(makeResources("1.0.0")));
+    apply(review());
+    const auto textures=read(root/".slyforge/resource-pack.json");
+    const auto shader=read(root/".slyforge/shader-engine.json");
+    write(w.archive,zipOf(makeMeshes("brick","2.0.0")));
+    reject([&]{review();},"mesh cannot replace texture pack");
+    write(w.archive,first);
+    apply(one,false);
+    check(res::meshChoice(root).empty() && !fs::exists(live/"Textures") &&
+          read(live/"Meshes.bin")==validMeshBytes() && !fs::exists(root/"Packages/roof"),"standalone mesh installation");
+    reject([&]{res::selectMesh(root,"brick");},"texture pack selected as mesh");
+    write(prefs,"{}");
+    reject([&]{res::selectMesh(root,"roof");},"unknown mesh settings overwritten");
+    check(read(prefs)=="{}","unknown mesh settings preserved");
+    fs::remove(prefs);
+    for (const auto& entry:malformed) write(root/entry.name,entry.data);
+    reject([&]{res::selectMesh(root,"roof");},"invalid geometry activated with matching hashes");
+    check(!fs::exists(prefs),"failed mesh selection wrote a preference");
+    for (const auto& entry:files) write(root/entry.name,entry.data);
+    res::selectMesh(root,"roof");
+    const auto saved=read(prefs);
+    check(res::meshChoice(root)=="roof" && res::readMeshSelection(saved).identity==one.info.identity &&
+          review().same,"mesh choice bound to installed manifest");
+    const auto next=makeMeshes("roof","2.0.0");
+    write(w.archive,zipOf(next));
+    const auto two=review();
+    write(live/"personal.txt","private");
+    reject([&]{apply(two);},"foreign mesh file lost on update");
+    check(read(live/"personal.txt")=="private" && read(prefs)==saved,"failed mesh update preserved live files");
+    fs::remove(live/"personal.txt");
+    apply(two);
+    check(res::readMeshSelection(read(prefs)).identity==two.info.identity && read(previous/"mod.json")==files.back().data,
+          "mesh update refreshed identity and kept a backup");
+    write(prefs,saved);
+    check(res::meshChoice(root).empty(),"a stale choice must not activate a different mesh version");
+    res::selectMesh(root,"roof");
+    for (const auto& entry:malformed) write(res::backup(root,"roof")/entry.name,entry.data);
+    reject([&]{apply(res::reviewChange(root,"roof",res::Action::Restore));},"invalid mesh geometry restored");
+    for (const auto& entry:files) write(res::backup(root,"roof")/entry.name,entry.data);
+    apply(res::reviewChange(root,"roof",res::Action::Restore));
+    check(read(prefs)==saved && read(live/"mod.json")==files.back().data,"rollback restored mesh identity");
+    res::selectMesh(root,"");
+    apply(res::reviewChange(root,"roof",res::Action::Restore),false);
+    check(res::readMeshSelection(read(prefs)).id.empty() && res::meshChoice(root).empty(),"rollback enabled a disabled mesh");
+    res::selectMesh(root,"roof");
+    write(w.archive,zipOf(makeMeshes("arch","1.0.0")));
+    apply(review(),false);
+    apply(res::reviewChange(root,"arch",res::Action::Remove));
+    check(res::meshChoice(root)=="roof","removing another mesh cleared the active choice");
+
+    // Interrupt removal after publishing the empty choice, before commit.
+    const auto stage=res::zip::stagingDirectory(res::store(root));
+    for (auto key:{"old","discard"}) fs::create_directories(stage/key/"ResourcePacks");
+    res::Json plan={{"id","roof"},{"preset",""},{"stage",stage.filename().string()},
+                    {"action",int(res::Action::Remove)},{"current",two.info.identity},
+                    {"new",two.info.identity},{"previous",one.info.identity}};
+    res::stageMeshChoice(plan,root,stage,two.info,false);
+    res::Transaction interrupted(root,plan);
+    for (size_t i=0;i<interrupted.moves.size();++i) {
+        interrupted.record(i+1);
+        res::Transaction::move(interrupted.moves[i],false);
+    }
+    res::recover(root);
+    check(res::meshChoice(root)=="roof" && read(previous/"mod.json")==files.back().data,
+          "mesh recovery did not restore the active choice and backup");
+    const auto remove=res::reviewChange(root,"roof",res::Action::Remove);
+    write(live/"Meshes.bin",invalid);
+    reject([&]{apply(remove);},"edited mesh removed");
+    check(read(live/"Meshes.bin")==invalid && res::meshChoice(root)=="roof","edited mesh lost during removal");
+    write(live/"Meshes.bin",validMeshBytes());
+    apply(remove);
+    check(!fs::exists(live) && !fs::exists(previous) && res::readMeshSelection(read(prefs)).id.empty() &&
+          read(root/".slyforge/resource-pack.json")==textures && read(root/".slyforge/shader-engine.json")==shader &&
+          slyforge::packs::selectedResources(root)==root/"ResourcePacks/brick","mesh removal affected another selection");
+}
+
 void resourcePackages(const World& world) {
+    meshPackages(world);
     const auto folder=world.root/"resource-tests";
     fs::create_directory(folder);
     World w{folder,folder/"Mods",folder/"resources.sly3mod"};
