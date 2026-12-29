@@ -4,16 +4,16 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#090f19">
-  <meta name="description" content="Download SlyForge Studio. Build Sly 3 mods for SafeHouse, edit levels, create GLSL shaders and try Astra Jetpack Pro. Includes editable samples and SDK guides.">
-  <title>SlyForge Studio · Sly 3 tools for SafeHouse</title>
+  <meta name="description" content="Explore SlyForge Studio 1.2.0 in development. Open the online shader editor, learn how to build Sly 3 mods or download the stable Windows edition.">
+  <title>SlyForge Studio 1.2.0 · In development</title>
   <link rel="icon" href="media/mark.ico">
   <link rel="stylesheet" href="style.css?v=studio-3">
   <link rel="canonical" href="https://mr-shakos.github.io/SafeHouse/slyforge/">
   <meta property="og:image" content="https://mr-shakos.github.io/SafeHouse/slyforge/media/astra-venice.png">
   <link rel="stylesheet" href="showcase.css?v=7efe07b">
-  <link rel="stylesheet" href="home.css?v=17">
+  <link rel="stylesheet" href="home.css?v=studio120">
   <script defer src="release.js?v=7efe07b-1"></script>
-  <script defer src="app.js?v=home-arena-17"></script>
+  <script defer src="app.js?v=studio120"></script>
   <script defer src="model.js?v=7efe07b"></script>
   <script defer src="showcase.js?v=7efe07b"></script>
 </head>
@@ -65,15 +65,18 @@
     </div>
     <div class="wrap hero-inner">
       <div class="intro">
-        <p class="eyebrow"><span class="dot"></span><span data-nl="Sly 3 · Modeditor voor SafeHouse">Sly 3 · Mod editor for SafeHouse</span></p>
+        <p class="eyebrow edition-label"><span class="dot"></span><strong>1.2.0</strong><span data-nl="Ontwikkelversie">Development build</span></p>
         <h1>SlyForge <em>Studio</em></h1>
-        <p class="lead" data-nl="Bouw een jetpack of verlicht Venetië. Test je mod met F5 in Sly 3 en deel hem als één bestand.">Build a jetpack or light up Venice. Test your mod in Sly 3 with F5 and share it as one file.</p>
+        <p class="lead" data-nl="Maak Sly 3-mods met visuele knopen in Studio 1.2.0. Probeer de nieuwe belichting nu al in de online shadereditor.">Build Sly 3 mods with visual nodes in Studio 1.2.0. Try the new lighting tools now in the online shader editor.</p>
         <div class="actions">
-          <a class="button primary" href="https://github.com/Mr-Shakos/SafeHouse/releases/tag/slyforge-studio-1.1.0" data-asset="studio"><svg aria-hidden="true"><use href="#dl"/></svg><span>Download Studio 1.1.0</span></a>
-          <a class="button ghost" href="#start"><span data-nl="Installatiehulp">Setup guide</span><svg aria-hidden="true"><use href="#arrow"/></svg></a>
+          <a class="button primary" id="open-current" data-site-link href="lab/?preset=balanced&amp;sample=studio-v2"><span data-nl="Open de online editor">Open online editor</span><svg aria-hidden="true"><use href="#arrow"/></svg></a>
+          <a class="button ghost" href="#studio-120"><span data-nl="Nieuw in 1.2.0">What’s new in 1.2.0</span><svg aria-hidden="true"><use href="#arrow"/></svg></a>
         </div>
-        <p class="small platform">Windows x64 <b>·</b> <span data-size>ZIP</span> <b>·</b> <span data-nl="Inclusief Blender 4.5">Blender 4.5 included</span></p>
-        <div class="inline"><a href="#downloads" data-nl="Meer downloads">More downloads</a><span>·</span><a href="https://github.com/Mr-Shakos/SafeHouse/blob/main/downloads/slyforge-sdk/Windows-signatures.md" data-nl="Download controleren">Verify download</a></div>
+        <div class="stable-install">
+          <a class="textlink" href="https://github.com/Mr-Shakos/SafeHouse/releases/tag/slyforge-studio-1.1.0" data-asset="studio"><svg aria-hidden="true"><use href="#dl"/></svg><span data-nl="Download Studio 1.1.0 · stabiel">Download Studio 1.1.0 · stable</span></a>
+          <span class="small platform">Windows x64 <b>·</b> <span data-size>ZIP</span></span>
+        </div>
+        <div class="inline"><a href="#start" data-nl="Installatiehulp">Setup guide</a><span>·</span><a href="#downloads" data-nl="Meer downloads">More downloads</a><span>·</span><a href="https://github.com/Mr-Shakos/SafeHouse/blob/main/downloads/slyforge-sdk/Windows-signatures.md" data-nl="Controle">Verify download</a></div>
       </div>
       <div class="scene">
         <div class="scene-controls" role="group" aria-label="Venice lighting" data-aria-nl="Licht in Venetië" hidden>
@@ -119,15 +122,32 @@
       <li><a href="./guide/#export" data-site-link><code>.sly3mod</code><span data-nl="Exporteer je mod">Export your mod</span></a></li>
       <li><a href="./guide/#install" data-site-link><strong>Mods</strong><span data-nl="Importeer in SafeHouse">Import in SafeHouse</span></a></li>
     </ol>
-    <aside class="preview-note">
-      <span data-nl="Lokale preview">Local preview</span>
-      <p data-nl="Easy en de node-editor zijn in ontwikkeling en ontbreken in Studio 1.1.0.">Easy mode and the node editor are in development and unavailable in Studio 1.1.0.</p>
-      <a data-site-link href="./guide/#easy" data-nl="Easy bekijken">Explore Easy</a>
-      <a data-site-link href="./guide/#logic" data-nl="Nodes bekijken">Explore nodes</a>
+    <aside id="studio-120" aria-labelledby="preview-title">
+      <h2 id="preview-title" data-nl="Nieuw in Studio 1.2.0">What’s new in Studio 1.2.0</h2>
+      <p class="release-note" data-nl="De Windows-versie is nog in ontwikkeling. Je kunt de shadereditor al in je browser gebruiken.">The Windows build is still in development. You can already use the shader editor in your browser.</p>
+      <div class="version-paths">
+        <section>
+          <h3 data-nl="Bouw zonder code">Build without code</h3>
+          <p data-nl="Plaats een object in Easy. Verbind in Logic Studio een gebeurtenis met een actie en toon een bericht zodra de speler in de buurt komt.">Place an object in Easy. In Logic Studio, connect an event to an action to show a message when the player approaches.</p>
+          <div class="inline"><a data-site-link href="./guide/#easy" data-nl="Begin met Easy">Start with Easy</a><a data-site-link href="./guide/#logic" data-nl="Verbind knopen">Connect nodes</a><a data-site-link href="./guide/#nodes" data-nl="Alle 127 knooptypen">All 127 node types</a></div>
+        </section>
+        <section>
+          <h3 data-nl="Bewerk licht en water">Edit lighting and water</h3>
+          <p data-nl="Pas in Studio Look v2 één effect tegelijk aan. Met Laguna kun je je eigen lucht en water laden. Controleer diepte en reflecties in een geschikte spelversie.">Adjust one effect at a time in Studio Look v2. Load your own sky and water in Laguna. Check depth and reflections in a compatible game build.</p>
+          <div class="inline"><a data-site-link href="lab/?preset=balanced&amp;sample=studio-v2" data-nl="Open Studio Look v2">Open Studio Look v2</a><a data-site-link href="lab/?sample=laguna" data-nl="Bewerk Laguna">Edit Laguna</a><a data-site-link href="./guide/#shaders" data-nl="Gids voor beide versies">Guide to both versions</a></div>
+        </section>
+      </div>
+      <div class="shader-start">
+        <h3 data-nl="Na de import van een shadermod">After importing a shader mod</h3>
+        <p data-nl="Open in SafeHouse Sly 3 → Mods. Importeer het .sly3mod-bestand, controleer de rechten en activeer de mod als je akkoord gaat.">Open Sly 3 → Mods in SafeHouse. Import the .sly3mod file, review permissions and enable the mod if you agree.</p>
+        <p><strong data-nl="1.2.0 · ontwikkelversie">1.2.0 · development build</strong> <span data-nl="In de bijbehorende launcher opent Shaders automatisch. Kies de stijl, sla op en start het spel.">The matching launcher opens Shaders automatically. Select the look, save and start the game.</span></p>
+        <p><strong data-nl="1.1.0 · stabiel">1.1.0 · stable</strong> <span data-nl="Gebruik een v1-shader. Open Shaders zelf via Mods, kies Studio Look en sla op. Start daarna het spel.">Use a v1 shader. Open Shaders from Mods, select Studio Look and save. Then start the game.</span></p>
+        <div class="inline"><a data-site-link href="lab/guide.html#install" data-nl="Luna Notte installeren">Install Luna Notte</a><a data-site-link href="lab/guide.html#rollback" data-nl="Vorige shader herstellen">Restore a previous shader</a></div>
+      </div>
     </aside>
   </section>
   <section class="wrap block" id="start">
-    <div class="section-title"><h2 data-nl="Installeren en starten">Install and run</h2><div class="tabs" id="start-tabs" role="tablist" aria-label="Quick guide" data-aria-nl="Snel aan de slag"></div></div>
+    <div class="section-title"><h2 data-nl="Stabiele versie installeren">Install the stable release</h2><div class="tabs" id="start-tabs" role="tablist" aria-label="Quick guide" data-aria-nl="Snel aan de slag"></div></div>
     <div class="guide-grid">
       <div id="steps" role="tabpanel"></div>
       <div class="gallery">
@@ -233,7 +253,7 @@
           <a class="textlink" id="use-frame" href="lab/?preset=luna-notte&amp;strength=65#local" data-site-link><span data-nl="Gebruik spelopname">Use game capture</span><svg aria-hidden="true"><use href="#arrow"/></svg></a>
           <a class="textlink" id="luna-link" href="lab/?preset=luna-notte&amp;strength=65" data-site-link><span data-nl="Bewerk Luna Notte">Edit Luna Notte</span><svg aria-hidden="true"><use href="#arrow"/></svg></a>
         </div>
-        <p class="small" data-nl="Studio 1.1.0 gebruikt v1. Voor v2 heb je bijpassende ontwikkelversies van Studio en SafeHouse nodig.">Studio 1.1.0 uses v1. For v2, use matching development builds of Studio and SafeHouse.</p>
+        <p class="small" data-nl="Studio 1.2.0 in ontwikkeling ondersteunt v2 met een geschikte SafeHouse-versie. Gebruik v1 bij de stabiele Studio 1.1.0.">Studio 1.2.0 in development supports v2 with a compatible SafeHouse build. Use v1 with the stable Studio 1.1.0 release.</p>
         <p class="small" data-nl="In de Windows-ontwikkelversie van Studio kies je Voorbeeld → Spelopname opslaan… voor een PNG. Kies in de v2-inspector F5-opname bewaren… en druk in Studio op F5 voor een .sfcapture. Je opname blijft lokaal.">In the Windows development build of Studio, choose Preview → Save game frame… for a PNG. For a .sfcapture, choose Save F5 capture… in the v2 inspector and press F5 in Studio. Your capture stays local.</p>
         <div class="inline frame-links">
           <a data-site-link href="./guide/#shaders" data-nl="Shaderhandleiding">Shader guide</a>

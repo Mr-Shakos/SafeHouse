@@ -17,7 +17,7 @@ h3 { font-size: clamp(1.32rem, 2.2vw, 1.85rem) }
 .top-end { gap: 14px }
 #nav a,.repo { line-height: 1.25; padding-block: 13px }
 #nav a.active { box-shadow: inset 0 -2px var(--amber) }
-#find,.scene-controls,.scene button,.scene a,.help-links,.path-grid a,.workflow a,.preview-note,.find-bar {
+#find,.scene-controls,.scene button,.scene a,.help-links,.path-grid a,.workflow a,.find-bar {
   display: flex;
   align-items: center;
 }
@@ -50,6 +50,12 @@ h3 { font-size: clamp(1.32rem, 2.2vw, 1.85rem) }
 .intro .actions { margin-top: 23px }
 .intro .inline a { padding-block: 3px }
 .intro .button { font-size: .98rem; min-height: 49px; gap: 10px }
+.edition-label strong { font: 760 1.05rem/1.3 var(--mono); letter-spacing: .018em }
+.edition-label span:last-child { border-left: 1px solid #396064; padding-left: 12px }
+.stable-install { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 16px; margin-top: 16px }
+.stable-install a { min-height: 36px }
+.stable-install .platform { white-space: nowrap; margin: 0 }
+.stable-install a:hover { text-decoration: underline; text-underline-offset: .26em }
 .scene { display: grid; justify-items: end; gap: 8px; margin-bottom: -20px; flex: 0 0 min(286px,33vw) }
 .scene-controls { padding: 4px; background: #070f1bef; border: 1px solid #aebdd873; border-radius: 12px }
 .scene button,.scene a { gap: 8px; font-size: .875rem; line-height: 1.2; font-weight: 600 }
@@ -108,11 +114,16 @@ h3 { font-size: clamp(1.32rem, 2.2vw, 1.85rem) }
 .workflow li+li::before { content: "→"; position: absolute; top: 50%; left: -15px; transform: translate(-50%,-50%); color: #8ca2bc; font-size: 1.25rem }
 .workflow a { min-height: 58px; height: 100%; gap: 12px; justify-content: center; padding: 10px; border-radius: 9px; font-size: .94rem; line-height: 1.4; color: #d3dfed }
 .workflow code,.workflow kbd,.workflow strong { color: var(--amber); font: 660 1rem/1.26 var(--mono) }
-.preview-note { border-block: 1px solid var(--stroke); padding-block: 17px; gap: 6px 18px; flex-wrap: wrap; font-size: .93rem; color: var(--note) }
-.preview-note span { font-weight: 700; color: #d1c5ff }
-.preview-note p { flex: 1 1 330px }
-.preview-note a { color: var(--mint); font-weight: 600; padding-block: 5px }
-.preview-note a:hover,.inline a:hover { text-decoration: underline; text-underline-offset: .26em }
+#studio-120 { border-block: 1px solid var(--stroke); padding-block: clamp(24px, 3vw, 42px); scroll-margin-top: 80px }
+#studio-120 h2 { color: var(--mint) }
+#studio-120 h3 { font-size: clamp(1.15rem, 1.6vw, 1.42rem); letter-spacing: -.025em }
+#studio-120 p { color: #c9d6e5; margin-top: 9px; max-width: 90ch }
+#studio-120 .inline { gap: 0 20px; margin-top: 6px }
+#studio-120 .inline a { padding-block: 8px }
+.version-paths { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,390px),1fr)); gap: 22px 46px; margin: 26px 0 }
+.shader-start { padding: clamp(16px,2vw,26px); background: #101f32; border-left: 3px solid var(--amber); border-radius: 0 10px 10px 0 }
+.shader-start strong { color: var(--amber); margin-right: .25em }
+.inline a:hover { text-decoration: underline; text-underline-offset: .26em }
 .help-links { flex-wrap: wrap; gap: 0 26px; margin-top: 22px }
 .help-links a { min-height: 44px }
 #downloads { margin-top: 14px }
@@ -215,7 +226,6 @@ body:has(dialog[open]) { overflow: hidden }
   .path-grid span { font-size: .86rem }
   .path-grid h3 { font-size: 1.23rem }
   .path-grid svg { position: absolute; top: 12px; right: 12px; background: #0a101df2; border-radius: 100%; width: 30px; height: 30px; padding: 5px }
-  .preview-note p { flex-basis: calc(100% - 170px) }
   .model .model-detail { display: none }
   .astra-project { grid-template-columns: minmax(0,41%) minmax(0,1fr); gap: 14px }
   .astra-project .model { min-height: 350px }
@@ -257,7 +267,6 @@ body:has(dialog[open]) { overflow: hidden }
   .workflow { gap: 22px }
   .workflow li+li::before { left: -11px }
   .workflow a { padding-inline: 0; font-size: .85rem }
-  .preview-note p { flex-basis: 100% }
   .astra-project,.mods { grid-template-columns: minmax(0,1fr) }
   .astra-project .model { height: clamp(330px,90vw,450px) }
   .model .model-detail { display: flex }
@@ -294,7 +303,8 @@ body:has(dialog[open]) { overflow: hidden }
   .path-grid h3 { font-size: 1.1rem }
   .path-grid span { font-size: .82rem }
   .intro .inline { gap: 7px }
-  .preview-note { column-gap: 12px }
+  .intro .actions .button { width: 100% }
+  .stable-install a { font-size: .88rem }
   #steps li { grid-template-columns: 29px minmax(0,1fr); gap: 11px }
   .tabs button { font-size: .82rem }
   .hero .platform { font-size: .72rem }

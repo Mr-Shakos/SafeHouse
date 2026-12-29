@@ -3,14 +3,18 @@
 // Chapter identifiers are shared by both languages and the homepage.
 function handbook(lang) {
   const t = (en, nl) => lang === 'nl' ? nl : en;
-  const site = (path, hash = '') => '../' + path + '?lang=' + lang + hash;
+  const indexFile = globalThis.location?.protocol === 'file:' ? 'index.html' : '';
+  const site = (path, suffix = '') =>
+    '../' + path + (path && !path.endsWith('/') ? '' : indexFile) + '?lang=' + lang + suffix;
   const docs = 'https://github.com/Mr-Shakos/SafeHouse/blob/slyforge-studio-1.1.0/downloads/slyforge-sdk/';
   const sdk = hash => site('sdk/', '#' + hash);
   const apiLink = [sdk('api'), t('Game API', 'Spel-API')];
   const manual = [docs + 'Studio.md', t('Illustrated 1.1.0 manual', 'Handleiding 1.1.0 met beelden')];
   const samples = [site('', '#mods'), t('Sample projects', 'Voorbeeldprojecten')];
-  const start = [site('', '#download'), t('Get Studio', 'Studio downloaden')];
-  const versions = {release:'Studio 1.1.0', preview:t('Local preview','Lokale preview'), game:'SafeHouse', both:t('Both versions','Beide versies')};
+  const start = [site('', '#download'), t('Get stable Studio 1.1.0', 'Stabiele Studio 1.1.0 downloaden')];
+  const preview = [site('', '#studio-120'), t('What’s new in Studio 1.2.0', 'Nieuw in Studio 1.2.0')];
+  const online = [site('lab/', '&preset=balanced&sample=studio-v2'), t('Open the online editor','Open de online editor')];
+  const versions = {release:t('Studio 1.1.0 · stable','Studio 1.1.0 · stabiel'), preview:t('Studio 1.2.0 · in development','Studio 1.2.0 · in ontwikkeling'), game:'SafeHouse', both:t('Both versions','Beide versies')};
   const text = s => s.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/\[(.+?)\]/g, '<code>$1</code>');
   const p = s => '<p>' + text(s) + '</p>';
   const h = s => '<h2>' + s + '</h2>';
@@ -24,14 +28,17 @@ function handbook(lang) {
   const content = [];
   const chapter = (id, version, title, lead, tags, html) => content.push({id, version, label:versions[version], title, lead, tags, html});
 
-  chapter('start','release', t('Your first project','Je eerste project'),
+  chapter('start','both', t('Your first project','Je eerste project'),
     t('Open a working mod, change one setting and test your copy. You need Studio for editing, SafeHouse for playing and game data from your own disc.',
       'Open een werkende mod, wijzig één instelling en test je eigen kopie. Je gebruikt Studio om te bewerken, SafeHouse om te spelen en de spelgegevens van je eigen disc.'),
-    'setup install installeren zip 1.0.0 windows .net slyn pal usa',
+    'setup install installeren zip 1.0.0 windows .net slyn pal usa 1.2.0 1.1.0',
+    p(t('**Studio 1.2.0 is in development.** Explore the no-code tools in the guide or try Shader Studio online. The installation steps below use the stable Windows release.',
+      '**Studio 1.2.0 is in ontwikkeling.** Ontdek in de gids hoe je zonder code werkt of probeer Shader Studio online. De installatie hieronder geldt voor de stabiele Windows-versie.')) +
+    links(preview, online, ['#shaders', t('Shader setup by version','Shaders instellen per versie')]) +
     '<div class="routes">' +
-      '<a href="#advanced"><small>1.1.0</small><strong>' + t('Write a HUD message','Schrijf een HUD-bericht') + ' →</strong></a>' +
+      '<a href="#advanced"><small>' + versions.release + '</small><strong>' + t('Write a HUD message','Schrijf een HUD-bericht') + ' →</strong></a>' +
       '<a href="#easy"><small>' + versions.preview + '</small><strong>' + t('Build without code','Bouw zonder code') + ' →</strong></a></div>' +
-    h(t('Connect Studio to your game','Koppel Studio aan je spel')) +
+    h(t('Connect Studio 1.1.0 to your game','Koppel Studio 1.1.0 aan je spel')) +
     steps(
       t('On Windows x64, extract the **entire** Studio 1.1.0 ZIP. Keep [Setup.exe], [Payload] and [Source] together in [SlyForge]. A clean install works without 1.0.0.',
         'Pak op Windows x64 de **volledige** ZIP van Studio 1.1.0 uit. Houd [Setup.exe], [Payload] en [Source] samen in [SlyForge]. Je kunt meteen met 1.1.0 beginnen, ook zonder 1.0.0.'),
@@ -382,7 +389,7 @@ function handbook(lang) {
     '<div data-review></div>' +
     note(t('Edition matters','De regio telt'),t('PAL may appear as **Europe**. Only repeat with USA if the package supports that edition and you have its data. A regional object patch can target just one edition. A shared package can still require different host capabilities on each platform.',
       'PAL kan als **Europe** verschijnen. Herhaal voor USA als het pakket die editie ondersteunt en je de juiste spelgegevens hebt. Een objectpatch kan voor één regio bedoeld zijn. Ook bij hetzelfde pakket kan de benodigde spelondersteuning per platform verschillen.')) +
-    links(['https://github.com/Mr-Shakos/SafeHouse/releases/latest',t('SafeHouse releases','SafeHouse-uitgaven')],[docs+'universal/README.md',t('PAL and USA samples','Voorbeelden voor PAL en USA')],['#fixes',t('Import problems','Importproblemen')]));
+    links(['#shaders',t('After shader import','Na een shaderimport')],['https://github.com/Mr-Shakos/SafeHouse/releases/latest',t('SafeHouse releases','SafeHouse-uitgaven')],[docs+'universal/README.md',t('PAL and USA samples','Voorbeelden voor PAL en USA')],['#fixes',t('Import problems','Importproblemen')]));
 
   chapter('graphics','game', t('Graphics quality','Grafische kwaliteit'),
     t('In SafeHouse choose Settings → Graphics → Sly 3 → Graphics preset. Pick a starting point for your device. This keeps your shader choice and mod approvals separate.',
@@ -416,19 +423,27 @@ function handbook(lang) {
   chapter('shaders','both',t('Shader Studio and Studio Look','Shader Studio en Studio Look'),
     t('Compare one scene with the effect off and on. First use the original textures, then repeat with your material pack. A shader style and a graphics preset do different jobs.',
       'Vergelijk dezelfde scène met het effect uit en aan. Gebruik eerst de gewone textures en herhaal daarna met je materiaalpakket. Een shaderstijl en een kwaliteitsstand hebben elk hun eigen functie.'),
-    'glsl shader studio look luna notte cinematic v1 v2 lut ao ssr taa pbr pom fog water shader-engine',
-    links(['#canal',t('Venice Canal · Blue Hour and Afterglow without GLSL','Venice Canal · Blue Hour en Afterglow zonder GLSL')]) +
-    h('Studio 1.1.0 · v1') +
+    'glsl shader studio look luna notte cinematic v1 v2 lut ao ssr taa pbr pom fog water shader-engine laguna quick start snelstart import',
+    links(online, [site('lab/', '&sample=laguna'),t('Edit Laguna','Bewerk Laguna')],preview) +
+    h(t('Quick start after import','Snelstart na import')) +
+    p(t('Keep a copy of the previous [shader-engine] package. In **SafeHouse → Sly 3 → Mods**, import the [.sly3mod] file. Check its author, permissions and replacement warning. Enable it only if you agree.',
+      'Bewaar eerst je vorige [shader-engine]-pakket. Importeer het [.sly3mod]-bestand in **SafeHouse → Sly 3 → Mods**. Controleer maker, rechten en de eventuele vervangingsmelding. Activeer alleen bij akkoord.')) +
+    note(versions.preview,t('The matching Windows launcher opens **Shaders** automatically after import and approval. Select the imported look and save. Start the game to check the result. Laguna needs a build with v2 image support.',
+      'De bijbehorende Windows-launcher opent **Shaders** automatisch na import en goedkeuring. Kies de geïmporteerde stijl, sla op en start het spel. Voor Laguna heb je ondersteuning voor v2-afbeeldingen nodig.')) +
+    note(versions.release,t('Use a v1 shader. Open **Shaders** from **Mods** yourself. Earlier launchers may list the look as **Studio Look**. Select it, save and start the game.',
+      'Gebruik een v1-shader. Open zelf **Shaders** via **Mods**. Een eerdere launcher kan de stijl als **Studio Look** tonen. Kies de stijl, sla op en start het spel.')) +
+    links([site('lab/guide.html','#install'),t('Install Luna Notte','Luna Notte installeren')],[site('lab/guide.html','#rollback'),t('Restore the previous look','Vorige stijl herstellen')],['#canal',t('Venice Canal · Blue Hour and Afterglow without GLSL','Venice Canal · Blue Hour en Afterglow zonder GLSL')]) +
+    h(t('Studio 1.1.0 · edit a v1 project','Studio 1.1.0 · bewerk een v1-project')) +
     steps(
-      t('Copy [Samples/shader-studio/Studio Look.slyn] with its sources. Open it or choose **New project → Advanced… → Code and HUD → Shader Studio · GLSL**. Use v1 for the Windows game at [94e3b92].',
-        'Kopieer [Samples/shader-studio/Studio Look.slyn] met de bronbestanden. Open het project of kies **Nieuw project → Uitgebreid… → Code en HUD → Shader Studio · GLSL**. Gebruik v1 bij de Windows-game op [94e3b92].'),
+      t('Copy [Samples/shader-studio/Studio Look.slyn] with its sources. Open it or choose **New project → Advanced… → Code and HUD → Shader Studio · GLSL**.',
+        'Kopieer [Samples/shader-studio/Studio Look.slyn] met de bronbestanden. Open het project of kies **Nieuw project → Uitgebreid… → Code en HUD → Shader Studio · GLSL**.'),
       t('In [src/post.frag], adjust [radius]. Keep the [// @sf] parameter lines if you use sliders. Run **Check GLSL**. Select an error to jump to the file and line.',
         'Wijzig [radius] in [src/post.frag]. Laat de parameterregels met [// @sf] staan als je schuifregelaars gebruikt. Kies **Check GLSL**. Klik op een fout om naar het bestand en de regel te springen.'),
-      t('Use [F5] in Studio. In a regular game, keep a copy of the previous [shader-engine] package before replacing it. Import and review your mod, enable it, then choose **Shaders → Studio Look**. Save and restart.',
-        'Gebruik [F5] in Studio. Bewaar in het gewone spel een kopie van het vorige pakket [shader-engine] voordat je het vervangt. Importeer, beoordeel en activeer je mod. Kies **Shaders → Studio Look**, bewaar en herstart.')) +
+      t('Press [F5] in Studio to test your copy before exporting it for regular play.',
+        'Test je kopie met [F5] in Studio voordat je de mod voor het gewone spel exporteert.')) +
     note(t('Compare one variable at a time','Wijzig één ding tegelijk'),t('The browser preview uses an image. Compilation verifies the source. For water or depth, use the actual game. Compare the same camera at [04 · v_canal], then inspect a bright exterior and a dark interior. Watch for bright rims and changes to HUD text.',
       'De browserpreview gebruikt een afbeelding. Compilatie controleert de bron. Beoordeel water en diepte in het spel. Vergelijk dezelfde camera in [04 · v_canal] en bekijk daarna een lichte buitenruimte en een donker interieur. Let op lichte randen en veranderingen in HUD-tekst.')) +
-    h(t('Multi-pass · local v2 preview','Meerdere effecten · lokale v2-preview')) +
+    h(t('Studio 1.2.0 · combine v2 effects','Studio 1.2.0 · combineer v2-effecten')) +
     steps(
       t('Choose **v2 copy…** outside your source folder. The copy adds [src/pipeline.json]. A v2 package needs a matching editor, builder and game. Keep your working v1 project.',
         'Kies **v2 copy…** buiten je bronmap. De kopie krijgt [src/pipeline.json]. Een v2-pakket vereist een passende editor, bouwer en game. Bewaar je werkende v1-project.'),

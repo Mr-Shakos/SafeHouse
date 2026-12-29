@@ -181,7 +181,7 @@
       $('#tool-guide').innerHTML='<span class="number">0'+(i+1)+' / 05</span><h3>'+title+'</h3><p>'+a+'</p><p>'+b+'</p><div class="tags">'+tags.map(x=>'<span>'+x+'</span>').join('')+'</div>'+links(label||t(name+' guide','Handleiding · '+name),url,url===urls.venice?'dl':'ext');
     });
     const data = [
-      ['Studio · Windows x64',t('Desktop editor, compiler, Blender and test runtime','Visuele editor, compiler, Blender en testruntime'),urls.studio],
+      ['Studio '+version+' · Windows x64',t('Stable release with compiler, Blender 4.5 and test runtime','Stabiele versie met compiler, Blender 4.5 en testruntime'),urls.studio],
       ['SafeHouse · Sly 3',t('Game launcher and disc extraction','Spel starten en speldata uitpakken'),play],
       ['Portable CLI · Windows x64',t('Build and inspect packages in a terminal','Pakketten bouwen en controleren in de terminal'),urls.windows],
       ['Portable CLI · Linux x64',t('Command line tools for Ubuntu and Steam Deck','Opdrachtregel voor Ubuntu en Steam Deck'),urls.linux]
@@ -230,7 +230,7 @@
   }
   function render() {
     document.documentElement.lang = language;
-    document.title=t('SlyForge Studio · Sly 3 tools for SafeHouse','SlyForge Studio · Sly 3-tools voor SafeHouse');
+    document.title=t('SlyForge Studio 1.2.0 · In development','SlyForge Studio 1.2.0 · In ontwikkeling');
     $$('[data-language]').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.language===language)));
     $$('[data-nl]').forEach(el=>{el.dataset.en??=el.textContent;el.textContent=t(el.dataset.en,el.dataset.nl);});
     $$('[data-aria-nl]').forEach(el=>{el.dataset.ariaEn??=el.getAttribute('aria-label');el.setAttribute('aria-label',t(el.dataset.ariaEn,el.dataset.ariaNl));});
@@ -249,7 +249,7 @@
         'Bewerk de kade in Shader Studio of download een project.');
     }
     $('#garage-link').href='garage/'+indexFile+'?lang='+language;
-    if(tag)$('[data-asset="studio"] span').textContent='Download Studio '+version;
+    if(tag)$('[data-asset="studio"] span').textContent='Download Studio '+version+t(' · stable',' · stabiel');
     $('[data-size]').textContent=tag?'ZIP '+Math.ceil(bytes/1000000)+' MB':t('Installer in testing','Installer in test');
     if(!tag){
       const link=$('[data-asset="studio"]');
@@ -333,7 +333,11 @@
   function tasks(){
     const guide='./guide/'+indexFile+'?lang='+language;
     return [
-      ['Install Studio 1.1.0','Studio 1.1.0 installeren','#start','windows setup download'],
+      ['Studio 1.2.0 · What’s new','Studio 1.2.0 · Wat is nieuw?','#studio-120','development preview ontwikkelversie inhoud'],
+      ['Online shader editor','Online shadereditor',lab+'?lang='+language+'&preset=balanced&sample=studio-v2','studio 1.2.0 look v2 online editor browser'],
+      ['Edit Laguna','Laguna bewerken',lab+'?lang='+language+'&sample=laguna','shader sky water lucht glsl'],
+      ['Shader setup by version','Shader installeren per versie',guide+'#shaders','studio 1.1.0 1.2.0 shaders automatic automatisch importeren quick start snelstart'],
+      ['Install stable Studio '+version,'Stabiele Studio '+version+' installeren','#start','windows setup download'],
       ['Downloads and checksums','Downloads en controlesommen','#downloads','sha-256 zip cli linux'],
       ['Start your first project','Start je eerste project',guide+'#start','beginner .slyn'],
       ['Edit and save a .slyn','Een .slyn bewerken en opslaan',guide+'#save','project'],
@@ -356,8 +360,8 @@
       ['Tune water and lighting','Water en licht instellen','#tool-tabs-3','fog mist blue hour afterglow'],
       ['Fix a shader or restore a backup','Een shader herstellen of een back-up terugzetten','lab/guide.html?lang='+language+'#rollback','rollback'],
       ['Troubleshoot Studio','Problemen met Studio oplossen',guide+'#fixes','help hulp'],
-      ['Easy mode · local preview','Easy-modus · lokale preview',guide+'#easy','beginner'],
-      ['Node editor · local preview','Node-editor · lokale preview',guide+'#logic','logic logica']
+      ['Easy mode · 1.2.0 preview','Easy-modus · preview 1.2.0',guide+'#easy','beginner'],
+      ['Node editor · 1.2.0 preview','Node-editor · preview 1.2.0',guide+'#logic','logic logica']
     ];
   }
   function filterTasks(){

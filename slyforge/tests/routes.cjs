@@ -252,6 +252,14 @@ async function quayChecks(page) {
 async function hubChecks(page) {
   await page.goto(home+'?lang=nl#shaders');
   await page.waitForSelector('#luna-link');
+  assert.match(await page.locator('.edition-label').innerText(),/1\.2\.0\s*ontwikkelversie/i);
+  const editor = new URL(await page.getAttribute('#open-current','href'),page.url());
+  assert.equal(editor.pathname,new URL(lab).pathname);
+  assert.equal(editor.searchParams.get('lang'),'nl');
+  assert.equal(editor.searchParams.get('sample'),'studio-v2');
+  assert.equal(await page.locator('#studio-120 a[href*="sample=laguna"]').count(),1);
+  assert.equal(await page.locator('#studio-120 a[href$="#shaders"]').count(),1);
+  assert.match(await page.locator('#studio-120 .shader-start').innerText(),/automatisch/);
   assert.equal(await page.getAttribute('#lab-link','href'),'lab/?lang=nl&preset=lantern&strength=100');
   await page.click('[data-look=ink]');
   await page.waitForSelector('[data-look=ink][aria-pressed=true]');
@@ -275,7 +283,7 @@ async function hubChecks(page) {
   assert.match(releases.glslMod,/\/shader-engine\.sly3mod$/);
   assert.match(releases.glslSource,/\/Studio-Look\.slyn$/);
   assert.match(await page.locator('#editions').evaluate(el=>[...el.querySelectorAll('a')].find(a=>a.href.endsWith('/latest'))?.href),/Mr-Shakos\/SafeHouse\/releases\/latest$/);
-  for(const id of ['download','start','downloads','tools','mods','shaders','materials','texture-packs','sdk','astra','canal-coupe','canal-taxi']) {
+  for(const id of ['download','studio-120','start','downloads','tools','mods','shaders','laguna','materials','texture-packs','sdk','astra','canal-coupe','canal-taxi']) {
     assert.equal(await page.locator('#'+id).count(),1,'Missing anchor #'+id);
   }
   await page.locator('#tool-tabs button').first().press('End');
