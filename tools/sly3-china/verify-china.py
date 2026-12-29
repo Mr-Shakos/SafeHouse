@@ -192,12 +192,13 @@ DRAGON_APPROACH = (
 )
 
 # Check the dismount, both attack sequences and the return to the rail.
-# The final contact during the jump does not take HP off the dragon.
+# Crossing the arm breaks the combo. The next swing starts on the opposite side.
 DRAGON_BOARD = (
     *DRAGON_APPROACH,
     "task3: broadcast 0x1D object 9735 ",
     "task3: broadcast 0x1E object 9735 ",
-    *dragon_hits(7579, 7581, 7579, 7581, 7579, 7581, 7579, 7581, 7579),
+    *dragon_hits(7579, 7581),
+    *dragon_hits(7581, 7579, 7581, 7579, 7581, 7579, 7581),
     "task3: broadcast 0x1D object 9735 ",
 )
 
@@ -616,6 +617,11 @@ def main():
     with tempfile.TemporaryDirectory(prefix="sly3-china-") as directory:
         root = Path(directory)
         route = HERE / ("jump.route" if args.scenario == "boost" else f"{args.scenario}.route")
+        if usa and args.scenario == "dragon-board":
+            # The US dialogue holds the first jump 197 frames longer. Keep
+            # the same post-route margin, with the local fireball timing.
+            frames += 197
+            route = HERE / "dragon-board-usa.route"
         if usa or args.scenario in ("dragon", "dragon-board"):
             tape = route.read_text(encoding="ascii")
             targets = (dragon_route(tape, usa) if args.scenario in ("dragon", "dragon-board")

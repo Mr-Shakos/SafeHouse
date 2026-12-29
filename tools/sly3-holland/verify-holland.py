@@ -9,7 +9,7 @@ Use --ceiling for a climb, warning, stall and recovery with aircraft audio on an
 Use --airships for all four transmitters through the runway handoff or --first-airship for one.
 Use --hotel to start with Bentley in the hotel and play through the fight.
 Use --muggshot for Carmelita's fight through the original job ending.
-Use --windmills for independent replays of the Windmill hacks and their exits.
+Use --windmills for all four independent Windmill hacks or --windmills 3 for one exit.
 Use --wolf-only for the ride and its end sequence. --hackathon-save copies
 a chooser save to a temporary profile and tests the four-player HUD,
 respawn, scoring and a shared power-up. This checks
@@ -639,7 +639,8 @@ def main():
     modes.add_argument("--first-airship", action="store_true", help="Place the first transmitter from PAL 15:3261.")
     modes.add_argument("--hotel", action="store_true", help="Play PAL 16:3228 through Muggshot's defeat and job exit.")
     modes.add_argument("--muggshot", action="store_true", help="Fight Muggshot as Carmelita from PAL 15:1808.")
-    modes.add_argument("--windmills", action="store_true", help="Replay the Windmill hacks and check each exit.")
+    modes.add_argument("--windmills", nargs="?", const="all", choices=("all", "1", "2", "3", "4"),
+                       help="Replay all four Windmill hacks or test a single board and its exit.")
     modes.add_argument("--rc-only", action="store_true", help="Only check the RC chopper hook regression.")
     args = parser.parse_args()
     exe = args.exe.resolve(strict=True)
@@ -684,7 +685,9 @@ def main():
         run(exe, data, "16:3228" if args.hotel else "15:1808", 18600 if args.hotel else 8100, route)
         return
     if args.windmills:
-        for checkpoint, (tape, frames, _, _) in WINDMILLS.items():
+        for board, (checkpoint, (tape, frames, _, _)) in enumerate(WINDMILLS.items(), 1):
+            if args.windmills not in ("all", str(board)):
+                continue
             route = fire_targets((HERE / tape).read_text(encoding="ascii"), region == "USA")
             run(exe, data, checkpoint, frames, route, region=region)
         return
