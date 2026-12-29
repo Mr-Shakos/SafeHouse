@@ -2,6 +2,8 @@
 
 #include "regionids.h"
 #include "scene.h"
+#include <cstdio>
+#include <cstdlib>
 #include <algorithm>
 #include <cmath>
 
@@ -77,6 +79,15 @@ inline float canalEyeHeight(const SCENE& scene, const glm::vec3& eye, bool lagoo
                 }
             }
         }
+    }
+    static const bool trace = std::getenv("SLY3_WATER_TRACE") != nullptr;
+    if (trace && !lagoon) {
+        static thread_local int previous = -1;
+        const int matched = height > 0.f ? channelTex : 0;
+        if (matched != previous)
+            std::fprintf(stderr,"canal: pair=%d/%d matched=%d eye=%.3f\n",
+                         channelTex,channelBmp,matched != 0,double(height));
+        previous = matched;
     }
     return height;
 }
