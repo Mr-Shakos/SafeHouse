@@ -44,6 +44,26 @@ public partial class MainWindow
         var model = RigWorkshopSample.Build();
         var original = model.ToArray();
         var rig = new RigWorkshopDocument(model);
+        {
+            // Node 5 carries the whole existing model. Node 6 is an isolated helper.
+            var fixture = GltfMaterialEdit.ReadDocument(model,out var length);
+            var list = fixture["nodes"]!.AsArray();
+            list.Add(new JsonObject { ["children"] = new JsonArray(1) });
+            list.Add(new JsonObject { ["name"] = "Helper" });
+            fixture["scenes"]![0]!["nodes"] = new JsonArray(0,5,6);
+            var animated = GltfModels.ReadAnimation(GltfMaterialEdit.WriteDocument(model,length,fixture));
+            var originalClip = animated.Clips[0];
+            var bound = originalClip.Channels[0];
+            var helper = bound with { Node=6 };
+            var ancestor = bound with { Node=5 };
+            var mix = originalClip with { Channels=[helper,ancestor,bound] };
+            Test(ReferenceEquals(animated.FirstSkinChannel(mix),bound) && mix.Channels[0] == helper,
+                "a weighted joint is selected without reordering channels");
+            Test(ReferenceEquals(animated.FirstSkinChannel(mix with { Channels=[helper,ancestor] }),ancestor),
+                "an animated parent can move its weighted descendants");
+            Test(ReferenceEquals(animated.FirstSkinChannel(mix with { Channels=[helper] }),helper),
+                "helper-only clips remain accessible");
+        }
         var source = rig.NewMotion("Wave · 201",2,4,RigWorkshopDocument.Preset.Spin,1);
         var requested = new List<int>();
         var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

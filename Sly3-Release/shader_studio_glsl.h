@@ -214,12 +214,19 @@ vec3 caneProcess(int op,vec2 uv,vec3 initial){
         // Accept only native sky samples that survived scene drawing. Test
         // water once per screen pixel, even for complex user functions.
         float sky=0.,water=0.;
+        vec3 point=vec3(0.);
         if(canePassData[102].z>.5)
             sky=texelFetch(caneA,ivec2(gl_FragCoord.xy),0).r;
 #ifdef CANE_STUDIO_WATER_LAYERS
-        if(canePassData[102].w>.5 && sky<.5) water=caneLayerMask(uv,-1);
+        if(canePassData[102].w>.5 && sky<.5) {
+            if(canePassData[103].x>.5) water=caneDrawnPoint(uv,point);
+            else {
+                water=caneLayerMask(uv,-1);
+                if(water>0.) point=sfWorld(uv);
+            }
+        }
 #endif
-        return vec3(sky,water,0.);
+        return vec3(sky,water,water>0.?clamp(point.z,-65000.,65000.):0.);
     }
 #endif
     if(op==19) {
@@ -455,7 +462,7 @@ void main(){
     if(any(isnan(result)) || any(isinf(result))) result=original.rgb;
     fragOutput=vec4(result,original.a);
 #ifdef CANE_STUDIO_IMAGES
-    if(int(canePassData[0].x)==109) fragOutput.a=1.;
+    if(int(canePassData[0].x)==109) fragOutput=vec4(result.rg,0.,result.b);
 #endif
 #ifdef CANE_STUDIO_AIR
     if(int(canePassData[0].x)==91 && canePassData[100].z>.5)

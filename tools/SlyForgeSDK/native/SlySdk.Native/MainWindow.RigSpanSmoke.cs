@@ -192,6 +192,19 @@ public partial class MainWindow
                 var source = new RigWorkshopDocument(before);
                 var clip = source.Animation.Clips[editor.ActiveClip];
                 var at = center/60f;
+                bool veniceIdle = world == "v_ext" && number == 8212;
+                if (veniceIdle)
+                {
+                    // The first native channel addresses an unweighted helper. Use the actual hierarchy list
+                    // to select the same visible, weighted joint in both editions, independent of GLB node offset.
+                    editor.AnimatedOnly.IsChecked = false;
+                    editor.FindBone.Text = "Joint 73";
+                    var visible = editor.Bones.Items.Cast<RigWorkshopDocument.Bone>()
+                        .Single(b => b.Joint && b.Name == "Joint 73");
+                    editor.Bones.SelectedItem = visible;
+                    CheckRigSource(editor.ActiveNode == visible.Id && source.Bones.Any(b =>
+                        b.Id == visible.Parent && b.Name == "Joint 72"),"weighted v_ext joint 73 / parent 72");
+                }
                 CheckRigSource(at<=clip.Duration,"outside clip duration "+clip.Duration);
                 editor.Time.Text=at.ToString("R",CultureInfo.InvariantCulture);
                 ClickRigSource(editor.Go);
@@ -201,6 +214,16 @@ public partial class MainWindow
                 editor.EndJointDrag(cancel:false);
                 CheckRigSource(editor.Timeline.KeyRadius > .399 && editor.Data!=before,"range applied · "+editor.Status.Text);
                 var changed = editor.Data;
+                if (veniceIdle)
+                {
+                    var updated = new RigWorkshopDocument(changed);
+                    var originalPose = source.Animation.Sample(clip,at);
+                    var editedPose = updated.Animation.Sample(updated.Animation.Clips[editor.ActiveClip],at);
+                    int moved = originalPose.Positions.Zip(editedPose.Positions).Sum(parts =>
+                        parts.First.Zip(parts.Second).Count(pair => (pair.First-pair.Second).Length > .001));
+                    CheckRigSource(moved >= 100,"range edit must move real skinned vertices, moved "+moved);
+                    File.WriteAllText(Path.Combine(output,"range-skin.txt"),$"{region} {world} {number} {center} · joint 73 · moved {moved}");
+                }
                 ClickRigSource(editor.Undo);
                 CheckRigSource(editor.Data.SequenceEqual(before),"single undo");
                 ClickRigSource(editor.Redo);

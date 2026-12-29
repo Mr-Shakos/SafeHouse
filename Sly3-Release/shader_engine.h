@@ -190,7 +190,12 @@ struct Effect {
         }
         live::start(strength,roughness,metallic,light);
     }
+    void beginSurfaces(bool allowed) {
+        water::frame.begin(allowed && program && strength>0 && studio &&
+                           studio->waterModule && !g_fMultiviewPass,g_gl.renderWidth,g_gl.renderHeight);
+    }
     void release(){
+        water::frame={};
         studioMaterial::clear();
         projection::mainView={};
         if(program) glDeleteProgram(program);

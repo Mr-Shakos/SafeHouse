@@ -75,6 +75,32 @@ internal sealed class GltfAnimation
     internal int ParentOf(int node) => parents[node];
     internal IEnumerable<GltfModels.Part> Parts => meshes.Select(mesh => mesh.Part);
 
+    // Original clips can start with helper channels that do not deform any rendered vertex.
+    // Prefer a keyed joint with real weights. A keyed ancestor can move a weighted child too.
+    // This is a selection hint only, without modifying, removing or reordering any channel.
+    internal Channel FirstSkinChannel(Clip clip)
+    {
+        if (clip.Channels.Length == 0) throw new InvalidDataException("Empty clip.");
+        var weighted = new HashSet<int>();
+        foreach (var mesh in meshes)
+        {
+            if (mesh.Binding is not { } binding || mesh.First is not { } first) continue;
+            var visited = new bool[mesh.Positions.Length];
+            foreach (int vertex in mesh.Part.Geometry.TriangleIndices)
+            {
+                if (visited[vertex]) continue;
+                visited[vertex] = true;
+                first.AddInfluences(vertex,binding.Joints,weighted);
+                mesh.Second?.AddInfluences(vertex,binding.Joints,weighted);
+            }
+        }
+        if (clip.Channels.FirstOrDefault(c => weighted.Contains(c.Node)) is { } direct) return direct;
+        var ancestors = new HashSet<int>();
+        foreach (var node in weighted)
+            for (int p = parents[node]; p >= 0 && ancestors.Add(p); p = parents[p]) { }
+        return clip.Channels.FirstOrDefault(c => ancestors.Contains(c.Node)) ?? clip.Channels[0];
+    }
+
     internal GltfAnimation(JsonElement nodes, JsonElement animations, JsonElement accessors,
         Func<int, int, int, GltfSkinning.AccessorView> getAccessor)
     {

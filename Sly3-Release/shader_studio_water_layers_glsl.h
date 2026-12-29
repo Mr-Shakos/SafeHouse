@@ -41,6 +41,35 @@ float caneHeightCoverage(vec2 uv, vec3 point, float eyeHeight) {
     return smoothstep(.992,.9999,up) * (1.-smoothstep(.45*tol,tol,dz));
 }
 
+float caneDrawnPoint(vec2 uv, out vec3 p) {
+    p=vec3(0.);
+    if(canePassData[103].x<=0.) return 0.;
+    vec2 dims=canePassData[103].yz;
+    vec2 cell=(floor(uv*dims)+.5)/dims;
+    uvec4 b=uvec4(floor(texelFetch(caneB,clamp(ivec2(floor(uv*dims)),ivec2(0),ivec2(dims)-1),0)*255.+.5));
+    uint bits=b.r+(b.g<<8u)+(b.b<<16u)+(b.a<<24u);
+    if(bits==0u) return 0.;
+    float z=uintBitsToFloat(bits&0x7fffffffu);
+    vec4 center=clipToWorld*vec4(cell*2.-1.,z,1.);
+    vec4 h=clipToWorld*vec4(uv*2.-1.,z,1.);
+    if(center.w<=0. || h.w<=0.) return 0.;
+    float level=center.z/center.w;
+    vec3 ray=h.xyz/h.w-camera.xyz;
+    if(ray.z>=-.00001 || level>=camera.z) return 0.;
+    p=camera.xyz+ray*((level-camera.z)/ray.z);
+    float solid=sfDepth(uv);
+    bool translucent=(bits&0x80000000u)!=0u;
+    if(solid<=.000001) return translucent?1.:0.;
+    vec4 q=clipToWorld*vec4(uv*2.-1.,solid,1.);
+    float dz=q.z/max(q.w,1e-12)-level;
+    float footprint=length(ray)*pixel.y;
+    float tolerance=.19+min(2.4,footprint*(canePassData[103].w>1.? .72:.29));
+    // Reject foreground characters, stone and banks. Opaque samples must
+    // also agree behind the plane, including stepped levels of the locks.
+    float diff=translucent?max(dz,0.):abs(dz);
+    return 1.-smoothstep(tolerance*.58,tolerance,diff);
+}
+
 bool caneWaterAvailable() {
     return surface.w>0. || canePassData[66].w>0. || canePassData[67].w>0.;
 }

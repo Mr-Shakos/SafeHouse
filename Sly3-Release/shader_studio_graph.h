@@ -6,6 +6,7 @@
 #include "../platform/sha256.h"
 #include "shader_studio_bvh_scene.h"
 #include "shader_studio_water_layers.h"
+#include "shader_water_mask.h"
 #include "shader_studio_projection.h"
 #include "shader_light_fixture.h"
 #include <cstdio>
@@ -119,7 +120,7 @@ struct StudioGraph {
         // Screen effects can borrow the same scratch targets once composed.
         Target colour[2],full,half[2],quarter[2],field,hiz,traces[2],filtered,atlas,cube;
         Target skyZ,skyMask,solar,skyMix;
-        Target masks,pictures;
+        Target masks,pictures,waterDepth;
         GLuint layers{},layerColour{},layerDepth{}; // depth is borrowed
         GLuint stars{}; // optional FBO, borrows skyMask and skyZ
         bool layersChecked{};
@@ -131,7 +132,7 @@ struct StudioGraph {
         ~Pool(){
             releaseLayers();
             skyZ.destroy(); skyMask.destroy(); solar.destroy();
-            masks.destroy(); pictures.destroy();
+            masks.destroy(); pictures.destroy(); waterDepth.destroy();
             for(auto& t:colour) t.destroy();
             full.destroy();
             for(auto& t:half) t.destroy();
@@ -336,6 +337,30 @@ struct StudioGraph {
     static bool usesLut(const Pipeline& p) {
         return p.has("grade") && !p.lut.empty() && p.param("gradeLut")>0.f;
     }
+    // The host alone samples this packed reverse-Z map, via the existing
+    // second input of the surface pass. No descriptor or UBO layout change.
+    static void uploadWaterDepth(Target& dest) {
+        const auto& mask=water::frame;
+        glActiveTexture(GL_TEXTURE0);
+        if(dest.width!=mask.width || dest.height!=mask.height) dest.destroy();
+        if(!dest.image) {
+            glGenTextures(1,&dest.image);
+            require(dest.image,"Cannot allocate water coverage");
+            glBindTexture(GL_TEXTURE_2D,dest.image);
+            glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
+            glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
+            glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);
+            glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
+            dest.width=mask.width;
+            dest.height=mask.height;
+            glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,mask.width,mask.height,0,
+                         GL_RGBA,GL_UNSIGNED_BYTE,mask.pixels.data());
+        } else {
+            glBindTexture(GL_TEXTURE_2D,dest.image);
+            glTexSubImage2D(GL_TEXTURE_2D,0,0,0,mask.width,mask.height,
+                            GL_RGBA,GL_UNSIGNED_BYTE,mask.pixels.data());
+        }
+    }
     static void uploadImages(const ImagePixels& pixels,Target& target) {
         if(pixels.rgba.empty()) return;
         target.width=ImagePixels::width;
@@ -410,7 +435,7 @@ struct StudioGraph {
 #endif
         fresh->init(w,h,flags,vk,skyModule);
         if(skyModule || waterModule) {
-            fresh->masks.create(w,h,GL_RGBA8,vk);
+            fresh->masks.create(w,h,waterModule?GL_RGBA16F:GL_RGBA8,vk);
             uploadImages(imagePixels,fresh->pictures);
         }
         uploadLut(plan,fresh->cube);
@@ -981,7 +1006,12 @@ struct StudioGraph {
                                 (in.levelWater || canalHeight>0.f);
             block.pass[102]={imagePixels.sky?1.f:0.f,imagePixels.water?1.f:0.f,
                              useSky?1.f:0.f,useWater?1.f:0.f};
-            issue(operations,Operation::SurfaceMasks,pool->masks,useSky?pool->skyMask:source,source);
+            const auto& mask=water::frame;
+            const bool drawn=useWater && in.levelWater && mask.used;
+            if(drawn) uploadWaterDepth(pool->waterDepth);
+            block.pass[103]={drawn?1.f:0.f,float(mask.width),float(mask.height),float(g_gl.msaa)};
+            issue(operations,Operation::SurfaceMasks,pool->masks,useSky?pool->skyMask:source,
+                  drawn?pool->waterDepth:source);
         }
         auto traceKey=[&]() {
             issue(operations,Operation::KeyVisibility,pool->traces[0],source,pool->atlas);
@@ -1042,6 +1072,9 @@ struct StudioGraph {
                     {"worldToClip",matrix(in.worldToClip)},{"clipToWorld",matrix(in.clipToWorld)},
                     {"colours",std::move(colours)},{"colourSha256",capture(Operation::Scene,"-colour.png")},
                     {"depthSha256",capture(Operation::DepthBytes,"-depth.png")}};
+                if(waterModule)
+                    row["drawnWater"]={{"enabled",block.pass[103].x>0.f},{"draws",water::frame.draws},
+                                       {"width",water::frame.width},{"height",water::frame.height}};
                 if(pool->masks.image)
                     row["surfaceMasks"]=capture(Operation::Copy,"-surfaces.png",&pool->masks);
                 if(plan.has("atmosphere")) {

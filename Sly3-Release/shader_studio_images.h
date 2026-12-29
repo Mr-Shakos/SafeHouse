@@ -36,7 +36,17 @@ vec2 sfSkyUV(vec2 p) {
     float lon=dot(ray.xy,ray.xy)>1e-12 ? atan(ray.y,ray.x) : 0.;
     return vec2(lon*.15915494309+.5,acos(clamp(ray.z,-1.,1.))*.31830988618);
 }
-vec2 sfWaterUV(vec2 p) { return sfWorld(p).xy*.0025; }
+vec2 sfWaterUV(vec2 p) {
+    // The scene depth behind translucent water belongs to the canal floor.
+    // Reconstruct from the actual level stored alongside the surface masks.
+    ivec2 size=textureSize(caneA,0);
+    vec4 mask=texelFetch(caneA,clamp(ivec2(clamp(p,0.,1.)*vec2(size)),ivec2(0),size-1),0);
+    vec4 farPoint=clipToWorld*vec4(p*2.-1.,0.,1.);
+    vec3 ray=farPoint.xyz-camera.xyz*farPoint.w;
+    if(mask.g>0. && ray.z < -1e-8)
+        return (camera.xy+ray.xy*((mask.a-camera.z)/ray.z))*.0025;
+    return sfWorld(p).xy*.0025;
+}
 vec3 sfSkyImage(vec2 p) {
     vec2 at=vec2(fract(p.x),clamp(p.y,0.,1.))*vec2(512.,256.)+vec2(1.);
     return textureLod(caneB,at/vec2(514.,516.),0.).rgb*sfHasSky();

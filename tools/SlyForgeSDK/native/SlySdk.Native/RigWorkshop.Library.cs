@@ -228,7 +228,7 @@ public partial class RigWorkshop
         try
         {
             var current = doc;
-            var (data,native) = await Task.Run(async () =>
+            var (data,native,first) = await Task.Run(async () =>
             {
                 var bytes = await level.Decode(row.Index,token);
                 token.ThrowIfCancellationRequested();
@@ -237,11 +237,11 @@ public partial class RigWorkshop
                     throw new InvalidDataException(T("De animatie hoort niet bij deze selectie.","The animation does not match your selection."));
                 var clip = source.Clips[^1];
                 var combined = current.AddLevelClip(clip,row.Index);
-                return (combined,clip);
+                token.ThrowIfCancellationRequested();
+                return (combined,clip,level.Bound ? source.FirstSkinChannel(clip) : clip.Channels[0]);
             },token);
             if (token.IsCancellationRequested || !IsVisible || doc != current || !LibraryPanel.IsVisible) return;
             level.Mod?.Remember(row.Index,native);
-            var first = native.Channels[0];
             Change(data,current.Animation.Clips.Length,first.Node,0,first.Path,loadingLevel:true);
             DismissLibrary(sender,e);
             if (!level.Bound) Note(T("Alleen het skelet beweegt. Er is geen exacte koppeling met het model.",
