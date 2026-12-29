@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#090f19">
+  <meta name="description" content="Find SlyForge Shader Studio passes, parameter ranges, preview requirements and look presets.">
+  <title>Shader reference · SlyForge</title>
+  <link rel="stylesheet" href="reference.css?v=studio-4">
+  <script defer src="../catalog.js?v=studio-4"></script>
+  <script defer src="reference.js?v=studio-4"></script>
+</head>
+<body>
+  <svg class="icons" aria-hidden="true">
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16M14 6l6 6-6 6"/></symbol>
+    <symbol id="search-icon" viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/></symbol>
+    <symbol id="controls" viewBox="0 0 24 24"><path d="M3 6h4m4 0h10M3 12h10m4 0h4M3 18h6m4 0h8"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="11" cy="18" r="2"/></symbol>
+    <symbol id="colour" viewBox="0 0 24 24"><circle cx="12" cy="8" r="5.6"/><circle cx="7.5" cy="15.3" r="5.6"/><circle cx="16.5" cy="15.3" r="5.6"/></symbol>
+    <symbol id="native" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7L12 2Zm0 10 9-5m-9 5L3 7m9 5v10"/></symbol>
+    <symbol id="looks" viewBox="0 0 24 24"><path d="M20 15.8A9 9 0 0 1 8.2 4 9 9 0 1 0 20 15.8ZM16 3v6m-3-3h6m1 4v2m-1-1h2"/></symbol>
+    <symbol id="capture-icon" viewBox="0 0 24 24"><path d="M3 6h5l2-3h4l2 3h5v14H3V6Z"/><circle cx="12" cy="13" r="4"/></symbol>
+    <symbol id="close" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></symbol>
+    <symbol id="chevron" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+  </svg>
+  <a class="skip" href="#query" data-nl="Zoeken in het naslagwerk">Search the reference</a>
+  <header>
+    <div class="wrap top">
+      <a class="brand" id="home" href="../index.html" data-route>
+        <svg aria-hidden="true" viewBox="0 0 42 46"><path fill="currentColor" d="M21 1 40 11v9l-8-4v-1L21 9l-11 6v3l30 14v3L21 45 2 35v-9l8 4v1l11 6 8-4L2 21V11Z"/></svg>SlyForge
+      </a>
+      <span class="identity">Shader Studio</span>
+      <a id="guide" href="../guide.html" class="guide" data-route data-nl="Installatiegids">Setup guide</a>
+      <a id="editor" class="action" href="../index.html" data-route>Editor <svg aria-hidden="true"><use href="#arrow"/></svg></a>
+      <div class="languages" role="group" aria-label="Language / Taal">
+        <button data-language="en" lang="en" aria-label="English" aria-pressed="true">EN</button>
+        <button data-language="nl" lang="nl" aria-label="Nederlands" aria-pressed="false">NL</button>
+      </div>
+    </div>
+  </header>
+  <main class="wrap">
+    <div class="intro">
+      <div>
+        <p class="eyebrow"><svg aria-hidden="true"><use href="#controls"/></svg><span data-nl="Shader Studio · Naslagwerk">Shader Studio · Reference</span></p>
+        <h1 data-nl="Stappen en parameters">Passes and parameters</h1>
+        <p id="totals"></p>
+      </div>
+      <section id="notes" aria-label="Practical tips" data-aria-nl="Praktische tips">
+        <details id="technique">
+          <summary><svg aria-hidden="true"><use href="#native"/></svg><span data-nl="Filmisch, geometrie en techniek">Cinematic, geometry and technique</span><svg aria-hidden="true"><use href="#chevron"/></svg></summary>
+          <div class="tips">
+            <p data-nl="De kleurstijl Filmisch maakt lichtpunten warmer. De geometriekwaliteit stel je apart in SafeHouse in. Voor extra detail heb je een actief meshpakket met passende modellen nodig.">The Cinematic look warms highlights. Choose geometry quality separately in SafeHouse. Extra detail needs an active mesh pack with matching models.</p>
+            <p data-nl="De techniek in v2 bepaalt welke gegevens een stap mag gebruiken. Origineel raster laat diepte-effecten uit. Schermruimte met diepte gebruikt het zichtbare beeld. Voor wereldbelichting kies je Hybride of Softwaretracering, voeg je de stap toe en laad je de omgeving in het spel.">The v2 technique determines which inputs a pass can use. Original raster keeps depth effects off. Enhanced screen space uses the visible image. For world lighting, choose Hybrid or Software tracing, add the pass and load the scene in the game.</p>
+            <a href="#look-cinematic" data-nl="Bekijk Filmisch">See Cinematic</a>
+          </div>
+        </details>
+        <details id="capture">
+          <summary><svg aria-hidden="true"><use href="#capture-icon"/></svg><span data-nl="Een eigen .sfcapture openen">Open your own .sfcapture</span><svg aria-hidden="true"><use href="#chevron"/></svg></summary>
+          <div class="tips">
+            <p data-nl="Gebruik de Windows-ontwikkelversie van Studio met een geschikte gekoppelde game. Kies in de v2-inspector F5-opname bewaren… en geef een nieuwe naam buiten je project op. Druk op F5, controleer de rechten en wacht op bevestiging in het spel.">Use the Windows development build of Studio with a compatible linked game. In the v2 inspector choose Save F5 capture… and set a new filename outside your project. Press F5, review permissions and wait for confirmation with the game open.</p>
+            <p data-nl="Open de .sfcapture tot 64 MiB via Gebruik spelopname voor de kleur vóór de HUD. Kies Opgenomen buffers in de beeldlijst voor diepte, normalen en lampen. Een PNG bevat alleen kleur. Controleer het volledige effect in het spel met F5.">Open the .sfcapture up to 64 MiB with Use game capture for colour before the HUD. Choose Captured buffers in the frame list for depth, normals and lights. A PNG carries colour only. Check the full effect in the game with F5.</p>
+            <a id="use-frame" href="../index.html#local" data-route data-nl="Gebruik spelopname">Use game capture</a>
+          </div>
+        </details>
+        <a id="compact-guide" class="link" href="../guide.html" data-route data-nl="Installatiegids">Setup guide</a>
+      </section>
+    </div>
+    <div id="browser" hidden>
+      <div class="tools">
+        <div class="search">
+          <svg aria-hidden="true"><use href="#search-icon"/></svg>
+          <input type="search" id="query" autocomplete="off" spellcheck="false" maxlength="120" aria-label="Search by name, ID or input" data-aria-nl="Zoek op naam, ID of invoer" aria-controls="list content">
+          <kbd aria-hidden="true">/</kbd>
+          <button type="button" id="clear" hidden aria-label="Clear search" data-aria-nl="Zoekveld wissen"><svg aria-hidden="true"><use href="#close"/></svg></button>
+        </div>
+        <div class="filters" role="group" aria-label="Filter results" data-aria-nl="Resultaten filteren">
+          <button type="button" data-filter="all" aria-pressed="true" data-nl="Alles">All</button>
+          <button type="button" data-filter="colour" aria-pressed="false"><svg aria-hidden="true"><use href="#colour"/></svg><span data-nl="Kleur">Colour</span></button>
+          <button type="button" data-filter="native" aria-pressed="false"><svg aria-hidden="true"><use href="#native"/></svg><span data-nl="Spel">Game</span></button>
+          <button type="button" data-filter="looks" aria-pressed="false"><svg aria-hidden="true"><use href="#looks"/></svg><span data-nl="Stijlen">Looks</span></button>
+        </div>
+      </div>
+      <div class="columns">
+        <div class="rail">
+          <p id="count" role="status" aria-live="polite"></p>
+          <nav id="list" aria-label="Passes and looks" data-aria-nl="Stappen en stijlen"></nav>
+          <select id="compact" aria-label="Choose a pass or look" data-aria-nl="Kies een stap of stijl"></select>
+        </div>
+        <article id="content" aria-labelledby="name">
+          <div id="description"></div>
+          <div id="parameters"></div>
+          <div id="extras"></div>
+        </article>
+        <section id="empty" hidden>
+          <h2 data-nl="Geen resultaat">No results</h2>
+          <p data-nl="Zoek op een kortere naam of een parameter zoals radius.">Try a shorter name or a parameter such as radius.</p>
+          <button type="button" id="reset" data-nl="Toon alles">Show all</button>
+        </section>
+      </div>
+    </div>
+    <p id="failed" role="alert" hidden data-nl="De catalogus ontbreekt. Open deze pagina naast de volledige Shader Studio-editor.">The catalogue is missing. Open this page alongside the complete Shader Studio editor.</p>
+    <noscript>Enable JavaScript to search the catalogue. · Schakel JavaScript in om de catalogus te doorzoeken.</noscript>
+  </main>
+</body>
+</html>

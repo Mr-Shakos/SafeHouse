@@ -160,6 +160,11 @@
       path(home()+'#mods',t('Play and share','Test en deel'),t('Use F5 in Studio. Review permissions before enabling a .sly3mod in SafeHouse.','Test met F5 in Studio. Controleer de rechten als je een .sly3mod in SafeHouse inschakelt.'))+
       '</div><div class="indexbar"><h2>'+t('What are you building?','Wat wil je maken?')+'</h2><a href="#headers">'+t('All headers','Alle headers')+' →</a></div>'+
       '<div class="cards" style="margin-top:16px">'+['sly/npc.h','sly/vehicle.h','sly/equipment.h','sly/ui.h','sly/animation.h','sly/lighting.h'].map(key=>headerCard(byFile.get(key))).join('')+'</div>'+
+      '<h2>Shader Studio</h2><p>'+t('Edit Luna Notte in WebGL 2. Open your .slyn in Studio to test it with F5. The gallery compares recorded game frames for four built-in profiles.',
+        'Bewerk Luna Notte in WebGL 2. Open je .slyn in Studio om met F5 te testen. De galerij vergelijkt spelopnamen van vier ingebouwde profielen.')+'</p>'+
+      '<div class="actions">'+btn(site+'lab/?preset=luna-notte&strength=65&lang='+lang,t('Edit Luna Notte','Bewerk Luna Notte'),true)+
+      btn(site+'lab/guide.html?lang='+lang,t('Setup and rollback','Installatie en herstel'))+
+      btn(site+'../shader-studio/?lang='+lang,t('Capture gallery','Spelopnamen'))+'</div>'+
       '<h2>'+t('By topic','Per onderwerp')+'</h2><div class="inline">'+catalog.groups.map(g=>pill('#group/'+g.id,lstr(g.title))).join('')+'</div>'+
       '<h2>'+t('Under the hood','Technische details')+'</h2><p>'+t('In this version, ','In deze versie horen ')+stats.headerApi+
       t(' API entries refer to C++ headers. Other entries cover the development connection and command-line tools.',' API-items bij C++-headers. De overige gaan over de ontwikkelverbinding en de opdrachtregel.')+'</p>'+

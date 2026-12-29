@@ -4,110 +4,413 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
-  <meta name="description" content="Write a GLSL look on a real SafeHouse frame. Download your SlyForge project and PAL + USA mod.">
+  <meta name="referrer" content="no-referrer">
+  <meta name="description" content="Try Studio Look v2, tune game effects and GLSL, and open the editable project in SlyForge Studio.">
   <meta name="theme-color" content="#090f19">
   <title>Shader Studio · SlyForge</title>
   <link rel="icon" href="../media/mark.ico">
-  <link rel="stylesheet" href="../style.css?v=7efe07b">
-  <link rel="stylesheet" href="lab.css?v=7efe07b">
   <link rel="canonical" href="https://mr-shakos.github.io/SafeHouse/slyforge/lab/">
-  <script defer src="template.js?v=7efe07b"></script>
-  <script defer src="package.js?v=7efe07b"></script>
-  <script defer src="preview.js?v=7efe07b"></script>
-  <script defer src="editor.js?v=7efe07b"></script>
+  <link rel="stylesheet" href="../style.css?v=studio-4">
+  <link rel="stylesheet" href="lab.css?v=studio-6">
+  <script defer src="template.js?v=studio-4"></script>
+  <script defer src="catalog.js?v=studio-5"></script>
+  <script defer src="package.js?v=studio-6"></script>
+  <script defer src="shader-libraries.js?v=studio-6"></script>
+  <script defer src="modules.js?v=studio-6"></script>
+  <script defer src="passes.js?v=studio-4"></script>
+  <script defer src="preview.js?v=studio-6"></script>
+  <script defer src="workspace.js?v=studio-6"></script>
+  <script defer src="replay.js?v=studio-4"></script>
+  <script defer src="points-ui.js?v=studio-4"></script>
+  <script defer src="replay-ui.js?v=studio-4"></script>
+  <script defer src="comparison.js?v=studio-6"></script>
+  <script defer src="experiments.js?v=studio-4"></script>
+  <script defer src="colour-lut.js?v=studio-4"></script>
+  <script defer src="pipeline-ui.js?v=studio-4"></script>
+  <script defer src="library-ui.js?v=studio-6"></script>
+  <script defer src="assets.js?v=studio-6"></script>
+  <script defer src="editor.js?v=studio-6"></script>
 </head>
 <body>
-  <header class="lab-bar">
-    <div class="outer bar-inner">
-      <a class="brand" id="home" href="../#shaders"><svg aria-hidden="true" viewBox="0 0 42 46"><path fill="currentColor" d="M21 1 40 11v9l-8-4v-1L21 9l-11 6v3l30 14v3L21 45 2 35v-9l8 4v1l11 6 8-4L2 21V11Z"/></svg>SlyForge</a>
-      <span class="lab-separator" aria-hidden="true">/</span><strong>Shader Studio</strong>
-      <div class="languages" role="group" aria-label="Language / Taal">
-        <button data-language="en" aria-pressed="true">EN</button><button data-language="nl" aria-pressed="false">NL</button>
+<svg class="icons" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="i-open" viewBox="0 0 24 24"><path d="M3 19V5h7l2 2h8v3M3 19l3-8h16l-3 8z"/></symbol>
+  <symbol id="i-save" viewBox="0 0 24 24"><path d="M4 3h12l5 5v13H3V3zm3 0v7h9V3M7 21v-7h10v7"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></symbol>
+  <symbol id="i-reset" viewBox="0 0 24 24"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 8"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="m9 4-6 6 6 6m-6-6h10q8 0 8 9"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14 14 10m-5 0 5-5a4 4 0 1 1 6 6l-4 4m-1-1-5 5a4 4 0 1 1-6-6l4-4"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="m9 3 12 12M11 5l-6 8H2l9 9v-3l8-6M7 17l-5 5"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="3.5"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="m6 4 13 8-13 8z" fill="currentColor"/></symbol>
+  <symbol id="i-expand" viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></symbol>
+  <symbol id="i-collapse" viewBox="0 0 24 24"><path d="M9 3v6H3m18 0h-6V3m0 18v-6h6m-18 0h6v6"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12m0-12L6 18"/></symbol>
+  <symbol id="i-adjust" viewBox="0 0 24 24"><path d="M3 6h6m4 0h8M3 12h10m4 0h4M3 18h3m4 0h11"/><circle cx="11" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="8" cy="18" r="2"/></symbol>
+  <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 1v6m0 10v6M1 12h6m10 0h6"/></symbol>
+  <symbol id="i-photo" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8" cy="9" r="1.5"/><path d="m3 17 5-4 3 3 5-6 5 6"/></symbol>
+  <symbol id="i-caret" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-code" viewBox="0 0 24 24"><path d="m7 7-5 5 5 5m10-10 5 5-5 5m-3-13-4 16"/></symbol>
+  <symbol id="i-wrap" viewBox="0 0 24 24"><path d="M3 5h16M3 11h14a3 3 0 0 1 0 6h-5m3-3-3 3 3 3M3 17h4"/></symbol>
+</svg>
+<a class="skip" href="#workspace" data-nl="Naar de editor">Skip to editor</a>
+<header class="lab-bar">
+  <div class="outer row">
+    <a class="brand" id="home" href="../#shaders"><svg aria-hidden="true" viewBox="0 0 42 46"><path fill="currentColor" d="M21 1 40 11v9l-8-4v-1L21 9l-11 6v3l30 14v3L21 45 2 35v-9l8 4v1l11 6 8-4L2 21V11Z"/></svg>SlyForge</a>
+    <h1>Shader Studio</h1>
+    <button id="help" class="tool plain" data-tip="Quick guide" data-tip-nl="Korte handleiding"><span data-nl="Handleiding">Guide</span></button>
+    <div class="row downloads">
+      <input id="project" type="file" accept=".slyn" hidden>
+      <button id="open" class="tool" disabled><svg aria-hidden="true"><use href="#i-open"/></svg><span data-nl="Open project">Open project</span></button>
+      <button id="slyn" class="tool" disabled><svg aria-hidden="true"><use href="#i-save"/></svg><span data-nl="Project opslaan">Save project</span></button>
+      <button id="mod" class="tool primary" disabled><svg aria-hidden="true"><use href="#i-download"/></svg><span data-nl="Mod downloaden">Get mod</span></button>
+    </div>
+    <div class="languages" role="group" aria-label="Language / Taal">
+      <button data-language="en" aria-pressed="true">EN</button><button data-language="nl" aria-pressed="false">NL</button>
+    </div>
+  </div>
+</header>
+<main class="outer lab">
+  <noscript>JavaScript required · JavaScript vereist · <a href="Studio%20Look.slyn" download>Project</a> · <a href="shader-engine.sly3mod" download>Mod</a></noscript>
+  <div class="row toolbar">
+    <div class="row preset-choice">
+      <label for="preset" data-nl="Stijl">Look</label>
+      <select id="preset" aria-describedby="description"></select>
+      <button id="reset" class="icon" data-tip="Reset look values" data-tip-nl="Stijlwaarden herstellen"><svg aria-hidden="true"><use href="#i-reset"/></svg></button>
+    </div>
+    <div class="row actions-group">
+      <button id="undo" class="icon" data-tip="Undo" data-tip-nl="Ongedaan maken" disabled><svg aria-hidden="true"><use href="#i-undo"/></svg></button>
+      <button id="redo" class="icon" data-tip="Redo" data-tip-nl="Opnieuw" disabled><svg aria-hidden="true"><use href="#i-undo"/></svg></button>
+      <button id="share" class="icon" data-tip="Share look settings" data-tip-nl="Stijlinstellingen delen"><svg aria-hidden="true"><use href="#i-link"/></svg></button>
+    </div>
+    <a id="open-studio" target="_blank" rel="noopener" href="index.html?preset=balanced&amp;sample=studio-v2" data-tip="Open a new Studio Look v2 project in a separate tab" data-tip-nl="Open een nieuw Studio Look v2-project in een apart tabblad">Studio Look v2 ↗</a>
+    <span id="dirty" role="status"></span>
+    <div class="row author">
+      <label for="author" data-nl="Maker">Author</label>
+      <input id="author" type="text" value="SlyForge user" spellcheck="false" autocomplete="off">
+    </div>
+    <button id="upgrade" class="tool" hidden></button>
+  </div>
+  <div class="notice row" id="recovery" hidden>
+    <span id="recovery-label"></span><select id="drafts" aria-labelledby="recovery-label"></select>
+    <button class="tool" id="restore" data-nl="Hervatten">Resume</button>
+    <button class="tool plain" id="discard" data-nl="Verwijderen">Discard</button>
+  </div>
+  <div id="notice" role="status" hidden class="notice row"><span></span><button class="icon" data-tip="Close" data-tip-nl="Sluiten"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
+  <div id="policy" class="notice" hidden></div>
+  <div id="mobile">
+    <div class="row mode-tools">
+      <div role="group" class="row mode-options" aria-label="Project view" data-aria-nl="Projectweergave">
+        <button id="show-pipeline" aria-controls="inspector pipeline" aria-pressed="false"><svg aria-hidden="true"><use href="#i-adjust"/></svg><span id="view-tab" data-nl="Visueel">Visual</span></button>
+        <button id="show-glsl" aria-controls="document" aria-pressed="true"><svg aria-hidden="true"><use href="#i-code"/></svg><span id="code-tab">GLSL</span><span id="problems" hidden>!</span></button>
       </div>
+      <span id="edition">v1</span>
     </div>
-  </header>
-  <main class="outer lab">
-    <div class="head">
-      <div><h1>Studio Look</h1><p data-nl="Schrijf GLSL op een spelbeeld. Open je project in Studio voor de test met F5.">Write GLSL on a game frame. Open your project in Studio to test it with F5.</p></div>
-      <div class="downloads"><button id="slyn" class="button ghost" disabled><span data-nl="Project opslaan">Save project</span> <code>.slyn</code></button><button id="mod" class="button primary" disabled><span data-nl="Mod downloaden">Get mod</span> <code>.sly3mod</code></button></div>
+    <section id="studio-profiles" aria-labelledby="profile-label" hidden>
+      <div class="profile-heading">
+        <strong id="profile-label" data-nl="Spelprofiel">Game profile</strong>
+        <span id="profile-custom" data-nl="Aangepast" hidden>Custom</span>
+      </div>
+      <div class="profile-options" role="group" aria-labelledby="profile-label" aria-describedby="profile-help">
+        <button type="button" class="chip" id="profile-fast" data-nl="Snel">Fast</button>
+        <button type="button" class="chip" id="profile-balanced" data-nl="Gebalanceerd">Balanced</button>
+        <button type="button" class="chip" id="profile-quality" data-nl="Kwaliteit">Quality</button>
+      </div>
+      <p id="profile-help" role="status"></p>
+      <button type="button" id="profile-copy" class="tool" aria-haspopup="dialog" data-nl="Kopie maken…">Make copy…</button>
+    </section>
+    <div class="row run-tools">
+      <label class="row switch"><input id="live" type="checkbox">Live</label>
+      <button class="tool run" id="apply" data-tip="Apply · Ctrl / ⌘ + Enter" data-tip-nl="Toepassen · Ctrl / ⌘ + Enter"><svg aria-hidden="true"><use href="#i-play"/></svg><span data-nl="Toepassen">Apply</span></button>
     </div>
-    <noscript>JavaScript is required for the editor. <a href="Studio%20Look.slyn" download>Project</a> · <a href="shader-engine.sly3mod" download>Mod</a></noscript>
-    <div class="workspace">
-      <section class="pane code-pane" aria-label="GLSL">
-        <div class="top">
-          <label for="preset" data-nl="Voorbeeld">Example</label>
-          <select id="preset">
-            <option value="lantern" data-nl="Lantaarnlicht">Lantern glow</option>
-            <option value="ink" data-nl="Inktlijnen">Ink outlines</option>
-            <option value="ripple" data-nl="Golvend glas">Rippling glass</option>
-            <option value="plain" data-nl="Origineel">Original picture</option>
-            <option value="edit" hidden data-nl="Eigen shader">Custom shader</option>
-          </select>
-          <button class="small" id="reset" data-nl="Herstellen">Reset</button>
-          <button class="small run" id="apply" data-nl="Toepassen">Apply</button>
-        </div>
-        <div class="file-tabs" role="tablist" aria-label="GLSL">
-          <button role="tab" id="frag" data-file="post.frag" aria-selected="true" aria-controls="document">post.frag</button>
-          <button role="tab" id="common" data-file="common.glsl" aria-selected="false" tabindex="-1" aria-controls="document">common.glsl</button>
-          <button role="tab" id="vert" data-file="screen.vert" aria-selected="false" tabindex="-1" aria-controls="document">screen.vert</button>
-        </div>
-        <div id="document" class="code" role="tabpanel" aria-labelledby="frag">
-          <div class="numbers" aria-hidden="true"></div>
-          <div class="layer">
-            <pre id="colors" aria-hidden="true"></pre>
-            <textarea wrap="off" id="code" aria-label="post.frag" autocomplete="off" spellcheck="false" autocapitalize="off" autocorrect="off" translate="no"></textarea>
+  </div>
+  <div class="workspace" id="workspace" tabindex="-1">
+    <section class="pane screen" id="viewer" aria-label="Preview" data-aria-nl="Voorbeeld">
+      <div id="comparison">
+        <div class="row pane-bar" id="frame-tools">
+          <div class="row capture-tools">
+            <input id="photo" type="file" accept="image/jpeg,image/png,image/webp,.sfcapture" hidden>
+            <button id="local" class="tool" aria-describedby="capture-privacy"><svg aria-hidden="true"><use href="#i-photo"/></svg><span data-nl="Gebruik spelopname">Use game capture</span></button>
+            <button id="capture-help" class="icon" aria-expanded="false" aria-controls="capture-guide" data-tip="How to capture your level" data-tip-nl="Zo neem je je level op">?</button>
+            <select id="frame" aria-label="Frame" data-aria-nl="Beeld">
+              <option value="quay" data-nl="Kade · synthetisch">Quay · synthetic</option>
+              <option value="122" data-nl="Opname 01">Capture 01</option>
+              <option value="192" data-nl="Opname 02">Capture 02</option>
+              <option value="local" hidden>Local photo</option>
+              <option value="replay" data-nl="Opgenomen buffers…" hidden>Captured buffers…</option>
+            </select>
+          </div>
+          <div class="row preview-tools">
+            <div class="row preview-title"><span class="signal" id="indicator"></span><strong id="preview-title" data-nl="WebGL 2 · Kleur">WebGL 2 · Colour</strong></div>
+            <button id="pause" class="icon" aria-pressed="false" data-tip="Pause" data-tip-nl="Pauzeren"><svg aria-hidden="true"><use href="#i-pause"/></svg></button>
+            <button id="pin" class="icon" aria-pressed="false" data-tip="Pin time, frame and exposure" data-tip-nl="Tijd, beeld en belichting vastzetten"><svg aria-hidden="true"><use href="#i-pin"/></svg></button>
+            <button id="fullscreen" class="icon" aria-pressed="false" data-tip="Full screen" data-tip-nl="Volledig scherm"><svg aria-hidden="true"><use href="#i-expand"/></svg></button>
           </div>
         </div>
-        <div class="statusline"><span id="position">Ln 1</span><span id="size">16 KiB</span><span>Ctrl + Enter</span></div>
-        <div class="diagnostic" role="status" aria-live="polite">
-          <button id="goto" hidden></button><span id="log" data-nl="Voorbeeld laden…">Loading preview…</span>
+        <div id="capture-guide" hidden>
+          <strong data-nl="Je eigen level vergelijken">Compare your level</strong>
+          <ol>
+            <li data-nl="Open Shader Studio in de nieuwe Windows-ontwikkelversie van SlyForge. Kies in Beeld de opname van je level, bijvoorbeeld Spelbeeld · Venetië.">Open Shader Studio in the new Windows development build of SlyForge. In Preview, choose your level, for example Capture · Venice.</li>
+            <li data-nl="Kies Spelopname opslaan… voor de originele PNG. Bij oudere versies start je met F5, laad je je level en gebruik je Win + Shift + S voor een schermafbeelding zonder de te testen stijl.">Choose Save game frame… for the original PNG. In older versions press F5, load your level and use Win + Shift + S to take a screenshot without the look you want to test.</li>
+            <li data-nl="Kies Gebruik spelopname en open het beeld. Sleep de scheidslijn om het origineel links met je stijl rechts te vergelijken.">Choose Use game capture and open the image. Drag the divider to compare the original on the left with your look on the right.</li>
+          </ol>
+          <p data-nl="PNG, JPEG of WebP tot 32 MiB. Voor de kleurvergelijking geldt maximaal 4096 pixels per zijde en 8.388.608 pixels totaal.">Use a PNG, JPEG or WebP up to 32 MiB. Colour comparison supports up to 4096 pixels per side and 8,388,608 pixels in total.</p>
+          <p id="capture-privacy" data-nl="Het beeld blijft in dit tabblad. Het wordt nooit geüpload of bewaard in je project, concept of deellink.">The image stays in this tab. It is never uploaded or saved in your project, draft or shared link.</p>
+          <details>
+            <summary data-nl="V2 · F5-opname als .sfcapture">V2 · F5 capture as .sfcapture</summary>
+            <p data-nl="Kies in de Windows-inspector bij v2 F5-opname bewaren… en geef een nieuwe bestandsnaam buiten je project op. Druk op F5, beoordeel de testrechten en houd het spel open tot de bevestiging. Hiervoor zijn een recente ontwikkelversie en een geschikte gekoppelde spelversie nodig.">In the Windows v2 inspector choose Save F5 capture… and select a new filename outside your project. Press F5, review the test permissions and keep the game open until confirmation. This requires a recent development build and a compatible linked game.</p>
+            <p data-nl="Open een geëxporteerde .sfcapture tot 64 MiB direct voor de originele kleur vóór de HUD. Kies Opgenomen buffers in de beeldlijst om ook diepte, normalen en lampen te bekijken.">Open an exported .sfcapture up to 64 MiB directly for the original colour before the HUD. Choose Captured buffers in the frame list to inspect depth, normals and lights.</p>
+          </details>
         </div>
-      </section>
-      <section class="pane screen" aria-label="Preview">
-        <div class="top">
-          <span class="signal" id="indicator" aria-hidden="true"></span>
-          <strong data-nl="Voorbeeld">Preview</strong>
-          <select id="frame" aria-label="Frame"><option value="122" data-nl="Beeld 01">Frame 01</option><option value="192" data-nl="Beeld 02">Frame 02</option></select>
-          <button class="small" id="pause" aria-pressed="false" data-nl="Pauze">Pause</button>
+        <div id="local-source" class="row" hidden>
+          <span id="local-label" role="status"></span>
+          <button id="local-lights" class="chip" hidden aria-haspopup="dialog" data-nl="Eigen lampen">Your lights</button>
+          <button id="local-close" class="chip" data-tip="Close image" data-tip-nl="Beeld sluiten"><svg aria-hidden="true"><use href="#i-close"/></svg><span data-nl="Beeld sluiten">Close image</span></button>
         </div>
-        <div class="image" id="scene">
-          <img alt="" id="reference" src="../../shader-studio/Shots/opengl-Standard-122.png">
-          <canvas id="output" aria-label="GLSL"></canvas>
-          <div class="rule"></div>
-          <div class="tags"><span data-nl="Origineel">Original</span><span>GLSL</span></div>
-          <input type="range" min="0" max="100" step="1" value="28" aria-label="Compare / Vergelijken" id="split">
+        <p id="capture-error" role="alert" hidden></p>
+        <div id="viewport" tabindex="0" aria-label="Comparison" data-aria-nl="Vergelijking">
+          <div id="pan"><div class="image" id="scene">
+            <img id="reference" alt="">
+            <canvas id="output" aria-label="GLSL"></canvas>
+            <div class="rule"></div>
+            <input type="range" min="0" max="100" step="1" value="42" aria-label="Original on left" data-aria-nl="Origineel links" id="split">
+          </div></div>
+          <div class="overlay"><span id="before" data-nl="Origineel">Original</span><span id="after"></span></div>
+          <button id="stale" hidden></button>
         </div>
-        <div class="opts">
-          <label for="strength" data-nl="Sterkte">Intensity</label>
-          <input type="range" id="strength" min="0" max="100" step="5" value="100">
-          <output for="strength" id="amount">100%</output>
+        <div class="row compare-bar">
+          <span id="dimensions"></span>
+          <button class="chip" id="zoom" aria-pressed="false" data-tip="Actual pixels" data-tip-nl="Werkelijke pixels">100%</button>
+          <button class="chip" id="difference" aria-pressed="false" data-tip="Absolute colour difference ×4" data-tip-nl="Absoluut kleurverschil ×4"><span data-nl="Verschil">Difference</span></button>
+          <button class="chip" id="inspect" aria-expanded="false" aria-controls="meter"><svg aria-hidden="true"><use href="#i-target"/></svg><span data-nl="Meten">Inspect</span></button>
+          <div class="row timing">
+            <label for="seconds" data-nl="Tijd">Time</label><input id="seconds" type="number" min="0" max="3600" step="0.1" value="0">s
+            <label for="exposure">EV</label><input id="exposure" type="number" min="-3" max="3" step="0.25" value="0">
+          </div>
         </div>
-        <div class="byline">
-          <label for="author" data-nl="Maker">Author</label><input id="author" type="text" maxlength="40" value="SlyForge user" spellcheck="false" autocomplete="off">
-          <span class="edition">PAL + USA</span>
+        <div id="meter" hidden>
+          <div class="row"><label for="px">X</label><input id="px" type="number" min="0" value="0"><label for="py">Y</label><input id="py" type="number" min="0" value="0">
+            <button id="measure" class="tool" data-nl="Meten">Measure</button></div>
+          <output id="pixel"></output>
+          <canvas id="histogram" width="512" height="65" aria-label="Luminance histogram" data-aria-nl="Luminantiehistogram"></canvas>
+          <p data-nl="Tik op het resultaat om een pixel te meten. RGB en het logaritmische luminantiehistogram staan vóór de schermbelichting.">Pick a pixel in the result. RGB and the logarithmic luminance histogram are sampled before display exposure.</p>
         </div>
-        <p class="note" data-nl="Sleep de lijn om te vergelijken. Je code blijft in deze tab. Bewaar je project vóór je de pagina verlaat.">Drag the line to compare. Code stays in this tab. Save the project before leaving the page.</p>
-      </section>
-    </div>
-    <div class="hints">
-      <details open><summary data-nl="Naar het spel">Play in SafeHouse</summary>
-      <p data-nl="Importeer de mod in SafeHouse → Sly 3 → Mods. Bekijk de rechten en activeer hem. Kies in het spel Shaders → Studio Look.">In SafeHouse → Sly 3 → Mods, import the mod, review permissions and enable it. In game, select Shaders → Studio Look.</p>
-      <p data-nl="Eén shader-engine tegelijk. Bewaar je huidige pakket vóór je het vervangt. Gebruik de bijgewerkte Windows x64-versie.">Use one shader-engine at a time. Back up your current package before replacing it. Use the updated Windows x64 build.</p>
+      </div>
+      <p id="partial" role="status" hidden></p>
+      <div class="row intensity">
+        <button id="toggle" class="chip" aria-controls="inspector" aria-expanded="true" data-tip="Look controls" data-tip-nl="Stijlregelaars"><svg aria-hidden="true"><use href="#i-adjust"/></svg><span data-nl="Regelaars">Controls</span><svg aria-hidden="true"><use href="#i-caret"/></svg></button>
+        <label for="strength" data-nl="Sterkte">Intensity</label>
+        <input type="range" id="strength" min="0" max="100" step="5" value="100">
+        <output for="strength" id="amount">100%</output>
+        <button id="reset-strength" class="icon" data-tip="Reset intensity" data-tip-nl="Sterkte herstellen"><svg aria-hidden="true"><use href="#i-reset"/></svg></button>
+      </div>
+      <div id="inspector">
+        <p id="description"></p>
+        <a id="open-film" hidden target="_blank" rel="noopener" href="index.html?preset=cinematic&amp;sample=film-v2" data-nl="Open Filmisch v2 in nieuw tabblad ↗">Open Cinematic v2 in new tab ↗</a>
+        <div id="parameters"></div>
+        <p id="unbound" hidden></p>
+      </div>
+    </section>
+    <div id="divider" role="separator" aria-controls="viewer" tabindex="0" aria-label="Preview width" data-aria-nl="Breedte van het voorbeeld" aria-orientation="vertical" aria-valuenow="57" aria-valuemin="35" aria-valuemax="70"></div>
+    <section class="pane code-pane" id="source" aria-labelledby="show-glsl">
+      <div id="visual-look" hidden><h2 data-nl="Stijlregelaars">Look controls</h2></div>
+      <details id="asset-desk" hidden open>
+        <summary><span data-nl="Projectbeelden en GLSL">Project images and GLSL</span><span id="asset-count"></span></summary>
+        <div class="asset-body">
+          <div class="asset-slots">
+            <div class="asset-slot">
+              <input id="sky-file" type="file" accept="image/png,image/jpeg" hidden>
+              <button type="button" class="asset-drop" id="sky-open" aria-describedby="asset-format">
+                <svg aria-hidden="true" viewBox="0 0 42 32"><circle cx="27" cy="12" r="7"/><path d="M7 25h23a6 6 0 0 0-5-9 9 9 0 0 0-17 1 4 4 0 1 0-1 8Z"/></svg>
+                <canvas width="512" height="256" id="sky-thumb" hidden></canvas>
+                <span><strong data-nl="Lucht">Sky</strong><small>512 × 256</small></span>
+              </button>
+              <button type="button" id="sky-clear" class="chip" hidden data-nl="Lucht wissen">Clear sky</button>
+            </div>
+            <div class="asset-slot">
+              <input id="water-file" type="file" accept="image/png,image/jpeg" hidden>
+              <button type="button" class="asset-drop" id="water-open" aria-describedby="asset-format">
+                <svg aria-hidden="true" viewBox="0 0 42 32"><path d="M4 10Q8 5 13 10T22 10T31 10T40 10M4 17Q8 12 13 17T22 17T31 17T40 17M4 24Q8 19 13 24T22 24T31 24T40 24"/></svg>
+                <canvas width="256" height="256" id="water-thumb" hidden></canvas>
+                <span><strong data-nl="Water">Water</strong><small>256 × 256</small></span>
+              </button>
+              <button type="button" id="water-clear" class="chip" hidden data-nl="Water wissen">Clear water</button>
+            </div>
+          </div>
+          <p id="asset-format" data-nl="Klik of sleep een PNG of JPEG. Het hele beeld wordt geschaald en gaat mee in je project en mod.">Click or drop a PNG or JPEG. The entire image is scaled and included in your project and mod.</p>
+          <div id="asset-modules" role="group" aria-label="GLSL modules" data-aria-nl="GLSL-modules"></div>
+          <p id="asset-hint" data-nl="Voeg met + een module toe aan sfShade of open een bestand om de code te bewerken.">Use + to add a module to sfShade or open a file to edit its code.</p>
+          <p id="asset-alert" role="status" hidden></p>
+          <details id="region-preview">
+            <summary><span data-nl="Voorbeeldzones en lokaal masker">Preview zones and local mask</span><span id="region-state"></span></summary>
+            <p id="region-guide"></p>
+            <div class="region-line">
+              <label for="sky-edge" data-nl="Lucht tot">Sky ends at</label>
+              <input type="range" min="0" max="50" value="0" id="sky-edge">
+              <output for="sky-edge" id="sky-percent">0%</output>
+            </div>
+            <div class="region-line">
+              <label for="water-edge" data-nl="Water vanaf">Water starts at</label>
+              <input type="range" min="50" max="100" value="100" id="water-edge">
+              <output for="water-edge" id="water-percent">100%</output>
+            </div>
+            <div class="row region-actions">
+              <input type="file" id="region-mask-file" accept="image/png" hidden>
+              <button type="button" class="tool" id="region-mask-open" data-nl="Masker openen…">Open mask…</button>
+              <button type="button" class="chip" id="region-mask-clear" hidden data-nl="Masker verwijderen">Remove mask</button>
+            </div>
+            <p data-nl="8-bits PNG van hetzelfde formaat als het voorbeeld, maximaal 32 MiB. Rood bepaalt de lucht, groen het water. Gebruik RGB of dekkend RGBA. Dit masker blijft privé en gaat niet mee in de mod.">8-bit PNG matching the preview dimensions, up to 32 MiB. Red controls sky and green controls water. Use RGB or opaque RGBA. This mask stays private and is excluded from the mod.</p>
+          </details>
+        </div>
       </details>
-      <details><summary data-nl="GLSL-functies">GLSL functions</summary>
-      <p><code>sfShade(rgb, uv)</code> <span data-nl="geeft de kleur terug. Gebruik">returns the colour. Use</span> <code>sfSample(uv)</code>, <code>pixel</code>, <code>time</code>.</p>
-      <p data-nl="Bewerk gedeelde functies in common.glsl en coördinaten in screen.vert. Diepte, wereldposities en lampen vereisen de spelwereld.">Edit shared functions in common.glsl and coordinates in screen.vert. Depth, world positions and lights require the game world.</p>
-      <a href="https://github.com/Mr-Shakos/SafeHouse/tree/main/downloads/slyforge-sdk/samples/shader-studio" data-nl="GLSL in Studio ↗">GLSL in Studio ↗</a></details>
-      <details><summary data-nl="Grenzen en bestanden">Limits and files</summary>
-      <p data-nl="16 KiB per bestand. Eén begrensde lus per fase met 1–8 stappen. Gebruik geen eigen main, uniforms, #include of directe textures.">16 KiB per file. One bounded loop per stage with 1–8 steps. Custom main, uniforms, #include and direct texture access are unavailable.</p>
-      <p data-nl="De webversie gebruikt WebGL 2. Controleer je project ook in Studio en op jouw renderer. Download het ongewijzigde voorbeeld hieronder.">This page uses WebGL 2. Check your project in Studio and on your renderer too. Download the original example below.</p>
-      <a href="Studio%20Look.slyn" download>Studio Look.slyn</a> · <a href="shader-engine.sly3mod" download>shader-engine.sly3mod</a></details>
+      <div id="pipeline" hidden></div>
+      <div class="file-tabs row" role="tablist" aria-label="GLSL">
+        <button role="tab" id="frag" data-file="post.frag" aria-selected="true" aria-controls="document">post.frag</button>
+        <button role="tab" id="common" data-file="common.glsl" aria-selected="false" tabindex="-1" aria-controls="document">common.glsl</button>
+        <button role="tab" id="vert" data-file="screen.vert" aria-selected="false" tabindex="-1" aria-controls="document">screen.vert</button>
+        <button id="wrap" aria-pressed="true" data-tip="Wrap long lines" data-tip-nl="Lange regels afbreken"><svg aria-hidden="true"><use href="#i-wrap"/></svg></button>
+      </div>
+      <div id="document" class="code" role="tabpanel" aria-labelledby="frag">
+        <div class="numbers" aria-hidden="true"></div>
+        <div class="layer">
+          <pre id="colors" aria-hidden="true"></pre>
+          <textarea wrap="off" id="code" aria-label="post.frag" aria-describedby="shortcuts" autocomplete="off" spellcheck="false" autocapitalize="off" autocorrect="off" translate="no"></textarea>
+        </div>
+        <div id="completions" hidden></div>
+      </div>
+      <div class="statusline row">
+        <span id="position"></span><span id="size"></span>
+        <button id="lib-open" class="chip" aria-haspopup="dialog" hidden></button>
+        <button class="chip" id="complete" data-tip="GLSL suggestions · Ctrl + Space" data-tip-nl="GLSL-suggesties · Ctrl + spatie" data-nl="Suggesties">Suggest</button>
+        <button class="chip" id="reference-button" data-nl="Functies">Functions</button>
+      </div>
+      <div class="diagnostic">
+        <div class="row">
+          <button id="diagnostics" aria-controls="messages" aria-expanded="true"><svg aria-hidden="true"><use href="#i-caret"/></svg><span data-nl="Controle">Diagnostics</span></button>
+          <span id="target">WebGL 2 · GLSL ES 3.00</span>
+          <button id="revert" class="chip" data-nl="Laatste geldige code" disabled>Last valid code</button>
+        </div>
+        <div id="messages" aria-live="polite" aria-atomic="true">
+          <button id="goto" hidden></button>
+          <span id="log" data-nl="Voorbeeld laden…">Loading preview…</span>
+          <p id="usage" hidden></p>
+          <button id="related" hidden></button>
+          <p id="loop" hidden><span data-nl="common.glsl en post.frag delen één lus met 1–8 stappen.">common.glsl and post.frag share one loop with 1–8 iterations.</span> <code>for (int i=0; i&lt;8; ++i) { }</code></p>
+        </div>
+        <p id="shortcuts"><kbd>Ctrl / ⌘ + Enter</kbd> <span data-nl="toepassen">apply</span> · <kbd>Ctrl / ⌘ + S</kbd> <span data-nl="opslaan">save</span> · <kbd>F5</kbd> <span data-nl="in Studio testen">test in Studio</span></p>
+      </div>
+    </section>
+  </div>
+  <div id="experiments"></div>
+  <div class="row foot">
+    <a id="back" href="../#shaders" data-nl="← Terug naar SlyForge">← Back to SlyForge</a>
+    <a id="gallery" href="../../shader-studio/" data-nl="Opnamegalerij">Capture gallery</a>
+    <a id="guide" href="guide.html" data-nl="Installatiegids">Setup guide</a>
+    <a id="effect-reference" href="reference/index.html" data-nl="Effecten en parameters">Passes and parameters</a>
+    <span id="draft-status"></span>
+  </div>
+</main>
+<dialog id="lib-editor" aria-labelledby="lib-title">
+  <div class="row">
+    <h2 id="lib-title" data-nl="Projectbibliotheken">Project libraries</h2>
+    <button class="icon" id="lib-close" data-tip="Close" data-tip-nl="Sluiten"><svg aria-hidden="true"><use href="#i-close"/></svg></button>
+  </div>
+  <p data-nl="Maximaal acht stukken GLSL in src/pipeline.json. Gebruik elke bibliotheek één keer per fase, vóór alle GLSL-code. common.glsl en post.frag delen één fase.">Keep up to eight GLSL helpers inside src/pipeline.json. Include each once per stage before any GLSL code. common.glsl and post.frag share one stage.</p>
+  <div class="row lib-actions">
+    <label class="row" for="lib-name">lib/<input id="lib-name" type="text" placeholder="glow" aria-label="Library name" data-aria-nl="Bibliotheeknaam" autocomplete="off" spellcheck="false" autocapitalize="off">.glsl</label>
+    <button id="lib-add" class="tool" data-nl="Toevoegen">Add</button>
+  </div>
+  <div id="lib-body" hidden>
+    <div class="row lib-actions">
+      <label id="lib-count" for="lib-list"></label>
+      <select id="lib-list" aria-label="Library" data-aria-nl="Bibliotheek"></select>
+      <button id="lib-remove" class="chip" data-nl="Verwijderen">Remove</button>
     </div>
-    <div class="foot"><a id="back" href="../#shaders" data-nl="← Terug naar SlyForge">← Back to SlyForge</a><span>GLSL · WebGL 2</span></div>
-  </main>
-  <dialog id="replace"><form method="dialog"><h2 data-nl="Code vervangen?">Replace your code?</h2>
-    <p data-nl="Dit vervangt alle drie de bestanden. Download eerst je project om je versie te bewaren.">This replaces all three files. Save your project first to keep your version.</p>
-    <div class="downloads"><button class="button ghost" value="cancel" data-nl="Annuleren" autofocus>Cancel</button><button class="button primary" value="replace" data-nl="Vervangen">Replace</button></div>
-  </form></dialog>
+    <div class="row lib-transfer">
+      <input id="lib-file" type="file" accept=".glsl" hidden>
+      <button id="lib-import" class="tool" data-nl=".glsl openen…">Open .glsl…</button>
+      <button id="lib-export" class="tool" data-nl=".glsl downloaden">Download .glsl</button>
+      <small data-nl="Of sleep één .glsl op de code.">Or drop a .glsl onto the code.</small>
+    </div>
+    <p id="lib-file-status" role="status" hidden></p>
+    <div id="lib-document" class="code">
+      <div class="numbers" aria-hidden="true"></div>
+      <div class="layer">
+        <pre aria-hidden="true"></pre>
+        <textarea id="lib-code" wrap="off" autocomplete="off" spellcheck="false" autocapitalize="off" autocorrect="off" translate="no"></textarea>
+      </div>
+    </div>
+    <div class="row statusline">
+      <span id="lib-position"></span>
+      <button id="lib-wrap" class="chip" data-nl="Regelafbreking">Word wrap</button>
+      <button id="lib-copy" class="chip" data-nl="Kopieer #include">Copy #include</button>
+    </div>
+    <code id="lib-include"></code>
+    <code id="lib-call" hidden></code>
+    <div class="row lib-actions" id="lib-routing">
+      <select id="lib-target" aria-label="Include in" data-aria-nl="Opnemen in">
+        <option>common.glsl</option><option>post.frag</option><option>screen.vert</option>
+      </select>
+      <button id="lib-insert" class="tool" data-nl="Include toevoegen">Insert include</button>
+    </div>
+  </div>
+  <p id="lib-alert" role="status"></p>
+  <div class="row lib-budget"><span>src/pipeline.json</span><span id="lib-size"></span></div>
+  <div class="row dialog-actions">
+    <button id="lib-off" class="chip" data-nl="Kopie zonder bibliotheken">Copy without libraries</button>
+    <button id="lib-cancel" class="tool" data-nl="Annuleren">Cancel</button>
+    <button id="lib-commit" class="tool primary" data-nl="Toepassen">Apply</button>
+  </div>
+</dialog>
+<dialog id="replace" aria-labelledby="question">
+  <form method="dialog">
+    <h2 id="question"></h2>
+    <p id="explain"></p>
+    <ul id="omit"></ul>
+    <input id="share-url" type="text" readonly hidden aria-label="URL">
+    <div class="row dialog-actions"><button class="tool" value="cancel" data-nl="Annuleren" autofocus>Cancel</button><button class="tool primary" id="agree" value="replace"></button></div>
+  </form>
+</dialog>
+<dialog id="manual" aria-labelledby="manual-title">
+  <form method="dialog" class="row"><h2 id="manual-title">Shader Studio</h2><button class="icon" data-tip="Close" data-tip-nl="Sluiten" autofocus><svg aria-hidden="true"><use href="#i-close"/></svg></button></form>
+  <h3 data-nl="Twee beelden vergelijken">Compare two views</h3>
+  <p data-nl="Kies in v2 bij Lokale lichten de knop Eigen lampen. Open een echte .sfcapture, kies een oppervlak en bewerk je puntlichten. Bekijk de eigen diffuse bijdrage op de originele opname of op zwart. Controleer de volledige volgorde in het spel met F5. Als kleurbeeld gebruiken stuurt de originele kleur naar de schuifvergelijking.">In v2 choose Your lights under Local lights. Open a real .sfcapture, pick a surface and edit your point lights. Inspect their diffuse contribution over the original frame or on black. Check the full order in game with F5. Use as colour image returns the original colour to the comparison slider.</p>
+  <p data-nl="Open de WebGL 2-keuzelijst voor de lichtproef of de gloed in meerdere stappen. Vergelijk bij Ultra en 64 bronnen de bijdrage van lamp 9 en 64. Deze proeven hebben eigen instellingen.">Open the WebGL 2 menu for synthetic lights or multipass bloom. Use Ultra with 64 sources to isolate lights 9 and 64. The experiments have their own settings.</p>
+  <p data-nl="Sleep de scheidslijn of gebruik de pijltjestoetsen. Kies 100% en verschuif het beeld met de schuifbalken. De punaise zet tijd, opname en belichting vast. EV verandert alleen het schermbeeld.">Drag the divider or use the arrow keys. Choose 100% and scroll to inspect details. Pin the time, frame and exposure together. EV adjusts the display only.</p>
+  <p data-nl="Kies Gebruik spelopname voor een lokale PNG, JPEG, WebP of .sfcapture. De knop ? ernaast toont hoe je zelf een level opneemt. De kleur blijft alleen in dit tabblad en komt niet in je project, concept of deellink.">Choose Use game capture for a local PNG, JPEG, WebP or .sfcapture. The adjacent ? button explains how to capture a level. The colour stays in this tab and is excluded from your project, draft and shared link.</p>
+  <p data-nl="Kies Opgenomen buffers in de beeldlijst voor een eerder geëxporteerd .sfcapture-bestand. De afzonderlijke weergave toont kleur, kijkafstand uit diepte, berekende normalen of directe diffuse lampinvloed zonder contactschaduw. Je eigen shaders en instellingen blijven onaangeroerd.">Choose Captured buffers in the frame list to open a previously exported .sfcapture file. The separate viewer shows colour, viewing distance from depth, reconstructed normals or direct diffuse light without contact shadows. Your shader and settings stay unchanged.</p>
+  <h3 data-nl="Van project naar spel">From project to game</h3>
+  <p data-nl="V1 bewaart de drie GLSL-bestanden. Maak een afzonderlijke v2-kopie voor instelbare stappen, lokale lichten en meerlagige gloed. V2 vereist een geschikte spelversie. Een nieuwe v1-kopie laat src/pipeline.json en zijn instellingen weg.">V1 saves the three GLSL files. Make a separate v2 copy for adjustable passes, local lights and multiscale glow. V2 needs a compatible host. Creating a v1 copy drops src/pipeline.json and its settings.</p>
+  <p data-nl="Kies Stap toevoegen om te zoeken. Klik op de titel van een stap om de instellingen te openen. Vink een stap uit om die weg te halen. Bij opnieuw toevoegen blijven je waarden bewaard. Nieuwe variant maakt een projectkopie met de gekozen stappen en waarden en houdt de techniek, GLSL en andere keuzes intact.">Use Add pass to search. Select a pass title to open its settings. Uncheck a pass to remove it. Adding it again restores your values. New variant creates a separate project with the selected passes and values, keeping your technique, GLSL and other settings.</p>
+  <p data-nl="Bewaar je .slyn en open het in SlyForge Studio. Kies GLSL controleren en daarna F5 in een apart testprofiel. Controleer ook OpenGL 330 en Vulkan 450 op de bedoelde computer.">Save the .slyn and open it in SlyForge Studio. Choose Check GLSL, then test with F5 in an isolated profile. Verify OpenGL 330 and Vulkan 450 on the target machine.</p>
+  <p data-nl="Eén shader-engine tegelijk. Maak een kopie van je huidige pakket vóór je het vervangt. Importeer de .sly3mod via SafeHouse → Sly 3 → Mods. Controleer de rechten en activeer de mod. Kies Shaders → Studio Look. Kies Uit en zet je kopie terug om te herstellen.">One shader-engine at a time. Back up your existing package before replacing it. Import the .sly3mod in SafeHouse → Sly 3 → Mods, review permissions and enable it. Select Shaders → Studio Look. Choose Off and restore your backup to roll back.</p>
+  <p data-nl="Open project leest alleen gegevens uit een .slyn. Zet Live aan om tijdens het typen te compileren. Lokale concepten bevatten alle projectbestanden, zonder je privébeeld. Verwijder ze via de herstelbalk of wis de sitegegevens.">Open project reads data from a .slyn. Turn on Live to compile as you type. Local drafts keep project files and exclude your private image. Delete drafts from the recovery bar or clear site data.</p>
+  <h3 id="functions" tabindex="-1" data-nl="GLSL-functies">GLSL functions</h3>
+  <dl id="api"></dl>
+  <h3 data-nl="Doelen en mogelijkheden">Targets and capabilities</h3>
+  <dl id="capabilities">
+    <dt>WebGL 2 · GLSL ES 3.00</dt>
+    <dd data-nl="GLSL-kleur, kleurcorrectie, lenseffecten en gloed op geschikte GPU’s. De synthetische lichtproef toont de tegelbezetting. De EV-regelaar naast het beeld verandert alleen de weergave.">GLSL colour, grading, lens effects and bloom on compatible GPUs. Use the synthetic light test for tile occupancy. The EV control beside the image only changes the display.</dd>
+    <dt data-nl="Stappen met spelgegevens">Passes that need game data</dt>
+    <dd data-nl="Bij origineel raster blijven diepte-effecten uit. Wereldtracering vereist Hybride of Softwaretracering, de stap Wereldbelichting en geladen geometrie. Test in Studio met F5.">Original raster leaves depth effects off. World tracing needs Hybrid or Software tracing, the World lighting pass and loaded geometry. Test with F5 in Studio.</dd>
+    <dt>OpenGL · GLSL 330 / Vulkan · GLSL 450</dt>
+    <dd data-nl="Gebruik GLSL controleren in Studio en test met F5 in het spel. Een webvoorbeeld bevestigt geen native compilatie.">Use Check GLSL in Studio and test in game with F5. Web preview alone cannot verify a native build.</dd>
+    <dt>sfDepth · sfWorld · sfLampCount · sfLampPos · sfLampColor</dt>
+    <dd data-nl="Deze functies vereisen spelgegevens. De eerste acht lampen staan los van de kwaliteitskeuze en van het aantal iteraties in je shader.">These functions need game data. The first eight lamps are independent of graphics quality and shader iteration count.</dd>
+  </dl>
+  <p data-nl="Maximaal 16 KiB UTF-8 per bestand. De standaardregels laten per fase één lus met 1–8 stappen toe. common.glsl en post.frag delen de fragmentfase. Eigen main, uniforms en directe textures zijn uitgesloten.">Up to 16 KiB of UTF-8 per file. Standard rules allow one loop per stage with 1–8 iterations. common.glsl and post.frag share the fragment stage. Custom main, uniforms and direct textures are unavailable.</p>
+  <p data-nl="Maak in v2 een kopie met projectbibliotheken voor lokale #include-regels en begrensde tabellen en lussen. Gebruik maximaal acht namen zoals lib/glow.glsl. De code telt mee voor de 16 KiB van src/pipeline.json. Eerdere versies kunnen die kopie niet openen.">In v2, create a copy with project libraries to use local #include directives, bounded arrays and loops. Use up to eight names such as lib/glow.glsl. Their code counts toward the 16 KiB src/pipeline.json limit. Earlier readers cannot open this copy.</p>
+  <p data-nl="Alleen het spel levert diepte, wereldposities en lampen. V1 geeft toegang tot acht lampen. De luslimiet staat daar los van. De stijl wijzigt geen grafische kwaliteitsinstellingen of geometrie.">Depth, world positions and lamps require the game. V1 exposes eight lamps independently of the loop limit. Looks leave graphics quality and geometry unchanged.</p>
+  <p><a href="https://github.com/Mr-Shakos/SafeHouse/tree/main/downloads/slyforge-sdk/samples/shader-studio" data-nl="GLSL in Studio ↗">GLSL in Studio ↗</a></p>
+  <p><a href="Studio%20Look.slyn" download>Studio Look.slyn</a> · <a href="shader-engine.sly3mod" download>shader-engine.sly3mod</a></p>
+  <p><a href="Luna%20Notte.slyn" download>Luna Notte.slyn</a> · <a href="Luna-Notte.sly3mod" download>Luna-Notte.sly3mod</a></p>
+  <p><a id="studio-example" target="_blank" rel="noopener" href="index.html?preset=balanced&amp;sample=studio-v2" data-nl="Probeer Studio Look v2 ↗">Try Studio Look v2 ↗</a> · <a href="Studio%20Look%20v2.slyn" download>Studio Look v2.slyn</a> · <a href="Studio-Look-v2.sly3mod" download>Studio-Look-v2.sly3mod</a></p>
+  <p data-nl="Studio Look v2 combineert verlichting, reflecties en water. Deze effecten vereisen de ontwikkelversie van SafeHouse. Je kunt starten met de originele textures.">Studio Look v2 combines lighting, reflections and water. These effects require the development build of SafeHouse. You can start with the original textures.</p>
+  <p data-nl="Visueel en GLSL bewerken hetzelfde project. Gebruik de pijltjestoetsen op de knoppen om te wisselen. Kies Toepassen om je code te controleren of zet Live aan. Bij een fout blijft het laatste geldige beeld staan.">Visual and GLSL edit the same project. Use the arrow keys on either button to switch views. Choose Apply to check your code or turn on Live. A failed edit leaves the last valid frame visible.</p>
+  <p data-nl="Sleep een eigen lucht- of waterbeeld naar het bijbehorende vak. Gebruik PNG of JPEG tot 32 MiB en 32 megapixels, maximaal 16.384 pixels per zijde. De editor schaalt het volledige beeld, zet transparantie op zwart en bewaart de kleurpixels zonder fotometadata. Hiervoor moet het spel slyforge.images.1 ondersteunen. De lucht- en watermodules blijven bewerkbaar in de bibliotheken.">Drop your own sky or water image on the matching slot. Use PNG or JPEG up to 32 MiB, 32 megapixels and 16,384 pixels per side. The editor scales the whole image, flattens transparency on black and keeps colour pixels without photo metadata. The game must support slyforge.images.1. Sky and water modules stay editable in the libraries.</p>
+  <p data-nl="Studio Look v2 begint met het spelprofiel Gebalanceerd. Kies Snel of Kwaliteit en pas afzonderlijke effecten aan bij Visueel. De stijl en eigen GLSL blijven behouden. Met Ctrl / ⌘ + Z herstel je de vorige waarden. Maak een kopie om je variant als apart project te bewaren. Test de speleffecten in Studio met F5.">Studio Look v2 starts with the Balanced game profile. Choose Fast or Quality and fine-tune effects in Visual. The look and custom GLSL stay intact. Ctrl / ⌘ + Z restores the previous values. Make a copy to save a separate project. Test game effects in Studio with F5.</p>
+  <p><a id="film-example" target="_blank" rel="noopener" href="index.html?preset=cinematic&amp;sample=film-v2" data-nl="Probeer Filmisch v2 ↗">Try Cinematic v2 ↗</a> · <a href="Cinematic%20v2.slyn" download>Cinematic v2.slyn</a> · <a href="Cinematic-v2.sly3mod" download>Cinematic-v2.sly3mod</a></p>
+  <p data-nl="Filmisch v2 gebruikt de bestaande modellen. Voor meer 3D-detail activeer je in SafeHouse een compatibel meshpakket en kies je de grafische kwaliteit Filmisch. Projecten wijzigen deze keuze nooit.">Cinematic v2 works with the original models. For extra 3D detail, enable a compatible mesh pack in SafeHouse and choose Cinematic graphics quality. Projects never change that choice.</p>
+  <p><a href="Luna%20Notte%20v2.slyn" download>Luna Notte v2.slyn</a> · <a href="Luna-Notte-v2.sly3mod" download>Luna-Notte-v2.sly3mod</a></p>
+</dialog>
 </body>
 </html>

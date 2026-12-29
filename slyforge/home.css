@@ -1,0 +1,340 @@
+/* SlyForge home only. The lab shares style.css. */
+:root {
+  --bg: #090f19;
+  --mint: #78ebde;
+  --amber: #ffcb68;
+  --stroke: #304158;
+  --note: #b7c6d9;
+}
+:focus-visible { outline: 3px solid var(--mint); outline-offset: 3px }
+h1,h2,h3 { letter-spacing: -.042em }
+h2 { font-size: clamp(1.95rem, 3.2vw, 2.8rem) }
+h3 { font-size: clamp(1.32rem, 2.2vw, 1.85rem) }
+.wrap { width: min(1230px, 90%) }
+.block { padding-block: clamp(48px, 5vw, 76px) }
+.top { gap: clamp(16px, 2.5vw, 36px) }
+#nav { gap: clamp(12px, 1.55vw, 26px) }
+.top-end { gap: 14px }
+#nav a,.repo { line-height: 1.25; padding-block: 13px }
+#nav a.active { box-shadow: inset 0 -2px var(--amber) }
+#find,.scene-controls,.scene button,.scene a,.help-links,.path-grid a,.workflow a,.preview-note,.find-bar {
+  display: flex;
+  align-items: center;
+}
+#find { min-height: 38px; gap: 8px; padding: 6px 10px; border: 1px solid var(--stroke); border-radius: 8px; color: #c9d6e8; font-size: .88rem }
+#find kbd { font-size: .8rem; line-height: 1.15 }
+#find:hover,.workflow a:hover { background: #192738 }
+.languages button { padding: 9px 10px }
+.languages [aria-pressed=true] { background: #354a63; color: white }
+
+/* The coloured edge of the canal remains clear of the text and the two scenes share a crop. */
+.hero { padding: 0; background: var(--bg); border-bottom: 1px solid #2b3c4e }
+.hero-inner { position: relative; z-index: 1; display: flex; justify-content: space-between; gap: 20px; align-items: flex-end; padding-block: clamp(38px, 3.5vw, 54px) }
+.panorama { position: absolute; inset: 0 0 0 auto; width: min(75%, 1180px); height: 100%; pointer-events: none }
+.panorama img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 38% }
+.panorama::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(90deg, var(--bg) 16%, #090f19f2 26%, #090f198a 35%, transparent 52%),
+              linear-gradient(0deg, #090f19ee, #090f1900 40%);
+}
+@media (min-width: 741px) {
+  .panorama::before { content: ""; z-index: 1; position: absolute; inset: 0; background: radial-gradient(ellipse 20% 47% at 20% 1%, var(--bg) 42%, transparent 100%) }
+}
+#twilight { opacity: 0 }
+#twilight.on { opacity: 1 }
+.intro { max-width: 59% }
+.intro h1 { font-size: clamp(3.35rem, 5.85vw, 5.5rem); font-weight: 780; letter-spacing: -.063em; margin: 20px 0; line-height: 1.03 }
+.intro h1 em { font-style: italic }
+.intro .lead { max-width: min(44vw, 510px); line-height: 1.5; color: #d3deeb; text-wrap: pretty }
+.intro .inline { row-gap: 0; margin-top: 5px }
+.intro .actions { margin-top: 23px }
+.intro .inline a { padding-block: 3px }
+.intro .button { font-size: .98rem; min-height: 49px; gap: 10px }
+.scene { display: grid; justify-items: end; gap: 8px; margin-bottom: -20px; flex: 0 0 min(286px,33vw) }
+.scene-controls { padding: 4px; background: #070f1bef; border: 1px solid #aebdd873; border-radius: 12px }
+.scene button,.scene a { gap: 8px; font-size: .875rem; line-height: 1.2; font-weight: 600 }
+.scene button { min-height: 41px; padding: 9px 13px; border-radius: 8px; color: #d8e6f4 }
+.scene button[aria-pressed=true] { background: var(--amber); color: #1c1811 }
+.scene button[data-scene=blue][aria-pressed=true] { background: #c9ceff; color: #16183d }
+.scene button[aria-pressed=false]:hover { background: #263d5a }
+.scene a { min-height: 36px; padding-inline: 8px; color: white; text-shadow: 0 1px 5px #000 }
+.scene a:hover { color: var(--amber) }
+.scene a svg { color: var(--amber) }
+#scene-error { padding: 4px 8px; background: var(--bg); color: white }
+.canal-download { max-width: 100%; padding: 5px 13px 10px; border-radius: 12px; background: #070f1be8; text-align: right }
+.canal-links { display: flex; justify-content: space-between; align-items: center; gap: 12px }
+.scene .canal-download a { gap: 5px; background: none; padding: 0; min-height: 34px }
+.canal-links a[data-site-link],.canal-links a[data-site-link] svg { color: var(--mint) }
+.canal-links a:hover { text-decoration: underline; text-underline-offset: .2em }
+#canal-info { line-height: 1.4; font-size: .83rem; color: #d3deeb; text-wrap: pretty }
+@media (min-width: 1560px) {
+  .panorama { right: calc((100% - 1560px)/2) }
+  .panorama::after {
+    background: linear-gradient(90deg, var(--bg) 18%, #090f19f2 26%, #090f198a 35%, transparent 52%, transparent 78%, var(--bg)),
+                linear-gradient(0deg, #090f19ee, transparent 40%);
+  }
+}
+
+/* Three entry points and four direct links to the project guide. */
+.paths { padding-top: clamp(24px, 2.45vw, 40px) }
+.paths .section-title { margin-bottom: 20px }
+.paths h2 { font-size: clamp(1.6rem, 2.2vw, 2rem) }
+.path-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px }
+.path-grid a {
+  position: relative;
+  isolation: isolate;
+  align-items: end;
+  justify-content: space-between;
+  overflow: hidden;
+  min-height: clamp(178px, 14.5vw, 224px);
+  border-radius: 16px;
+  padding: clamp(15px, 1.55vw, 23px);
+  border: 1px solid #374b63;
+  background: #101e2c;
+  gap: 8px;
+}
+.path-grid a:hover,.path-grid a:focus-visible { border-color: var(--mint) }
+.path-grid img,.path-grid a::after { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1 }
+.path-grid img { object-fit: cover; object-position: 50% 34% }
+.path-grid a:nth-child(2) img { object-position: center 16% }
+.path-grid a::after { content: ""; background: linear-gradient(0deg, #050b15 0%, #050b15ee 27%, #050b159c 49%, #050b1500 78%) }
+.path-grid h3 { font-size: clamp(1.38rem, 2.1vw, 1.85rem); line-height: 1.25; color: white }
+.path-grid span { display: block; margin-top: 5px; font-size: .95rem; line-height: 1.36; color: #e0e9f4 }
+.path-grid svg { color: var(--amber); width: 25px; height: 25px }
+.night-view { position: absolute; inset: 0; overflow: hidden; z-index: -1 }
+.night-view img { max-width: none; width: 210%; left: -65%; object-position: center 18% }
+.workflow { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 30px; list-style: none; padding: 0; margin: 20px 0 }
+.workflow li { position: relative }
+.workflow li+li::before { content: "→"; position: absolute; top: 50%; left: -15px; transform: translate(-50%,-50%); color: #8ca2bc; font-size: 1.25rem }
+.workflow a { min-height: 58px; height: 100%; gap: 12px; justify-content: center; padding: 10px; border-radius: 9px; font-size: .94rem; line-height: 1.4; color: #d3dfed }
+.workflow code,.workflow kbd,.workflow strong { color: var(--amber); font: 660 1rem/1.26 var(--mono) }
+.preview-note { border-block: 1px solid var(--stroke); padding-block: 17px; gap: 6px 18px; flex-wrap: wrap; font-size: .93rem; color: var(--note) }
+.preview-note span { font-weight: 700; color: #d1c5ff }
+.preview-note p { flex: 1 1 330px }
+.preview-note a { color: var(--mint); font-weight: 600; padding-block: 5px }
+.preview-note a:hover,.inline a:hover { text-decoration: underline; text-underline-offset: .26em }
+.help-links { flex-wrap: wrap; gap: 0 26px; margin-top: 22px }
+.help-links a { min-height: 44px }
+#downloads { margin-top: 14px }
+#steps ol { overflow-wrap: anywhere }
+#steps li { grid-template-columns: 37px minmax(0,1fr) }
+#steps li strong { text-wrap: balance }
+.tabs button,.frames button { min-height: 42px }
+.tabs [aria-selected=true],.looks [aria-pressed=true] { border-color: #daab51 }
+.frames [aria-pressed=true] { outline: 1px solid #3b918c }
+#tool-guide p,.sub { text-wrap: pretty }
+
+/* The model lives beside its playable example. */
+.astra-project { display: grid; grid-template-columns: 1fr 1.06fr; gap: 20px; align-items: stretch; margin-bottom: 20px }
+.astra-project .model { height: auto; min-height: 415px; border-radius: 16px }
+.model .model-buttons button { width: 38px; height: 38px }
+.model:not(.ready) canvas,.model.ready .poster { visibility: hidden }
+.astra-project .feature { display: flex; flex-direction: column-reverse; gap: 18px; padding: clamp(16px, 2vw, 28px); align-items: start; height: 100%; justify-content: space-between }
+.astra-project .mod-kicker { color: var(--mint) }
+.astra-project .flight-photo { width: 100%; background: #0b1524 }
+.astra-project .flight-photo img { max-height: 254px; border-radius: 0 }
+.astra-project:target .feature { border-color: var(--amber) }
+.mods .mod { grid-template-columns: minmax(114px, 33%) minmax(0, 1fr); gap: 20px }
+.mods .mod img { object-fit: contain; aspect-ratio: auto }
+.mod .links { gap: 2px 15px }
+.mod .links a { min-height: 36px }
+.shader-grid { grid-template-columns: 1fr 1.18fr; gap: 0 4% }
+.shader-grid .shader-heading { align-self: end }
+.shader-grid .shader-options { align-self: start }
+.shader-grid .look-preview { grid-column: 2; grid-row: 1 / 3 }
+.shader-grid .capture-links { margin-top: 16px }
+.shader-grid .capture-links .button { padding: 9px 14px; min-height: 44px }
+.shader-grid .frame-links { margin-top: 12px }
+.shader-grid .actions { margin: 15px 0; gap: 6px 16px }
+.shader-grid .small+.small { margin-top: 10px }
+#shaders .sub { margin-bottom: 15px }
+#shaders .look-preview .eyebrow { color: #c7d6ea }
+#sdk .header-preview code { font-size: .9rem }
+#sdk .header-preview span { overflow-wrap: anywhere }
+#sdk .header-preview a { flex-wrap: wrap }
+#lightbox { padding-top: 46px; color: var(--text) }
+#lightbox img { max-height: calc(90dvh - 46px) }
+#close-zoom { width: 38px; height: 38px; top: 4px }
+#mat-dialog { width: min(98vw,max(310px,calc((98dvh - 180px) * 1.7778))) }
+
+/* Keyboard and touch task finder. */
+#finder {
+  border-radius: 17px; border: 1px solid #405470;
+  background: #0e1929; color: var(--text); box-shadow: 0 24px 80px #010513b8;
+  width: min(580px, 92vw); max-width: none; max-height: 92dvh;
+  margin: auto; padding: 16px 20px;
+}
+#finder::backdrop { background: #040914d9; backdrop-filter: blur(6px) }
+.find-bar { justify-content: space-between; gap: 10px; margin-bottom: 12px }
+.find-bar label { font-size: 1.25rem; font-weight: 650 }
+#close-find { background: #1b2b40; width: 38px; height: 38px; border-radius: 8px; font-size: 1.4rem; line-height: 1 }
+#find-input { padding: 11px 14px; border: 1px solid #566e8b; background: #080f19; border-radius: 8px; width: 100%; font-size: 1rem }
+#find-input::placeholder { color: #b7c6d9; opacity: 1 }
+#find-count { margin: 14px 0 4px }
+#results { list-style: none; padding: 3px; margin: 6px -3px 12px; max-height: 42dvh; overflow-y: auto; overscroll-behavior: contain }
+#results a { padding: 10px; min-height: 44px; justify-content: space-between; border-radius: 6px; color: var(--text); gap: 12px }
+#results a:hover,#results a:focus-visible { background: #24354e }
+#results svg { color: var(--amber) }
+#finder>.textlink { min-height: 40px }
+body:has(dialog[open]) { overflow: hidden }
+
+@media (max-width: 1240px) {
+  #find span,#find kbd { display: none }
+  #find { justify-content: center; width: 38px; padding: 0 }
+  .top { gap: 18px }
+  .top-end { gap: 10px }
+  .wrap { width: 92% }
+  .repo { display: none }
+}
+@media (max-width: 1100px) {
+  .workflow a { flex-direction: column; gap: 4px; text-align: center }
+  .workflow code,.workflow strong { padding: 3px 0 }
+  .workflow li+li::before { top: 23px }
+  .scene { margin-bottom: -10px }
+  .scene a { border-radius: 6px }
+  #nav { gap: 12px }
+  #nav a { font-size: .9rem }
+  .intro .lead { font-size: 1.08rem }
+  .intro .button { padding-inline: 14px; font-size: .92rem }
+  .model .dim { display: none }
+  .mods .mod { gap: 16px; padding: 14px }
+}
+@media (max-width: 930px) {
+  .top { min-height: 61px }
+  #menu-toggle { display: grid; place-items: center; width: 38px; height: 38px }
+  #nav { display: none; position: absolute; top: 100%; left: 0; right: 0; margin: 0; background: #0e1726; border-bottom: 1px solid var(--stroke); padding: 10px 4%; gap: 0; box-shadow: 0 15px 18px #0002; max-height: calc(100dvh - 64px); overflow-y: auto }
+  #nav.open { display: grid }
+  #nav a { padding: 12px 6px; font-size: .98rem }
+  .panorama { width: 79% }
+  .panorama::after { background: linear-gradient(90deg, var(--bg) 15%, #090f19eb 32%, #090f19af 44%, transparent 60%), linear-gradient(0deg,#090f19cb,transparent 30%) }
+  .intro { max-width: 62% }
+  .intro .lead { max-width: 52vw }
+  .intro h1 { font-size: 5.84vw }
+  .path-grid { gap: 12px }
+  .path-grid a { min-height: 206px; padding: 14px; padding-top: 106px }
+  .path-grid span { font-size: .86rem }
+  .path-grid h3 { font-size: 1.23rem }
+  .path-grid svg { position: absolute; top: 12px; right: 12px; background: #0a101df2; border-radius: 100%; width: 30px; height: 30px; padding: 5px }
+  .preview-note p { flex-basis: calc(100% - 170px) }
+  .model .model-detail { display: none }
+  .astra-project { grid-template-columns: minmax(0,41%) minmax(0,1fr); gap: 14px }
+  .astra-project .model { min-height: 350px }
+  .astra-project .feature { justify-content: center }
+  .shader-grid { grid-template-columns: minmax(0,1fr); gap: 10px }
+  .shader-grid .look-preview { grid-column: auto; grid-row: auto }
+  .shader-grid .actions { justify-content: flex-start }
+}
+@media (max-width: 740px) {
+  .wrap { width: 90% }
+  .hero-inner { display: grid; padding: 0 0 28px; gap: 18px }
+  .hero .intro { max-width: 100% }
+  .intro .lead { max-width: 34em; font-size: 1rem }
+  .intro h1 { font-size: clamp(2.45rem,10vw,4.2rem); margin: 12px 0 }
+  .panorama { width: 100%; height: clamp(216px,52vw,310px) }
+  .panorama img { object-position: center 18%; max-width: none; width: 210%; left: -65% }
+  .panorama { overflow: hidden }
+  .panorama::after { background: linear-gradient(0deg, var(--bg), #090f193b 47%, #090f1900 75%) }
+  .scene { order: -1; margin: 0; gap: 4px; align-self: end; align-content: end; height: clamp(216px,52vw,310px); justify-items: center }
+  .scene button { font-size: .82rem; padding: 8px 11px; min-height: 36px }
+  .scene a { font-size: .82rem }
+  .scene .canal-download { padding: 0 8px; max-width: 370px; text-align: center; background: #090f19bd }
+  .canal-links { justify-content: center; gap: 24px }
+  #canal-info { font-size: .8rem }
+  .hero .actions { margin: 16px 0 10px; gap: 8px }
+  .intro .button { padding: 10px 13px; min-height: 45px; font-size: .92rem }
+  .path-grid { grid-template-columns: 1fr }
+  .path-grid a { align-items: center; padding: 10px; min-height: 100px; gap: 14px; border-radius: 13px }
+  .path-grid a::after { display: none }
+  .path-grid a>img,.path-grid .night-view { position: static; flex: none; width: 28%; height: auto; aspect-ratio: 1.18; object-position: center; border-radius: 8px }
+  .path-grid svg { position: static; width: 20px; height: 20px; background: none; padding: 0; margin-right: 4px }
+  .path-grid .night-view { position: relative; inset: auto }
+  .path-grid .night-view img { object-position: center 18% }
+  .path-grid div:not(.night-view) { flex: 1; min-width: 0 }
+  .path-grid h3 { font-size: 1.22rem }
+  .paths .section-title { gap: 0 12px; margin-bottom: 12px }
+  .paths .textlink { min-height: 38px }
+  .paths h2 { font-size: 1.46rem }
+  .workflow { gap: 22px }
+  .workflow li+li::before { left: -11px }
+  .workflow a { padding-inline: 0; font-size: .85rem }
+  .preview-note p { flex-basis: 100% }
+  .astra-project,.mods { grid-template-columns: minmax(0,1fr) }
+  .astra-project .model { height: clamp(330px,90vw,450px) }
+  .model .model-detail { display: flex }
+  .model .model-buttons button { width: 34px; height: 34px }
+  .shader-grid .capture-links { gap: 6px 12px }
+  #sdk .header-preview a { justify-content: space-between }
+  .mods .mod { grid-template-columns: 28% minmax(0,1fr) }
+}
+@media (max-width: 530px) {
+  .top-end { gap: 7px }
+  .top { gap: 7px }
+  .brand { font-size: 1.1rem; gap: 6px }
+  .languages button { padding: 8px }
+  .hero .button { font-size: .86rem; padding: 10px; gap: 7px }
+  .workflow { grid-template-columns: 1fr; gap: 0; margin-block: 14px }
+  .workflow li+li::before { left: 20px; top: 0; transform: translateY(-50%) rotate(90deg); font-size: .94rem }
+  .workflow a { min-height: 52px; flex-direction: row; justify-content: start; text-align: left; padding-inline: 4px; gap: 10px; font-size: .95rem }
+  .workflow code,.workflow strong { width: 90px }
+  .workflow kbd { margin-right: 56px }
+  .workflow a { overflow-wrap: anywhere }
+  .mods .mod { grid-template-columns: minmax(0,1fr) }
+  .mods .mod img { aspect-ratio: 2; background: #0b1422 }
+  #sdk .header-preview a { align-items: start; flex-direction: column; gap: 3px }
+  .model .model-detail { display: none }
+  #finder { padding-inline: 14px }
+  .look-preview .looks button { font-size: .84rem; padding-inline: 4px }
+}
+@media (max-width: 380px) {
+  .wrap { width: 92% }
+  .languages button { padding: 8px 6px }
+  .hero .actions { display: grid }
+  .intro h1 { font-size: 9.75vw }
+  .path-grid a { gap: 10px }
+  .path-grid h3 { font-size: 1.1rem }
+  .path-grid span { font-size: .82rem }
+  .intro .inline { gap: 7px }
+  .preview-note { column-gap: 12px }
+  #steps li { grid-template-columns: 29px minmax(0,1fr); gap: 11px }
+  .tabs button { font-size: .82rem }
+  .hero .platform { font-size: .72rem }
+}
+/* A capture pair is shown only once both full-resolution frames are available. */
+.look-preview .looks.four { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)) }
+.look-preview .looks.four button { padding-inline: 5px }
+#look-stage { min-width: 0 }
+#native-tools { display: flex; align-items: stretch; gap: 3px; margin-top: 9px }
+#native-tools button,#close-look { min-height: 40px; padding: 6px 12px; line-height: 1.25; border-radius: 7px; color: #cedae9; font-size: .88rem; font-weight: 600 }
+#native-tools [data-split] { flex: 1 1 auto }
+#native-tools button:hover,#native-tools [aria-pressed=true],#close-look:hover { background: #19333f; color: var(--mint) }
+#native-tools [aria-pressed=true] { box-shadow: inset 0 0 0 1px #438981 }
+#native-tools #enlarge-look { margin-left: auto; width: 42px; flex: none; background: #203047 }
+#native-info { margin: 8px 0 12px; line-height: 1.5 }
+#look-dialog { border: 1px solid var(--stroke); border-radius: 16px; background: var(--bg); color: var(--text); padding: 10px 16px; margin: auto; max-width: 97vw; max-height: 97dvh; width: min(97vw, max(295px, calc((96dvh - 128px) * var(--photo-ratio)))) }
+#look-dialog>div:first-child { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 8px; font-size: .92rem }
+#close-look { font-size: 1.3rem; padding: 2px 10px }
+#look-dialog #enlarge-look { display: none }
+#look-dialog::backdrop { background: #030913f0 }
+@media (max-width: 1160px) and (min-width: 931px), (max-width: 620px) {
+  .look-preview .looks.four { grid-template-columns: repeat(2,minmax(0,1fr)) }
+}
+@media (max-width: 445px) {
+  #native-tools button { font-size: .8rem; padding: 6px 5px }
+  #native-tools [data-split="50"] { white-space: nowrap }
+  #native-tools #enlarge-look { width: 35px }
+  #look-dialog { padding-inline: 10px }
+}
+
+@media (prefers-reduced-motion:no-preference) {
+  #twilight { transition: opacity .65s ease }
+  .intro { animation: rise .54s ease both }
+  .path-grid a { animation: rise .55s .08s ease both; transition: border-color .2s ease }
+  .path-grid a:nth-child(2) { animation-delay: .14s }
+  .path-grid a:nth-child(3) { animation-delay: .2s }
+  .path-grid img,.path-grid svg,.workflow a,.button svg { transition: transform .42s ease }
+  @media (hover:hover) {
+    .path-grid a:hover img { transform: scale(1.045) }
+    .path-grid a:hover svg,.button:hover svg { transform: translateX(3px) }
+  }
+  @keyframes rise { from { opacity: .4; transform: translateY(9px) } to { opacity: 1; transform: none } }
+}

@@ -1,0 +1,398 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#090f19">
+  <meta name="description" content="Edit Luna Notte in SlyForge Shader Studio, test your shader in an isolated game profile and restore your previous SafeHouse setup.">
+  <title>Luna Notte · Shader Studio guide · SlyForge</title>
+  <link rel="icon" href="../media/mark.ico">
+  <link rel="stylesheet" href="../style.css?v=studio-4">
+  <script defer src="catalog.js?v=studio-4"></script>
+  <style>
+    :root:lang(en) .nl,:root:lang(nl) .en{display:none}
+    .wrap{max-width:1090px}
+    header .wrap,.hero-links,.guide-nav a,.doc-link{display:flex;align-items:center}
+    header .wrap{gap:20px;min-height:68px}
+    header .identity{padding-left:20px;border-left:1px solid var(--stroke);color:var(--note);font-size:.95rem}
+    header .languages{margin-left:auto}
+    header .languages button{min-width:40px;min-height:36px}
+    .guide-hero{padding-block:clamp(34px,5vw,68px);background:radial-gradient(ellipse at 70% 0%,#152e40,transparent 65%),#0d1624;border-bottom:1px solid var(--stroke)}
+    .guide-hero .wrap{display:grid;grid-template-columns:1.26fr 1fr;align-items:center;gap:4%}
+    .guide-hero img{width:100%;height:auto;border-radius:12px;border:1px solid #405068}
+    .guide-hero figcaption{color:var(--note);font-size:.84rem;margin-top:8px}
+    .guide-hero .eyebrow svg{color:var(--amber);width:22px;height:22px}
+    .guide-hero h1{font-size:clamp(3rem,7vw,5.25rem);letter-spacing:-.055em;line-height:1.04;margin:16px 0}
+    .guide-hero .lead{max-width:62ch}
+    .hero-links{flex-wrap:wrap;gap:12px;margin-top:24px}
+    .hero-links .button{padding-inline:16px;font-size:.94rem}
+    .hero-links .ghost svg{color:var(--amber)}
+    .layout{display:grid;grid-template-columns:clamp(192px,22vw,255px) minmax(0,1fr);gap:clamp(30px,6vw,88px);padding-block:42px}
+    .guide-nav{position:sticky;top:98px;align-self:start;max-height:calc(100dvh - 118px);overflow-y:auto;padding:6px}
+    .guide-nav a{min-height:44px;color:#cbd8e9;font-size:.95rem;font-weight:600;gap:12px}
+    .guide-nav a b,.guide-nav a svg{font:500 .8rem/1 var(--mono);color:var(--mint)}
+    .guide-nav a:hover,.doc-link:hover{color:var(--amber)}
+    .guide-nav hr{border:none;border-top:1px solid var(--stroke);margin-block:15px}
+    article{color:#c3d0e0;overflow-wrap:anywhere;line-height:1.65}
+    article section+section{padding-top:32px;margin-top:32px;border-top:1px solid var(--stroke)}
+    article h2{color:var(--text);font-size:clamp(1.45rem,3vw,2rem);line-height:1.2;letter-spacing:-.03em;margin-bottom:16px}
+    article h3{font-size:1.12rem;letter-spacing:-.01em;color:var(--text);margin:18px 0 7px}
+    article p+p,article li+li{margin-top:12px}
+    article ol{padding-left:1.35rem}
+    article li{padding-left:3px}
+    article strong,article th{color:var(--text);font-weight:620}
+    article li::marker{font-weight:650;color:var(--mint)}
+    article code,.hero-links .ghost code{font:500 .9em var(--mono);color:#e2edfb}
+    article .attention{padding:16px 20px;margin-block:16px;border-left:3px solid var(--amber);background:#201f20;border-radius:0 10px 10px 0}
+    article .attention strong{color:var(--amber)}
+    article a{color:var(--mint);text-decoration:underline;text-underline-offset:.2em}
+    article a:hover{color:var(--amber)}
+    .doc-link{width:fit-content;gap:8px;min-height:44px;font-weight:600;margin-top:8px;text-decoration:none}
+    .film-links{display:flex;flex-wrap:wrap;gap:0 20px;align-items:center;margin-top:10px}
+    .film-links a{display:inline-flex;align-items:center;min-height:44px;max-width:100%}
+    .film-links .doc-link{margin:0;flex-basis:100%}
+    .film-links svg{flex-shrink:0}
+    table{width:100%;border-collapse:collapse;font-size:.95rem}
+    td,th{text-align:left;vertical-align:top;padding:12px;border-bottom:1px solid var(--stroke)}
+    thead th{background:#121f30;font-size:.85rem;color:var(--note)}
+    th[scope="row"]{width:28%}
+    #values td{text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums}
+    #values th[scope="row"]{width:61%}
+    #values th span{display:block;color:var(--note);font-size:.88rem;font-weight:400}
+    #values th[scope="col"]:not(:first-child){text-align:right}
+    article details{margin-top:18px}
+    article summary{padding:14px 18px;color:var(--text)}
+    article details>div{padding:0 18px 19px}
+    #examples{display:grid;grid-template-columns:1fr 1fr;gap:12px 24px}
+    #examples a{display:block;font-weight:600}
+    #examples p{font-size:.92rem;margin:0}
+    @media(min-width:821px) and (max-width:1120px){
+      .hero-links .button{padding-inline:10px;font-size:.86rem;gap:6px}
+      .hero-links{gap:7px}
+    }
+    @media(max-width:820px){
+      .guide-hero .wrap{grid-template-columns:1fr;gap:24px}
+      .guide-hero figure{max-width:580px}
+      .layout{display:block;padding-block:22px}
+      .guide-nav{position:static;max-height:none;overflow:visible;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 16px;padding:0 0 24px;margin-bottom:24px;border-bottom:1px solid var(--stroke)}
+      .guide-nav a{font-size:.89rem;line-height:1.35;gap:7px;overflow-wrap:anywhere}
+      .guide-nav hr{display:none}
+      header .identity{font-size:.85rem}
+    }
+    @media(max-width:590px){
+      header .wrap{min-height:60px;gap:6px}
+      header .identity{display:none}
+      .hero-links{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+      .hero-links .button{padding:11px 5px;font-size:.86rem;gap:5px}
+      .hero-links .primary{grid-column:span 2}
+      article{font-size:.96rem}
+      table{font-size:.88rem}
+      td,th{padding:10px 5px}
+      #values th[scope="row"]{width:48%}
+      #values td,#values th[scope="col"]{font-size:.78rem}
+      #values th span{font-size:.82rem}
+      #examples{grid-template-columns:1fr}
+    }
+  </style>
+</head>
+<body>
+<svg class="icons" aria-hidden="true">
+  <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16M14 6l6 6-6 6"/></symbol>
+  <symbol id="dl" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
+  <symbol id="moon" viewBox="0 0 24 24"><path d="M20 15.8A9 9 0 0 1 8.2 4 9 9 0 1 0 20 15.8ZM16 3v6m-3-3h6m1 4v2m-1-1h2"/></symbol>
+</svg>
+<a class="skip" href="#browser" data-nl="Naar de stappen">Skip to instructions</a>
+<header><div class="wrap">
+  <a class="brand" data-route href="../#shaders"><svg aria-hidden="true" viewBox="0 0 42 46"><path fill="currentColor" d="M21 1 40 11v9l-8-4v-1L21 9l-11 6v3l30 14v3L21 45 2 35v-9l8 4v1l11 6 8-4L2 21V11Z"/></svg>SlyForge</a>
+  <span class="identity">Shader Studio</span>
+  <div class="languages" role="group" aria-label="Language / Taal">
+    <button data-language="en" lang="en" aria-label="English" aria-pressed="true">EN</button>
+    <button data-language="nl" lang="nl" aria-label="Nederlands" aria-pressed="false">NL</button>
+  </div>
+</div></header>
+<main>
+  <div class="guide-hero"><div class="wrap">
+    <div>
+    <p class="eyebrow"><svg aria-hidden="true"><use href="#moon"/></svg><span data-nl="Handleiding · Shader Studio v1">Creator guide · Shader Studio v1</span></p>
+    <h1>Luna <em>Notte</em></h1>
+    <p class="lead" data-nl="Stem het licht van de lantaarns af op de koele schaduwen. Bewaar je werk als project, test het in Studio en kies zelf wanneer je de mod activeert.">Balance warm lamp light against cool shadows. Save an editable project, test it in Studio and choose when to enable the mod.</p>
+    <div class="hero-links">
+      <a class="button primary" href="./?preset=luna-notte&amp;strength=65" data-route><span data-nl="Bewerk Luna Notte">Edit Luna Notte</span><svg aria-hidden="true"><use href="#arrow"/></svg></a>
+      <a class="button ghost" href="Luna%20Notte.slyn" download><svg aria-hidden="true"><use href="#dl"/></svg>Project <code>.slyn</code></a>
+      <a class="button ghost" href="Luna-Notte.sly3mod" download><svg aria-hidden="true"><use href="#dl"/></svg>Mod <code>.sly3mod</code></a>
+    </div>
+    </div>
+    <figure>
+      <img src="quay.png?v=studio-4" alt="A moonlit canal with glowing lamps on both quays" data-alt-nl="Een kanaal bij maanlicht met brandende lantaarns op beide kades" width="1152" height="648">
+      <figcaption data-nl="Kade in de schemering · Getekend bronbeeld zonder shader">Quay at dusk · Original illustration before shading</figcaption>
+    </figure>
+  </div></div>
+  <div class="layout wrap">
+    <div class="guide-nav" role="navigation" aria-label="Shader Studio">
+      <a href="#browser"><b>01</b><span data-nl="In je browser">Edit in browser</span></a>
+      <a href="#desktop"><b>02</b><span data-nl="Testen in Studio">Test in Studio</span></a>
+      <a href="#install"><b>03</b><span data-nl="Mod installeren">Install the mod</span></a>
+      <a href="#rollback"><b>04</b><span data-nl="Vorige versie">Restore a setup</span></a>
+      <a href="#compatibility"><b>05</b><span data-nl="Ondersteuning">Compatibility</span></a>
+      <a href="#controls"><b>06</b><span data-nl="Stijlregelaars">Look controls</span></a>
+      <a href="#laguna"><b>07</b><span data-nl="Laguna · lucht en water">Laguna · sky and water</span></a>
+      <a href="#cinematic"><b>08</b><span data-nl="Filmisch v2">Cinematic v2</span></a>
+      <hr>
+      <a href="../../shader-studio/" data-route><span data-nl="Spelopnamen">Capture gallery</span><svg aria-hidden="true"><use href="#arrow"/></svg></a>
+      <a id="sdk-link" href="../sdk/" data-route><span data-nl="SDK-naslagwerk">SDK reference</span><svg aria-hidden="true"><use href="#arrow"/></svg></a>
+      <a href="reference/index.html" data-route><span data-nl="Effecten en parameters">Passes and parameters</span><svg aria-hidden="true"><use href="#arrow"/></svg></a>
+    </div>
+    <article>
+      <section id="browser">
+        <h2 data-nl="Laat de lantaarn gloeien">Tune the lamp glow</h2>
+        <ol class="en">
+          <li>Open Luna Notte. Leave <strong>Intensity</strong> at 65% and pin the frame, time and exposure. Drag the divider over a lamp or focus it and use the arrow keys. The divider changes how much of each image you see.</li>
+          <li>Under <strong>Controls</strong>, set <strong>Radius</strong> to 4 px. If stonework starts glowing too, raise <strong>Glow threshold</strong>. Compare at 100% zoom. Reduce <strong>Glow amount</strong> if the halo hides fine edges.</li>
+          <li>In <code>post.frag</code>, add a comment on its own line. Press <kbd>Ctrl</kbd> or <kbd>⌘</kbd> + <kbd>Enter</kbd> to apply. If the preview is stale, select the diagnostic to fix the source or return to <strong>Last valid code</strong>.</li>
+          <li>Enter the author and choose <strong>Save project</strong>. Keep this editable <code>.slyn</code> even if you also choose <strong>Get mod</strong>. A settings link carries preset values only. Keep your code and local images separately.</li>
+        </ol>
+        <ol class="nl">
+          <li>Open Luna Notte. Laat <strong>Sterkte</strong> op 65% en zet beeld, tijd en belichting vast. Sleep de lijn over een lantaarn of selecteer de lijn en gebruik de pijltjestoetsen. De lijn bepaalt hoeveel je van elk beeld ziet.</li>
+          <li>Kies bij <strong>Regelaars</strong> een <strong>Straal</strong> van 4 px. Gloeien ook de stenen? Verhoog de <strong>Gloeidrempel</strong>. Vergelijk op 100% zoom en verminder de <strong>Gloed</strong> als fijne randen vervagen.</li>
+          <li>Schrijf op een eigen regel in <code>post.frag</code> een opmerking. Druk op <kbd>Ctrl</kbd> of <kbd>⌘</kbd> + <kbd>Enter</kbd> om toe te passen. Blijft het vorige beeld staan? Kies de foutmelding om de code te verbeteren of keer terug naar <strong>Laatste geldige code</strong>.</li>
+          <li>Vul de maker in en kies <strong>Project opslaan</strong>. Bewaar de bewerkbare <code>.slyn</code> ook als je <strong>Mod downloaden</strong> kiest. Een gedeelde link bevat alleen de waarden van een bekende stijl. Bewaar je code en je eigen beelden apart.</li>
+        </ol>
+        <a class="doc-link" data-route href="./?preset=luna-notte&amp;strength=65&amp;radius=4"><span data-nl="Probeer Luna Notte met 65% en 4 px">Try Luna Notte at 65% and 4 px</span><svg aria-hidden="true"><use href="#arrow"/></svg></a>
+      </section>
+      <section id="desktop">
+        <h2 data-nl="Test in een apart spelprofiel">Test in a separate game profile</h2>
+        <ol class="en">
+          <li>Set up SlyForge Studio on Windows x64. Link your extracted Sly 3 PAL or USA data. Keep the matching runtime, compiler and libraries together.</li>
+          <li>Open a copy of the downloaded <code>.slyn</code> in its own folder. Select <code>src/post.frag</code> and check the author, intensity, radius and comment. Older editors can lack the look controls. Check the literal in the source and <code>sf_shader_strength</code> in <code>manifest.json</code>.</li>
+          <li>Choose <strong>Check GLSL</strong>. Fix any diagnostics, save, then press <kbd>F5</kbd> in Studio. Review the requested permissions. Compare <strong>Studio Look</strong> with <strong>Off</strong> under Shaders. Repeat on the other renderer and confirm the active backend.</li>
+          <li>Stop with <kbd>Shift</kbd> + <kbd>F5</kbd>. Save your project and export a <code>.sly3mod</code>. To continue in the browser, choose <strong>Open project</strong> and select the saved <code>.slyn</code>.</li>
+        </ol>
+        <ol class="nl">
+          <li>Installeer SlyForge Studio op Windows x64 en koppel je uitgepakte Sly 3-speldata voor PAL of USA. Houd de bijbehorende runtime, compiler en bibliotheken bij elkaar.</li>
+          <li>Open een kopie van het gedownloade <code>.slyn</code>-project in een eigen map. Kies <code>src/post.frag</code> en controleer de maker, sterkte, straal en opmerking. Oudere versies hebben soms geen stijlregelaars. Bekijk dan de waarde in de broncode en <code>sf_shader_strength</code> in <code>manifest.json</code>.</li>
+          <li>Kies <strong>GLSL controleren</strong>. Verhelp eventuele fouten, sla op en druk in Studio op <kbd>F5</kbd>. Controleer de gevraagde rechten. Vergelijk bij Shaders <strong>Studio Look</strong> met <strong>Uit</strong>. Herhaal met de andere renderer en controleer welke renderer actief is.</li>
+          <li>Stop met <kbd>Shift</kbd> + <kbd>F5</kbd>. Bewaar het project en exporteer een <code>.sly3mod</code>. Kies in de browser <strong>Open project</strong> en selecteer de opgeslagen <code>.slyn</code> om verder te werken.</li>
+        </ol>
+        <a class="doc-link" data-route href="../#start"><span data-nl="Studio installeren en speldata koppelen">Install Studio and link game data</span><svg aria-hidden="true"><use href="#arrow"/></svg></a>
+      </section>
+      <section id="install">
+        <h2 data-nl="Activeer de mod in SafeHouse">Enable the mod in SafeHouse</h2>
+        <div class="en">
+          <p class="attention"><strong>Back up your current package first.</strong> Luna Notte uses the same <code>shader-engine</code> ID as Studio Look and the Shader Engine loader. Keep your previous .sly3mod and .slyn, and note the selected pack and settings. If you cannot restore them, cancel the replacement and use F5 instead.</p>
+          <ol>
+            <li>Close the game. In a shader-capable Windows x64 launcher, choose <strong>Sly 3 → Mods → Import mod</strong>. Select <code>Luna-Notte.sly3mod</code> or your own export.</li>
+            <li>Check the author, version and any replacement warning. The v1 starter requests <code>runtime.basic</code>, <code>hud.write</code> and <code>world.read</code>. Approve and enable the mod only if you trust it.</li>
+            <li>In the Windows development build, <strong>Shaders</strong> opens after approval. Look for <strong>Luna Notte</strong> there. Earlier builds may show <strong>Studio Look</strong>. Select the look, save and start the game. Use the same menu to disable or manage the shader.</li>
+          </ol>
+        </div>
+        <div class="nl">
+          <p class="attention"><strong>Maak eerst een reservekopie.</strong> Luna Notte gebruikt dezelfde ID <code>shader-engine</code> als Studio Look en de Shader Engine-loader. Bewaar je vorige .sly3mod en .slyn en noteer het gekozen pakket en de instellingen. Kun je die niet herstellen? Annuleer de vervanging en test met F5.</p>
+          <ol>
+            <li>Sluit het spel. Kies in een Windows x64-launcher met shaderondersteuning <strong>Sly 3 → Mods → Importeer mod</strong>. Selecteer <code>Luna-Notte.sly3mod</code> of je eigen export.</li>
+            <li>Controleer maker, versie en eventuele melding over vervanging. Het v1-voorbeeld vraagt <code>runtime.basic</code>, <code>hud.write</code> en <code>world.read</code>. Keur de mod alleen goed en schakel hem alleen in als je hem vertrouwt.</li>
+            <li>In de Windows-ontwikkelversie opent na goedkeuring het venster <strong>Shaders</strong>. Daar vind je <strong>Luna Notte</strong>. Oudere versies kunnen <strong>Studio Look</strong> tonen. Kies de stijl, sla op en start het spel. In hetzelfde venster kun je de shader uitschakelen of beheren.</li>
+          </ol>
+        </div>
+        <a class="doc-link" data-route href="../#downloads"><span data-nl="Downloads voor SafeHouse en Studio">SafeHouse and Studio downloads</span><svg aria-hidden="true"><use href="#arrow"/></svg></a>
+      </section>
+      <section id="rollback">
+        <h2 data-nl="Herstel je vorige versie">Restore your previous setup</h2>
+        <p class="en">Select <strong>Shaders → Off</strong> to stop the effect. Close the game and disable the new mod. If it replaced a package, import your backup, review it again and restore the old selection and settings. Restart the same game profile to check the result.</p>
+        <p class="nl">Kies <strong>Shaders → Uit</strong> om het effect te stoppen. Sluit het spel en schakel de nieuwe mod uit. Is een pakket vervangen? Importeer de reservekopie, controleer de rechten opnieuw en herstel de vorige keuze en instellingen. Herstart hetzelfde spelprofiel om het resultaat te controleren.</p>
+      </section>
+      <section id="compatibility">
+        <h2 data-nl="Wat kun je waar controleren?">What can each preview show?</h2>
+        <table>
+          <thead><tr><th scope="col" data-nl="Omgeving">Target</th><th scope="col" data-nl="Waar het beeld vandaan komt">Image source and limits</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">WebGL 2</th><td data-nl="GLSL ES 3.00 op een opgeslagen kleurenbeeld. Ook een zichtbare interface zit al in de opname. Een foto bevat geen diepte- of lampgegevens.">GLSL ES 3.00 on a stored colour frame. Any visible HUD is part of the image. A photograph has no scene depth or lamp data.</td></tr>
+            <tr><th scope="row" data-nl="Galerij">Gallery</th><td data-nl="Spelopnamen van vier ingebouwde profielen. Deze .slyn-projecten bewerk je op de pc via de profielinstellingen.">Recorded game frames for four built-in profiles. Edit those .slyn projects through their profile settings in desktop Studio.</td></tr>
+            <tr><th scope="row" data-nl="Studio · Beeld">Studio · Preview</th><td data-nl="Waar beschikbaar benadert de CPU bekende stijlen op een opgeslagen RGB-beeld. Test eigen GLSL met F5 in het spel.">Where available, the CPU approximates known looks on a stored RGB image. Test hand-written GLSL with F5 in the game.</td></tr>
+            <tr><th scope="row" data-nl="GLSL controleren">Check GLSL</th><td data-nl="De gebundelde compiler vertaalt Vulkan GLSL 450 naar SPIR-V. Test daarna OpenGL en Vulkan elk afzonderlijk.">The bundled compiler translates Vulkan GLSL 450 to SPIR-V. Run separate OpenGL and Vulkan playtests afterwards.</td></tr>
+            <tr><th scope="row" data-nl="Spel · F5">Game · F5</th><td data-nl="Windows x64 met shaderondersteuning gebruikt GLSL 330 core voor OpenGL en 450 voor Vulkan, vóór de spelinterface. De v1-functies geven toegang tot scènediepte, gereconstrueerde wereldpositie en maximaal acht lampen.">Shader-capable Windows x64 builds run GLSL 330 core for OpenGL or 450 for Vulkan before the HUD. The v1 helpers expose scene depth, reconstructed world position and up to eight lamps.</td></tr>
+            <tr><th scope="row" data-nl="Andere platforms">Other platforms</th><td data-nl="Op Linux, macOS, Android, iOS, Switch en builds zonder deze shaderondersteuning kun je het .slyn-project bewaren. Gebruik waar mogelijk een WebGL 2-browser voor de kleurweergave of open de galerij met spelopnamen.">On Linux, macOS, Android, iOS, Switch and builds without this shader host, keep the .slyn project. Where available, use a WebGL 2 browser for colour or open the gallery of recorded frames.</td></tr>
+          </tbody>
+        </table>
+        <details id="experiments">
+          <summary data-nl="WebGL-proeven met gloed en lampen">WebGL bloom and light tests</summary>
+          <div class="en">
+            <p>Use the preview selector above the image. <strong>Bloom</strong> lets you inspect highlights, reduced resolutions, blur and the final blend on devices with filtered RGBA16F support.</p>
+            <p><strong>Light test</strong> uses a separate synthetic scene. Pick a capacity of 8, 16, 32 or 64 and add one more source to see how the limit works. Compare sources 9 and 64, then inspect tile occupancy. The numbers describe this test scene only.</p>
+            <p>Save test settings separately. Choose <strong>Back to look</strong> to resume editing Luna Notte. The v1 export contains your look and leaves out the experiments.</p>
+          </div>
+          <div class="nl">
+            <p>Kies een proef boven het beeld. Met <strong>Gloed</strong> bekijk je de lichtpunten, de verkleinde beelden, de vervaging en het eindresultaat op apparaten die gefilterde RGBA16F-beelden ondersteunen.</p>
+            <p>De <strong>Lichtproef</strong> gebruikt een aparte synthetische scène. Kies een capaciteit van 8, 16, 32 of 64 en voeg één extra bron toe om de limiet te zien. Vergelijk bronnen 9 en 64 en bekijk de bezetting per tegel. De cijfers gelden alleen voor deze proef.</p>
+            <p>Bewaar de proefinstellingen apart. Kies <strong>Terug naar stijl</strong> om verder te werken aan Luna Notte. De v1-export bevat je stijl en laat de proeven weg.</p>
+          </div>
+        </details>
+        <details id="glsl">
+          <summary data-nl="Broncode en v1-limieten">Source files and v1 limits</summary>
+          <div class="en">
+            <p>Keep <code>sfVertex(uv)</code> in <code>screen.vert</code> aligned by returning <code>uv</code>. Write <code>sfShade(rgb, uv)</code> in <code>post.frag</code> and share helpers through <code>common.glsl</code>. Sample with <code>sfSample(uv)</code> and use <code>pixel</code> for offsets. The host supplies the entry point, uniforms and bindings.</p>
+            <p>Each stage allows one loop with a literal bound of 1–8. The two fragment files share that loop. Luna Notte already uses it. Edit its existing loop before adding another effect. Keep each file within 16 KiB of UTF-8 and the encoded section within 64 KiB, including the name and JSON escaping.</p>
+            <p>Keep each <code>// @sf</code> tag with its constant. If a slider loses its binding, undo the edit or restore just that line from the original project.</p>
+          </div>
+          <div class="nl">
+            <p>Laat <code>sfVertex(uv)</code> in <code>screen.vert</code> de waarde <code>uv</code> teruggeven voor een uitgelijnd beeld. Schrijf <code>sfShade(rgb, uv)</code> in <code>post.frag</code> en deel hulpfuncties in <code>common.glsl</code>. Lees kleur met <code>sfSample(uv)</code> en gebruik <code>pixel</code> voor afstanden. De host levert het startpunt, de uniforms en de bindingen.</p>
+            <p>Per fase mag je één lus gebruiken met een vaste grens van 1 t/m 8. De twee fragmentbestanden delen die lus. Luna Notte gebruikt ze al. Pas de bestaande lus aan als je een effect toevoegt. Houd elk bestand binnen 16 KiB UTF-8 en de gecodeerde sectie binnen 64 KiB, inclusief de naam en de speciale tekens in JSON.</p>
+            <p>Bewaar elke <code>// @sf</code>-markering bij de bijbehorende constante. Is een regelaar losgekoppeld? Maak de wijziging ongedaan of herstel die ene regel uit het originele project.</p>
+          </div>
+        </details>
+        <details id="imports">
+          <summary data-nl="Als een project een desktopbuild vereist">When a project needs a desktop build</summary>
+          <div>
+            <p data-nl="De browser leest het project lokaal en gebruikt voor een speelbare mod alleen de meegeleverde basismodule. Bouw projecten met aangepaste C++, extra rechten of een afwijkend pakketformaat in Studio. Controleer bij een kopie met alleen shaders eerst de lijst met weggelaten bestanden en houd het origineel apart.">The browser reads your project locally. Playable exports use only the bundled starter. Build projects with custom C++, extra permissions or a different package format in Studio. Before saving a shader-only copy, review the omitted files and keep your original separately.</p>
+          </div>
+        </details>
+        <details id="native">
+          <summary data-nl="Diepte, lampen en indirect licht in het spel">Depth, lamps and indirect light in the game</summary>
+          <div class="en">
+            <p>Use <code>sfDepth(uv)</code> for the depth buffer and <code>sfWorld(uv)</code> to reconstruct a position. For each v1 record below <code>sfLampCount()</code>, read position and radius with <code>sfLampPos(i)</code> and colour with <code>sfLampColor(i)</code>. Changing the loop bound cannot add lamps.</p>
+            <p>The host applies <code>sfPathLighting</code> after your effect. Leave it to the host. With indirect lighting enabled it estimates one or two bounces from visible screen data. Off-screen objects are outside that calculation.</p>
+          </div>
+          <div class="nl">
+            <p>Lees de dieptebuffer met <code>sfDepth(uv)</code> en reconstrueer een wereldpositie met <code>sfWorld(uv)</code>. Voor elke v1-lamp met een index kleiner dan <code>sfLampCount()</code> lees je positie en straal met <code>sfLampPos(i)</code> en de kleur met <code>sfLampColor(i)</code>. Een ruimere lus voegt geen lampen toe.</p>
+            <p>De host past <code>sfPathLighting</code> al toe na je effect. Laat die stap aan de host over. Bij indirect licht schat hij één of twee weerkaatsingen op basis van het zichtbare beeld. Voorwerpen buiten beeld tellen hierbij niet mee.</p>
+          </div>
+        </details>
+      </section>
+      <section id="controls">
+        <h2 data-nl="Stijlregelaars van Luna Notte">Luna Notte controls</h2>
+        <table>
+          <thead><tr><th scope="col" data-nl="Regelaar">Control</th><th scope="col" data-nl="Bereik">Range</th><th scope="col" data-nl="Standaard">Default</th></tr></thead>
+          <tbody id="values"></tbody>
+        </table>
+        <p id="missing" data-nl="De stijlcatalogus is niet geladen. Open de editor om de waarden te controleren.">The look catalogue did not load. Open the editor to check the values.</p>
+        <h3 data-nl="Andere stijlen proberen">Try other looks</h3>
+        <p data-nl="Een stijl verandert de kleur. Grafische kwaliteit, geometrie en belichtingstechniek kies je apart. Ook Filmisch en World Real Extreme blijven hier kleureffecten.">A look changes the colour. Choose graphics quality, geometry and lighting technique separately. Cinematic and World Real Extreme are colour effects here too.</p>
+        <details id="looks">
+          <summary data-nl="Open een stijl in de editor">Open a look in the editor</summary>
+          <div id="examples"></div>
+        </details>
+      </section>
+      <section id="laguna">
+        <h2 data-nl="Laguna · je eigen lucht en water">Laguna · your own sky and water</h2>
+        <div class="film-links">
+          <a class="doc-link" data-route target="_blank" rel="noopener" href="./?sample=laguna" data-nl="Bewerk Laguna">Edit Laguna</a>
+          <a href="Laguna.sly3mod" download>Mod .sly3mod</a>
+          <a href="Laguna.slyn" download>Project .slyn</a>
+        </div>
+        <p data-nl="Dit project gebruikt v2 met afbeeldingen. Bewaar je huidige shader voordat je Laguna importeert in een geschikte ontwikkelversie van SafeHouse. Ze gebruiken dezelfde pakket-ID. Kies na goedkeuring in Shaders de stijl Laguna en sla op. Voor het bouwen heb je een nieuwere versie dan Studio 1.1.0 nodig.">This project uses v2 with images. Keep a copy of your shader before importing Laguna in a compatible development build of SafeHouse. They share the same package ID. After approval, select Laguna under Shaders and save. Building it requires a newer version than Studio 1.1.0.</p>
+        <ol class="nl">
+          <li>Open Laguna en sleep een PNG of JPEG op het vak voor lucht of water. Gebruik een doorlopend panorama van 2 op 1 of een naadloos vierkant waterpatroon. Studio schaalt ze naar 512 × 256 en 256 × 256 pixels.</li>
+          <li>Open de GLSL-bibliotheek en kies <code>lib/waves.glsl</code>. Verander <code>skyGlint</code> van 0.52 naar 0.0 en pas toe. De warme glans op het water verdwijnt. Maak de wijziging ongedaan om te vergelijken.</li>
+          <li>Bewaar een losse module om die elders te bewerken. De acht beschikbare bibliotheekplaatsen delen de limiet van 16 KiB met de instellingen. Beide afbeeldingen blijven afzonderlijk in het project. Alleen lokale verwijzingen zoals <code>#include "lib/sky.glsl"</code> werken.</li>
+          <li>Bij een eigen foto staan de zones uit. Kies zelf een masker of stel de grenzen in. De browser simuleert de camerahoek. Bewaar het project en gebruik F5 bij de brug in de gewone stad Venetië om de echte dekking en reflecties te zien. Alleen herkende wateroppervlakken reageren.</li>
+        </ol>
+        <ol class="en">
+          <li>Open Laguna and drop a PNG or JPEG onto sky or water. Use a seamless 2 to 1 panorama or a square tile. Studio resizes them to 512 × 256 and 256 × 256 pixels.</li>
+          <li>Open the GLSL library and select <code>lib/waves.glsl</code>. Change <code>skyGlint</code> from 0.52 to 0.0 and apply. The warm glint on the water disappears. Undo to compare.</li>
+          <li>Save a single module for editing elsewhere. Up to eight libraries share a 16 KiB limit with pass settings. Both images are stored separately. Only local includes such as <code>#include "lib/sky.glsl"</code> work.</li>
+          <li>Zones start off on your own photos. Pick a mask or adjust the boundaries. The browser simulates a camera. Save the project and use F5 at the bridge in the Venice hub to check actual coverage and reflections. Only recognised water surfaces respond.</li>
+        </ol>
+      </section>
+      <section id="cinematic">
+        <h2 data-nl="Filmisch v2 in Venetië">Cinematic v2 in Venice</h2>
+        <p data-nl="Dit voorbeeld combineert de stijl Filmisch met elf bewerkingsstappen en negen puntlichten in wereld 4. Begin op 90% en verlaag de sterkte naar 65% om de kleur te vergelijken.">This example combines the Cinematic look with eleven passes and nine point lights in world 4. Start at 90% and lower the intensity to 65% to compare the colour.</p>
+        <div class="film-links">
+          <a class="doc-link" id="guide-film" data-route target="_blank" rel="noopener" href="index.html?preset=cinematic&amp;sample=film-v2"><span data-nl="Open Filmisch v2 in een nieuw tabblad">Open Cinematic v2 in a new tab</span><svg aria-hidden="true"><use href="#arrow"/></svg></a>
+          <a href="Cinematic%20v2.slyn" download>Project .slyn</a>
+          <a href="Cinematic-v2.sly3mod" download>Mod .sly3mod</a>
+        </div>
+        <h3 data-nl="Test de lampen op je eigen opname">Test the lights on your own capture</h3>
+        <p class="en">Choose <strong>Use game capture</strong> and open a local <code>.sfcapture</code> from world 4. Select <strong>Your lights</strong> to see their direct diffuse light. Check the full order with F5 in a compatible v2 host.</p>
+        <p class="nl">Kies <strong>Gebruik spelopname</strong> en open een lokale <code>.sfcapture</code> uit wereld 4. Met <strong>Eigen lampen</strong> zie je hun directe diffuse licht. Controleer de hele volgorde met F5 in een spelversie die v2 ondersteunt.</p>
+        <p data-nl="Het project werkt met de oorspronkelijke modellen. Voor extra 3D-detail kies je in SafeHouse apart een compatibel meshpakket en de grafische kwaliteit Filmisch.">The project works with the original models. For extra 3D detail, enable a compatible mesh pack and select Cinematic graphics quality in SafeHouse separately.</p>
+      </section>
+    </article>
+  </div>
+</main>
+<footer><div class="wrap">
+  <a href="../#shaders" data-route data-nl="← Terug naar SlyForge">← Back to SlyForge</a>
+  <a href="./?preset=luna-notte&amp;strength=65" data-route data-nl="Bewerk Luna Notte →">Edit Luna Notte →</a>
+</div></footer>
+<script>
+'use strict';
+const select = selector => document.querySelector(selector);
+const all = selector => document.querySelectorAll(selector);
+let saved;
+try { saved = localStorage.getItem('sf-language'); } catch { /* Optional. */ }
+const initial = new URL(location.href).searchParams.get('lang') || saved || navigator.language || '';
+let language = initial.toLowerCase().startsWith('nl') ? 'nl' : 'en';
+const t = (en, nl) => language === 'nl' ? nl : en;
+function child(parent, name, text) {
+  const el = document.createElement(name);
+  if (text) el.textContent = text;
+  parent.append(el);
+  return el;
+}
+function showCatalog() {
+  const catalog = window.studioCatalog;
+  const luna = catalog?.presets.find(p => p.id === 'luna-notte');
+  if (!luna) return;
+  select('#missing').hidden = true;
+  const values = select('#values'), examples = select('#examples');
+  values.replaceChildren();
+  examples.replaceChildren();
+  const format = new Intl.NumberFormat(language);
+  function row(name, help, min, max, value, unit) {
+    const tr = child(values, 'tr');
+    const th = child(tr, 'th', name);
+    th.scope = 'row';
+    child(th, 'span', help);
+    child(tr, 'td', format.format(min) + '–' + format.format(max) + unit);
+    child(tr, 'td', format.format(value) + unit);
+  }
+  row(t('Intensity','Sterkte'), t('Blend the effect with the original in steps of 5%.','Meng het effect met het origineel in stappen van 5%.'), 0, 100, Math.round(100*luna.intensity), '%');
+  for (const p of catalog.params) {
+    if (Object.hasOwn(luna.defaults, p.id)) row(p[language], p.help[language], p.min, p.max, luna.defaults[p.id], p.unit === 'px' ? ' px' : p.unit);
+  }
+  for (const preset of catalog.presets) {
+    const item = child(examples, 'div');
+    const a = child(item, 'a', preset[language] + ' →');
+    a.href = (location.protocol === 'file:' ? 'index.html?' : './?') + new URLSearchParams({preset:preset.id, strength:Math.round(100*preset.intensity), lang:language});
+    child(item, 'p', preset.description[language]);
+  }
+}
+function render() {
+  document.documentElement.lang = language;
+  document.title = t('Luna Notte · Shader Studio guide · SlyForge','Luna Notte · Handleiding Shader Studio · SlyForge');
+  const image = select('img[data-alt-nl]');
+  image.dataset.altEn ??= image.alt;
+  image.alt = t(image.dataset.altEn,image.dataset.altNl);
+  for (const el of all('[data-language]')) el.setAttribute('aria-pressed',String(el.dataset.language === language));
+  for (const el of all('[data-nl]')) {
+    el.dataset.en ??= el.textContent;
+    el.textContent = t(el.dataset.en,el.dataset.nl);
+  }
+  for (const el of all('[data-route]')) {
+    const link = new URL(el.href);
+    if (link.protocol === 'file:' && link.pathname.endsWith('/')) link.pathname += 'index.html';
+    link.searchParams.set('lang', language);
+    el.href = link;
+  }
+  // The online SDK index uses fetch(). Offer the bundled offline reference instead.
+  if (location.protocol === 'file:') {
+    const sdk = select('#sdk-link');
+    sdk.href = '../sdk/SlyForge-SDK-Reference-1.1.0.zip';
+    sdk.download = '';
+    sdk.querySelector('span').textContent = t('SDK reference (ZIP)', 'SDK-naslagwerk (ZIP)');
+  }
+  showCatalog();
+}
+for (const el of all('[data-language]')) el.onclick = () => {
+  language = el.dataset.language;
+  try { localStorage.setItem('sf-language', language); } catch { /* Optional. */ }
+  if (location.protocol !== 'file:') {
+    const url = new URL(location.href);
+    url.searchParams.set('lang',language);
+    history.replaceState(null,'',url);
+  }
+  render();
+};
+render();
+document.addEventListener('DOMContentLoaded', showCatalog);
+</script>
+</body></html>
