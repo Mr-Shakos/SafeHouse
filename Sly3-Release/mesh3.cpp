@@ -28,6 +28,8 @@ namespace sly3::mesh {
 
 struct Detail {
     std::vector<Range> stock, hd, skin;
+    // Close-range slots with extra relief on a one-sided native surface.
+    std::vector<uint32_t> relief;
     mutable coat::Layer layer;
     mutable unsigned samples=0;
     // Sum of weighted bind-space vertices, divided by the vertex count.
@@ -247,7 +249,7 @@ bool animatedSurface(const GLOB& g,const SUBGLOB& sub) {
 // Rebuild per-material ranges, including the unmodified far LOD in the
 // same vertex buffer. RelightForward expects all of one part's vertices in
 // one contiguous interval. Source face references never cross intervals.
-bool build(GLOB& result,const GLOB& src,Bytes row,unsigned level,int oid,size_t maxTriangles) {
+bool build(GLOB& result,const GLOB& src,Bytes row,unsigned level,int oid,size_t maxTriangles,bool hasBorder=false) {
     const unsigned method=u8(row,49);
     if (!maxTriangles || !validParts(src)) return false;
     auto detail=std::make_shared<Detail>();
@@ -435,6 +437,11 @@ bool build(GLOB& result,const GLOB& src,Bytes row,unsigned level,int oid,size_t 
                 extra+=nearRange.count;
             }
         }
+        if (method==3 && !hasBorder && src.abone.empty() && !src.cbone &&
+            !(src.grfMesh&0x10) && old.indexCount) {
+            const auto patch=film[i].empty()?additions[i]:film[i];
+            if (!patch.empty() && !(u32(patch,4)&1u)) detail->relief.push_back(uint32_t(i));
+        }
         if (extra>3*maxTriangles || out.avtx.size()>1048576) return false;
         dst.firstIndex=nearRange.first;
         dst.indexCount=nearRange.count;
@@ -463,7 +470,7 @@ size_t bytesOf(const GLOB& g) {
     if (g.meshDetail)
         size+=sizeof(Detail)+g.meshDetail->moments.size()*sizeof(glm::vec4)+
               (g.meshDetail->stock.size()+g.meshDetail->hd.size()+g.meshDetail->skin.size())*sizeof(Range)+
-              g.meshDetail->layer.bytes();
+              g.meshDetail->layer.bytes()+g.meshDetail->relief.capacity()*sizeof(uint32_t);
     // Cel borders expand each group of four indices to four positions and
     // four (weight, bone ID) pairs, even for rigid groups. Include staging.
     for (const auto& c:g.asubcel)
@@ -626,7 +633,7 @@ struct Plan {
         const size_t limit=std::min<size_t>(remaining/aliases[i]/120,65536);
         if (!limit) return overBudget;
         GLOB candidate=g;
-        if (!build(candidate,g,row,level,entry.object,limit))
+        if (!build(candidate,g,row,level,entry.object,limit,contour<source.aglob.size()))
             return limit<65536?overBudget:rejected;
         if (vertexLimit && candidate.avtx.size()>vertexLimit) return overBudget;
         const auto after=bytesOf(candidate),before=bytesOf(g);
@@ -641,7 +648,7 @@ struct Plan {
                 if (original.meshSlot!=g.meshSlot || ruleFor(original,world).empty()) return rejected;
                 copies.emplace_back(j,original);
                 auto& copy=copies.back().second;
-                if (!build(copy,original,row,level,entry.object,limit) ||
+                if (!build(copy,original,row,level,entry.object,limit,contour<source.aglob.size()) ||
                     copy.aindex!=candidate.aindex || copy.avtx.size()!=candidate.avtx.size())
                     return rejected;
                 const auto size=bytesOf(copy), previous=bytesOf(original);
@@ -1272,7 +1279,7 @@ void SelectViews(const SCENE& scene,const glm::vec3& eye,const glm::vec3& direct
 // Select the coarsest useful range at distance. The renderer still applies
 // the game's own culling, visibility, camera, costume and animation rules.
 const Range* Ranges(const GLOB& g,const glm::mat4& m,const glm::vec3& camera,
-                    const std::vector<glm::mat4>* bones) {
+                    const std::vector<glm::mat4>* bones,std::vector<Range>* scratch) {
     const auto& detail=*g.meshDetail;
     const auto extent=[](const glm::mat4& pose) {
         return std::max({glm::length(glm::vec3(pose[0])),glm::length(glm::vec3(pose[1])),glm::length(glm::vec3(pose[2]))});
@@ -1307,6 +1314,28 @@ const Range* Ranges(const GLOB& g,const glm::mat4& m,const glm::vec3& camera,
                 detail.object,g.meshSlot,farModel?0:ranges?3:detail.level,count/3,bones?bones->size():0,
                 centre.x,centre.y,centre.z,radius,distance);
         }
+    }
+    // Only the affected material uses its native indices. An adjacent wall
+    // or a roof facing the camera still gets its full detail. No shared
+    // geometry is mutated between cameras or palette instances.
+    if (scratch && !ranges && !bones && !detail.relief.empty() && distance<=radius*1.1f) {
+        bool copied=false;
+        for (const auto i:detail.relief) {
+            const auto src=detail.stock[i];
+            if (!view_detail::behindSurface(m,camera,src.count,[&](uint32_t j) {
+                    return g.avtx[g.aindex[src.first+j]].pos;
+                })) continue;
+            if (!copied) {
+                scratch->resize(g.asubglob.size());
+                for (size_t k=0;k<scratch->size();++k) {
+                    const auto& sub=g.asubglob[k];
+                    (*scratch)[k]=Range{sub.firstIndex,sub.indexCount};
+                }
+                copied=true;
+            }
+            (*scratch)[i]=src;
+        }
+        if (copied) return scratch->data();
     }
     return ranges;
 }

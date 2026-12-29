@@ -69,6 +69,7 @@ struct Border {
 };
 Range BorderRange(const GLOB&,const glm::mat4&,const glm::vec3&,
                   const std::vector<glm::mat4>* bones);
+// Temporary ranges, if needed, last until the next draw record.
 const Range* Ranges(const GLOB&,const glm::mat4&,const glm::vec3&,
-                    const std::vector<glm::mat4>* bones);
+                    const std::vector<glm::mat4>* bones,std::vector<Range>* scratch=nullptr);
 }

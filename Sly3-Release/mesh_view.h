@@ -18,6 +18,29 @@ namespace sly3::mesh::view_detail {
 constexpr bool mayUseMaterial(unsigned method,bool animated,bool targeted) {
     return !animated || (method==3 && !targeted);
 }
+// Closed relief fixed to a one-sided surface can be visible through its
+// back when the camera goes inside a building. Match the native front faces.
+// Test transformed edges so a mirrored or non-uniform instance is handled
+// exactly as it is by the rasterizer. Leave silhouette and ambiguous views
+// alone. Input ranges were validated when loading the source.
+template<class Point>
+bool behindSurface(const glm::mat4& model,const glm::vec3& eye,uint32_t count,Point point) {
+    if (!count || count%3) return false;
+    bool valid=false;
+    const glm::mat3 basis(model);
+    for (uint32_t j=0;j<count;j+=3) {
+        const auto a=point(j);
+        const auto n=glm::cross(basis*(point(j+1)-a),basis*(point(j+2)-a));
+        const auto n2=glm::dot(n,n);
+        if (!std::isfinite(n2)) return false;
+        if (n2<=1.e-18f) continue;
+        const auto dist=glm::dot(n,eye-glm::vec3(model*glm::vec4(a,1.f)));
+        if (!(dist<0.f) || !std::isfinite(dist) || dist*dist<=1.e-6f*n2) return false;
+        valid=true;
+    }
+    return valid;
+}
+
 constexpr size_t noSpace=size_t(-1);
 constexpr size_t maxItems=256;
 constexpr uint64_t keepFrames=45;

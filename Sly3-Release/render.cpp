@@ -5366,6 +5366,7 @@ void RenderPass(const SCENE& scene, const PASSVIEW& pv, const RENDEROPTS& native
     };
     static const char* s_cull = std::getenv("SLY2_CULL");   // "none": no back-face culling
     const bool fCullNone = s_cull && !std::strcmp(s_cull, "none");
+    std::vector<sly3::mesh::Range> meshScratch;
     // the particles (render kind 12, emitter.cpp) where the frame draws that kind
     bool fParticles = pv.irtgt >= 0 || pv.fForeground;
     auto addParticles = [&]() {
@@ -5658,7 +5659,8 @@ void RenderPass(const SCENE& scene, const PASSVIEW& pv, const RENDEROPTS& native
             // (sorted kinds) the pixels its entries' draws can reach in each eye (SortJoinSegment): the arena's own unmoved,
             // unskinned, unwarped vertices only
             const auto* detailRanges = geom.meshDetail ?
-                sly3::mesh::Ranges(geom,*rec.pmat,pv.pos,rec.pamatBone) : nullptr;
+                sly3::mesh::Ranges(geom,*rec.pmat,pv.pos,rec.pamatBone,
+                                   (fCullNone || pv.pstereo) ? nullptr : &meshScratch) : nullptr;
             const bool fSubRects = !detailRanges && fSortJoin && fSortedKind(rec.kind) && !rec.pamatBone && s_arecgpu.back().warp.x == 0 && pglDraw->fBoundsExact &&
                                    pglDraw->asphereSub.size() == geom.asubglob.size();
             // the bound of the record's vertex alpha x object alpha, for the alpha tests it passes on every fragment

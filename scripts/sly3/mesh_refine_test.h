@@ -288,6 +288,23 @@ inline bool RefineChecks() {
     }
     {
         using namespace view_detail;
+        {
+            glm::mat4 model(1.f);
+            const glm::vec3 corners[]={{0,0,0},{1,0,0},{0,1,0},
+                                      {0,0,0},{0,1,0},{1,0,0}};
+            auto hidden=[&](glm::vec3 eye,unsigned n=3) {
+                return behindSurface(model,eye,n,[&](uint32_t i){return corners[i];});
+            };
+            if (!hidden({0,0,-1}) || hidden({0,0,1}) || hidden({0,0,0}) ||
+                hidden({0,0,-.0001f}) || hidden({0,0,-1},6) || hidden({0,0,-1},0))
+                return fail(__LINE__);
+            model[0].x=-1.f;
+            model[1].y=3.f;
+            model[3].z=80.f;
+            if (hidden({0,0,79}) || !hidden({0,0,81})) return fail(__LINE__);
+            model[1].y=0.f;
+            if (hidden({0,0,81})) return fail(__LINE__);
+        }
         for (unsigned method=1;method<=5;method++) {
             if (mayUseMaterial(method,true,true) ||
                 mayUseMaterial(method,true,false)!=(method==3) ||
