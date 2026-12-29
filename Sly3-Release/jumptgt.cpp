@@ -357,6 +357,7 @@ void ChooseJumpTarget(JUMP* pj, LO* ploPrev)
     float gBest = ploPrev ? -FLT_MAX : FLT_MAX;  // f23
     const glm::vec3 vLaunch = VelJumpLaunch(pj, 4);  // sp+0x80
     (void)vLaunch;
+    bool fromHook = false;
     float tBest = 0.0f;   // f24
     int stBest = -1;      // s5
     LO* ploBest = nullptr;  // s4
@@ -467,6 +468,7 @@ void ChooseJumpTarget(JUMP* pj, LO* ploPrev)
         // Their descriptor supplies the player mask and maximum drop. Kind 3 constrains the fit to the wall's front.
         for (LO* phook : AploJtList(psw, JTL_Jump2))
         {
+            if (phook == pj->ploLeft) fromHook = true;
             if (ploPrev && phook != ploPrev) continue;
             const bool fWallHook = NHookKind(phook) == 3;
             const JTDESC d = JtDescOf(phook, JTL_Jump2);
@@ -589,6 +591,7 @@ void ChooseJumpTarget(JUMP* pj, LO* ploPrev)
                 tBest = t;
             }
         }
+    constexpr float pipeRange = 1000.0f;
     // the pipes (0x3E13C0): the nearest point; not more than +0x198 below the actor, within 1000; the best distance
     // on the pipe (0x19ABF0 over [50, length - 50] from it in steps of 100); the score under 2500 (+1250); the jump's
     // time to that point (0x19ABB8: [0.25, 3] from 0.5 in steps of 0.25), its path clear (0x19AE00)
@@ -604,7 +607,7 @@ void ChooseJumpTarget(JUMP* pj, LO* ploPrev)
         if (ppipe != ploPrev)
         {
             if (d.height < pos.z - posNear.z) continue;
-            if (1000.0f < Len(posNear - pos)) continue;
+            if (pipeRange < Len(posNear - pos)) continue;
         }
         const float len = SLengthCrv(pcrv);
         float sBest = 0.0f, gScore = 0.0f;
@@ -613,7 +616,15 @@ void ChooseJumpTarget(JUMP* pj, LO* ploPrev)
         {
             if (!(gScore < 2500.0f)) continue;
             gScore = GTargetScore(pj, ppipe, gScore, 1250.0f);
-            if (gBest <= gScore) continue;
+            // A long fall costs little horizontal steering. On a hook jump this
+            // can make a street lamp beat the pipe directly ahead of Sly.
+            // Resolve that conflict only across separate vertical layers.
+            const glm::vec2 approach = glm::vec2(posNear - pos);
+            const bool upperGrip = !ploPrev && fromHook && stBest == 9 &&
+                                   std::min(pos.z, posNear.z) - posEnd.z > pipeRange &&
+                                   (glm::dot(approach, glm::vec2(vel)) > 0.0f ||
+                                    glm::dot(approach, approach) <= pa->g1020 * pa->g1020);
+            if (gBest <= gScore && !upperGrip) continue;
         }
         glm::vec3 posPipe(0.0f);
         EvalCrvS(pcrv, sBest, &posPipe, nullptr);
@@ -627,11 +638,13 @@ void ChooseJumpTarget(JUMP* pj, LO* ploPrev)
                         posPipe.y, posPipe.z, local.x, local.y, local.z, PosActorJ(pa).x, PosActorJ(pa).y, PosActorJ(pa).z, VelActorJ(pa).x,
                         VelActorJ(pa).y, VelActorJ(pa).z);
         if (ppipe != ploPrev && FJumpPathBlocked(pa, t, pos, VelActorJ(pa), posT, velT, &posPipe)) continue;
+        if (FPrint() && !ploPrev && gBest <= gScore)
+            std::printf("jumptgt: hook transfer to pipe %d above spire %d (drop %.1f)\n", ppipe->oid, ploBest->oid, pos.z - posEnd.z);
         stBest = 15;
         ploBest = ppipe;
         posEnd = posT + glm::vec3(pa->vecBase);
         velEnd = velT;
-        gBest = std::min(gScore, gBest);
+        if (!ploPrev) gBest = gScore;  // A promoted pipe now competes on its own score.
         tBest = t;
         g26 = sBest;
         if (FPrint())
