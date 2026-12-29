@@ -7,6 +7,8 @@ import replay
 
 
 POLE = "interact 24 starts kind 4 on 153442"
+LAMP = "interact 24 starts kind 4 on 18972"
+LAMP_STABLE = "Stayed on the street lamp"
 
 
 # Only translate object identifiers. Task, jump type, and combo numbers are shared.
@@ -38,19 +40,31 @@ def verify_climb(lines, expected, *, usa=False):
 
     def checked():
         tower_visits = 0
-        awaiting_pipe = False
+        awaiting_target = False
+        lamp = LAMP in expected
+        held = 0
         hook = region_event("jumptgt: arrived at hook 153965 ", usa)
         pipe = region_event("jumptgt: chose 158866 (state 15) ", usa)
+        target = "jumptgt: chose 18972 (state 9) " if lamp else pipe
         for line in lines:
             if line.startswith(hook):
                 tower_visits += 1
-                awaiting_pipe = tower_visits == 2
-            # The street lamp and the intended perch above the pipe both use
-            # OID 18972. Require the pipe as the very next target after the hook.
-            if awaiting_pipe and line.startswith("jumptgt: chose "):
-                if not line.startswith(pipe):
-                    raise ValueError(f"Missed the moving pipe after the tower hook: {line.strip()}")
-                awaiting_pipe = False
+                awaiting_target = tower_visits == 2
+            # The perch on the billboard and the lamp below have the same ID.
+            # Verify the next grab and the actual landing, including a deliberate
+            # late Circle press when the pipe is already above Sly.
+            if awaiting_target and line.startswith("jumptgt: chose "):
+                if not line.startswith(target):
+                    raise ValueError(f"Unexpected target after tower hook: {line.strip()}")
+                awaiting_target = False
+            if lamp and tower_visits >= 2 and line.startswith("hz "):
+                row = line.split()
+                x, y, z = map(float, row[11:14])
+                on_lamp = (row[7] == "8" and abs(x + 8838) < 3 and abs(y - 6356) < 3
+                           and abs(z - 1133.45) < 3)
+                held = held + 1 if on_lamp else 0
+                if held == 4:
+                    yield LAMP_STABLE
             match = launch.match(line)
             if match and jumps:
                 k, x, y, vz = map(int, match.groups())
@@ -96,7 +110,10 @@ def cases():
         "jump: oid 24 kind 1 ",
     )
     pole = (*expected[:3], "jumptgt: chose 153442 (state 9) ", POLE, "jump: oid 24 kind 1 ")
+    first_pipe = expected.index("jumptgt: chose 158866 (state 15) ")
+    lamp = (*expected[:first_pipe], "jumptgt: chose 18972 (state 9) ", LAMP, LAMP_STABLE)
     return {
+        "venice-lamp": ("3:2206", 4820, {**flags, "SLY2N_INTERPRINT": "1", "SLY2N_HZPRINT": "10"}, lamp),
         "venice-sign": ("3:2206", 7100, flags, expected),
         "venice-pole": ("3:2206", 1603, {**flags, "SLY2N_INTERPRINT": "1"}, pole),
     }
@@ -104,5 +121,7 @@ def cases():
 
 if __name__ == "__main__":
     scenarios = cases()
+    forks = ("venice-sign", "venice-lamp")
     replay.run(Path(__file__).resolve().parent, scenarios, verify_climb, __doc__,
-               usa_scenarios=tuple(scenarios))
+               usa_scenarios=tuple(scenarios), route_aliases={k: "venice-tower" for k in forks},
+               route_extensions={k: f"{k}.route" for k in forks})

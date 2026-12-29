@@ -18,11 +18,11 @@ def checkpoints():
     for name in ("cellar-switches", "venice-photo-retry", "octavio-chase", "octavio-tar",
                  "outback-croc", "outback-bar", "bar-assists", "quarry-tires",
                  "outback-river", "outback-gyrocopter", "outback-darts", "outback-truck",
-                 "outback-truck-climb", "outback-fall"):
+                 "outback-truck-climb", "outback-rings", "outback-fall"):
         script = "outback_bar" if name == "bar-assists" else name.replace("-", "_")
         args = [] if name in ("outback-croc", "outback-fall") else [name]
         yield name, [HERE / (script + ".py"), *args]
-    for name in ("venice-sign", "venice-pole"):
+    for name in ("venice-sign", "venice-pole", "venice-lamp"):
         yield name, [HERE / "venice_sign.py", name]
     for name in ("hotel-helmet", "hotel-roster"):
         yield name, [HERE.parent / "sly3-holland/check-hotel.py", name]
