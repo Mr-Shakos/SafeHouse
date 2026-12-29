@@ -916,13 +916,9 @@ LM LmArg(const std::vector<CRef>& a, size_t i)  // (an LM argument: the CRef's v
     return LM{0.0f, 0.0f};
 }
 
-bool FInLm(const LM& lm, float g) { return lm.gMin <= g && g <= lm.gMax; }  // 0x11D910
-float RadNormalize(float rad)  // 0x11CF60 (into [-pi, pi))
-{
-    rad = std::fmod(rad + 3.14159265f, 6.28318531f);
-    if (rad < 0.0f) rad += 6.28318531f;
-    return rad - 3.14159265f;
-}
+// Sly 3 0x11EE30. Exact boundaries leave the current rule. In particular a
+// heading of +pi must stay on that side of the wrap when checking an arc.
+bool FInLm(const LM& lm, float g) { return lm.gMin < g && g < lm.gMax; }
 glm::vec3 VecToObject(ALO* palo, const glm::vec3& v)  // 0x1A6FC0(0, p, v): a world vector in the object's frame
 {
     // (vt slot 31 0x1F3FA0: the object record +0x60's world matrix, which follows the rotation record; not the first
@@ -1002,7 +998,7 @@ void UpdateEnemy(LO* plo)
         const glm::vec3 d = PosAloCenter(static_cast<ALO*>(pt)) - PosAloCenter(palo);
         const float dist = std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z);
         const glm::vec3 dl = VecToObject(palo, d);
-        const float rad = RadNormalize(std::atan2(dl.y, dl.x));
+        const float rad = cmm::RadNormalize(std::atan2(dl.y, dl.x));
         if (FPrint() && static_cast<int>(g_clock.t * 60.0f) % 60 == 0)
             std::printf("hack enemy %d t %.2f: state %d dist %.0f rad %.2f pos %.0f %.0f heading %.2f\n", plo->oid,
                         g_clock.t, h.state, dist, rad, PosAloCenter(palo).x, PosAloCenter(palo).y, h.radEnemyHeading);
@@ -1031,7 +1027,7 @@ void UpdateEnemy(LO* plo)
         XF* pxfRot = PxfRot(palo);  // (+0x5C's +0xA0: its parent's space)
         const glm::vec3 d = VecConvertXfs(nullptr, pxfRot ? pxfRot->pxfRef : nullptr,
                                           PosAloCenter(static_cast<ALO*>(pt)) - PosAloCenter(palo));  // 0x22FCC8
-        const float rad = RadNormalize(std::atan2(d.y, d.x));
+        const float rad = cmm::RadNormalize(std::atan2(d.y, d.x));
         h.radEnemyHeading = std::clamp(h.polySimple.Eval(rad), h.lmSimple.gMin, h.lmSimple.gMax);
         break;
     }

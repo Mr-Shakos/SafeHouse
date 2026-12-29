@@ -95,20 +95,12 @@ float GOpt3(const LO* plo, int eopid3, float gDefault)
     return v.k == 1 || v.k == 10 ? v.ag[0] : static_cast<float>(v.n);
 }
 
-// orig3: 0x0011E3B8 (an angle into [-pi, pi))
-float RadNormalize3(float rad)
-{
-    rad = std::fmod(rad + PI, 2.0f * PI);
-    if (rad < 0.0f) rad += 2.0f * PI;
-    return rad - PI;
-}
-
 // orig3: 0x0011E438 (an angle snapped to the nearest of c directions: 0 leaves it, 1 gives 0)
 float RadQuantize3(float rad, int c)
 {
     if (c == 0) return rad;
     if (c == 1) return 0.0f;
-    rad = RadNormalize3(rad);
+    rad = cmm::RadNormalize(rad);
     const float spacing = 2.0f * PI / static_cast<float>(c);
     const float half = spacing * 0.5f;
     float sign = 1.0f;
