@@ -61,6 +61,8 @@ extern uint32_t g_uRandState;  // xfmath.cpp
 #include "duel3.h"
 #include "galleon3.h"
 #include "splitscreen3.h"
+#include "fsr.h"
+#include "scene_resolution.h"
 #include "gauge3.h"
 #include "hackmp3.h"
 #include "hackgame3.h"
@@ -123,6 +125,9 @@ extern uint32_t g_uRandState;  // xfmath.cpp
 #include <optional>
 #if defined(_WIN32)
 #include "shader_engine.h"
+#include "shader_live_menu.h"
+#include "shader_studio_test.h"
+int ShaderStudioSelfTest(const std::string& path) { return slyforge::packs::selfTest(path); }
 #endif
 #endif
 #include "mod_vehicle_appearance.h"
@@ -178,6 +183,7 @@ const char* SzConvertWorldName(int iwrec);   // convert.cpp
 #include "sea_loading.h"
 #include "sea_intro_approved.h"
 #include "studio_viewport.h"
+#include "shader_live_camera.h"
 #endif
 #ifndef CLOCK_THREAD_CPUTIME_ID
 #define CLOCK_THREAD_CPUTIME_ID 3   // (newlib on the Switch: the FPS log's thread CPU column; clock_gettime fails for it)
@@ -298,43 +304,15 @@ struct SPLITCAMERASTEPS
 // renderer's scene target swapped for it: the projection is Hor+ at the view's aspect, the HUD's canvas fits the view
 // and draws that player's prompts), then copied into the scene target at its rectangle. MSAA: each view its own
 // multisampled target, resolved before the copy (the scene target itself is single-sampled while the split is on).
-struct SPLITVIEWFB { GLuint fbo = 0, fbc = 0, rbo = 0, fboMsaa = 0, rboColorMsaa = 0, rboDepthMsaa = 0; int dx = 0, dy = 0, msaa = 0; };
+// Use the checked allocator used for the main scene, including the native
+// Vulkan allocation path. No window is attached to these offscreen targets.
+using SPLITVIEWFB = GL;
 SPLITVIEWFB s_asplitfb[split3::kMaxSeats];
-SPLITVIEWFB s_asplitboxfb[split3::kMaxSeats];   // (the two-player HUD's view boxes: the scene's target per view, splitscreen3.h FRectScene; four players: four)
+SPLITVIEWFB s_asplitboxfb[split3::kMaxSeats];
 GLuint s_fboMsaaSplitSaved = 0;
-void EnsureSplitViewFb(SPLITVIEWFB& f, int dx, int dy, int msaa)
+bool EnsureSplitViewFb(SPLITVIEWFB& f, int dx, int dy, int msaa)
 {
-    if (f.fbo && f.dx == dx && f.dy == dy && f.msaa == msaa) return;
-    if (f.fbo) { glDeleteFramebuffers(1, &f.fbo); glDeleteTextures(1, &f.fbc); glDeleteRenderbuffers(1, &f.rbo); }
-    if (f.fboMsaa) { glDeleteFramebuffers(1, &f.fboMsaa); glDeleteRenderbuffers(1, &f.rboColorMsaa); glDeleteRenderbuffers(1, &f.rboDepthMsaa); }
-    f = SPLITVIEWFB{};
-    f.dx = dx, f.dy = dy, f.msaa = msaa;
-    glGenFramebuffers(1, &f.fbo);
-    glBindFramebuffer(GL_FRAMEBUFFER, f.fbo);
-    glGenTextures(1, &f.fbc);
-    glBindTexture(GL_TEXTURE_2D, f.fbc);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, dx, dy, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, f.fbc, 0);
-    glGenRenderbuffers(1, &f.rbo);
-    glBindRenderbuffer(GL_RENDERBUFFER, f.rbo);
-    glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH32F_STENCIL8, dx, dy);
-    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, f.rbo);
-    if (msaa > 1)
-    {
-        glGenFramebuffers(1, &f.fboMsaa);
-        glBindFramebuffer(GL_FRAMEBUFFER, f.fboMsaa);
-        glGenRenderbuffers(1, &f.rboColorMsaa);
-        glBindRenderbuffer(GL_RENDERBUFFER, f.rboColorMsaa);
-        glRenderbufferStorageMultisample(GL_RENDERBUFFER, msaa, GL_RGBA8, dx, dy);
-        glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, f.rboColorMsaa);
-        glGenRenderbuffers(1, &f.rboDepthMsaa);
-        glBindRenderbuffer(GL_RENDERBUFFER, f.rboDepthMsaa);
-        glRenderbufferStorageMultisample(GL_RENDERBUFFER, msaa, GL_DEPTH32F_STENCIL8, dx, dy);
-        glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, f.rboDepthMsaa);
-    }
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    return f.TryFramebuffers(dx, dy, msaa, 0, 0);
 }
 // (PC, hackmp3.h) the hackers' select: each card's hacking ship (the world's model, the character's colour set) turning,
 // rendered into the card's own target and copied into the card's model box after the page is drawn (splitscreen3.cpp
@@ -357,7 +335,8 @@ void RenderInset3(const SCENE& scene, const RENDEROPTS& opts, const CMINSET3& vi
         std::printf("inset3: %d rect %d %d %d %d pos %.1f %.1f %.1f fov %.3f pixels %d %d %d %d\n",
                     index, view.left, view.top, view.right, view.bottom,
                     view.camera.pos.x, view.camera.pos.y, view.camera.pos.z, view.camera.fovY, left, bottom, dx, dy);
-    EnsureSplitViewFb(fb, dx, dy, msaa ? std::max(display.msaaSamples, 2) : 0);
+    // The inset blits into the current multisampled target. Counts must match.
+    if (!EnsureSplitViewFb(fb, dx, dy, msaa ? display.effectiveMsaa : 0)) return;
     g_gl.fbo = fb.fbo, g_gl.fbc = fb.fbc, g_gl.rbo = fb.rbo, g_gl.fboMsaa = fb.fboMsaa;
     g_gl.renderWidth = g_display.renderWidth = dx;
     g_gl.renderHeight = g_display.renderHeight = dy;
@@ -391,8 +370,10 @@ void RenderHackCards(SW* psw, const SCENE& scene, const RENDEROPTS& opts)
                         int(fShip), sceneShip.aglobset.size(), posCenter.x, posCenter.y, posCenter.z, sRadius);
         if (!fShip) continue;
         SPLITVIEWFB& f = s_ahackcardfb[i];
-        const int msaa = std::max(g_display.msaaSamples, 4);
-        EnsureSplitViewFb(f, r.dx, r.dy, msaa);
+        if (!EnsureSplitViewFb(f, r.dx, r.dy, g_display.effectiveMsaa)) {
+            hackmp3::EndShipScene();
+            continue;
+        }
         // the camera turning slowly round the ship, a little above it (each card a quarter turn on)
         CAMERA cam;
         cam.fovY = 30.0f;
@@ -2871,7 +2852,13 @@ int RunGame(const GAMEOPTS& go)
                 }
                 scene.nForeground = s_fAnyForeground ? 1 : 0;
             }
+#if defined(_WIN32) && defined(SLY_RUNTIME_BEHAVIOR)
+            const auto beforeGadget = scene.aglobset.size();
+#endif
             const sly3::GadgetAttachmentDrawScope drawGadgetAttachment(scene, apalo, psw.get());
+#if defined(_WIN32) && defined(SLY_RUNTIME_BEHAVIOR)
+            const auto afterGadget = scene.aglobset.size();
+#endif
             const sly3::ModVehicleAppearanceDrawScope drawVehicleAppearances(scene, apalo, psw.get());
 #ifdef SLY_RUNTIME_BEHAVIOR
             const slyforge::TestObjectDrawScope drawTestObject(scene, psw.get(), apalo);
@@ -2961,6 +2948,14 @@ int RunGame(const GAMEOPTS& go)
                 if (go.fModTestWorld && sly3::FModTestWorld(psw.get()))
                     sly3::ApplyModTestCamera(psw.get(), cam);
             }
+#if defined(_WIN32)
+            // Only the main view can borrow the actor's eyes. The authored
+            // camera above remains authoritative for simulation and input.
+            slyforge::live::view::Visibility visibility(scene);
+            slyforge::live::view::apply(psw.get(), cam, nativeCamera, scene, apalo, visibility,
+                beforeGadget, afterGadget, fFreeCam || (fWindow && vr::FActive()) ||
+                !go.cameraRam.empty() || !go.camera.empty() || std::getenv("SLY3_CAMAT"));
+#endif
 #endif
             // Align glare and shaft cross-sections with the final view, including
             // the editor camera, while light origins stay on the authored lenses.
@@ -3043,6 +3038,10 @@ int RunGame(const GAMEOPTS& go)
                 }
                 // (the hacking game: one shared view as the original's, the split path only for its binding / select pages)
                 const bool fSplit = !fEyes && split3::FActive() && (!split3::FSharedView() || split3::FBinding());
+                // The per-player HUD is drawn *inside* the split loop. Compose
+                // the views on the native target first so the final UI pass
+                // never scales already drawn prompts or dividers.
+                if (fSplit && g_display.nativeHud) g_gl.BeginNativeUi(false);
                 SetSplitSceneTarget(fSplit);
                 if (fSplit)
                 {
@@ -3050,7 +3049,15 @@ int RunGame(const GAMEOPTS& go)
                     const int dxAll = g_gl.renderWidth, dyAll = g_gl.renderHeight;
                     const GLuint fboAll = g_gl.FboScene();
                     const DISPLAY dispAll = g_display;
-                    const int msaa = s_fboMsaaSplitSaved ? std::max(g_display.msaaSamples, 2) : 0;
+                    const bool nativeViews = g_gl.FNativeUi();
+                    const int msaa = dispAll.effectiveMsaa;
+                    if (nativeViews) {
+                        glBindFramebuffer(GL_FRAMEBUFFER, fboAll);
+                        glDisable(GL_SCISSOR_TEST);
+                        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+                        glClearColor(0, 0, 0, 1);
+                        glClear(GL_COLOR_BUFFER_BIT);
+                    }
                     const bool fHudViews = !FMenuShown();
                     ++g_hud.iframe2p;   // (the drawn frames: the boxes seen in the last one)
                     split3::ProvideBoxes2p();   // (a mode's own view boxes: the Galleon Duel's)
@@ -3063,10 +3070,19 @@ int RunGame(const GAMEOPTS& go)
                         split3::VIEWRECT rs;
                         const bool fBox = fHudViews && split3::FRectScene(iv, r.dx, r.dy, &rs);
                         SPLITVIEWFB& f = s_asplitfb[iv];
-                        SPLITVIEWFB& fs = fBox ? s_asplitboxfb[iv] : f;
-                        if (fBox) EnsureSplitViewFb(f, r.dx, r.dy, 0);
-                        else rs = split3::VIEWRECT{0, 0, r.dx, r.dy};
-                        EnsureSplitViewFb(fs, rs.dx, rs.dy, msaa);
+                        const bool compose = fBox || nativeViews;
+                        SPLITVIEWFB& fs = compose ? s_asplitboxfb[iv] : f;
+                        if (!fBox) rs = split3::VIEWRECT{0, 0, r.dx, r.dy};
+                        int sx = nativeViews ? sly3::resolution::dimension(double(rs.dx) * dispAll.renderWidth / dxAll) : rs.dx;
+                        int sy = nativeViews ? sly3::resolution::dimension(double(rs.dy) * dispAll.renderHeight / dyAll) : rs.dy;
+                        if (compose && !EnsureSplitViewFb(f, r.dx, r.dy, 0)) continue;
+                        if (!EnsureSplitViewFb(fs, sx, sy, msaa)) {
+                            // Drop extra samples and supersampling in this view
+                            // alone. Do not write the fallback into settings.
+                            sx = std::min(sx, rs.dx);
+                            sy = std::min(sy, rs.dy);
+                            if (!EnsureSplitViewFb(fs, sx, sy, 0)) continue;
+                        }
                         CAMERA camView = cam;
                         if (iv != 0 || galleon3::PcmSpectator(0))   // (galleon3.h: a sunk player's view)
                         {
@@ -3077,8 +3093,9 @@ int RunGame(const GAMEOPTS& go)
                         if (iv != 0) camView.grfChannels = cam.grfChannels;
                         const GLuint afbo[3] = {g_gl.fbo, g_gl.fbc, g_gl.rbo};
                         g_gl.fbo = fs.fbo, g_gl.fbc = fs.fbc, g_gl.rbo = fs.rbo, g_gl.fboMsaa = fs.fboMsaa;
-                        g_gl.renderWidth = rs.dx, g_gl.renderHeight = rs.dy;
-                        g_display.renderWidth = rs.dx, g_display.renderHeight = rs.dy;
+                        g_gl.msaa = fs.msaa;
+                        g_gl.renderWidth = g_display.renderWidth = sx;
+                        g_gl.renderHeight = g_display.renderHeight = sy;
                         g_display.rAspectPicture = float(rs.dx) / float(rs.dy);
                         {
                             void MoveSkies(SCENE& scene, const std::vector<ALO*>& apalo, const glm::vec3& d);   // sky.cpp
@@ -3089,24 +3106,37 @@ int RunGame(const GAMEOPTS& go)
                         galleon3::BeginViewScene(scene, apalo, iv, camView.pos);   // (galleon3.h: player 4's paper wall out of a view it blocks)
                         RenderScene(scene, camView, opts);
                         g_iviewScene3 = -1;
-                        if (fBox)
+                        if (compose)
                         {
-                            RenderSceneForeground(scene, camView, opts);
+                            if (fBox) RenderSceneForeground(scene, camView, opts);
+                            glDisable(GL_SCISSOR_TEST);
                             if (fs.fboMsaa)
                             {
                                 glBindFramebuffer(GL_READ_FRAMEBUFFER, fs.fboMsaa);
                                 glBindFramebuffer(GL_DRAW_FRAMEBUFFER, fs.fbo);
-                                glBlitFramebuffer(0, 0, rs.dx, rs.dy, 0, 0, rs.dx, rs.dy, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+                                glBlitFramebuffer(0, 0, sx, sy, 0, 0, sx, sy, GL_COLOR_BUFFER_BIT, GL_NEAREST);
                             }
                             // the view: black, the box's scene in it, then the HUD's band over the whole view
                             glBindFramebuffer(GL_FRAMEBUFFER, f.fbo);
                             glDisable(GL_SCISSOR_TEST);
                             glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
                             glClearColor(0, 0, 0, 1);
-                            glClear(GL_COLOR_BUFFER_BIT);
-                            glBindFramebuffer(GL_READ_FRAMEBUFFER, fs.fbo);
-                            glBindFramebuffer(GL_DRAW_FRAMEBUFFER, f.fbo);
-                            glBlitFramebuffer(0, 0, rs.dx, rs.dy, rs.x, rs.y, rs.x + rs.dx, rs.y + rs.dy, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+                            glDepthMask(GL_TRUE);
+                            glStencilMask(0xFF);
+                            glClearDepth(0.0);
+                            glClearStencil(0);
+                            glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
+                            fsr::SOURCE source;
+                            source.tex = fs.fbc;
+                            source.dx = sx, source.dy = sy;
+                            if (!nativeViews || !dispAll.fsrActive || sx >= rs.dx || sy >= rs.dy ||
+                                !fsr::FUpscale(source, f.fbo, rs.x, rs.y, rs.dx, rs.dy, fsr::GSharpness(dispAll.upscaleSharpness))) {
+                                glBindFramebuffer(GL_READ_FRAMEBUFFER, fs.fbo);
+                                glBindFramebuffer(GL_DRAW_FRAMEBUFFER, f.fbo);
+                                glBlitFramebuffer(0, 0, sx, sy, rs.x, rs.y, rs.x + rs.dx, rs.y + rs.dy,
+                                                  GL_COLOR_BUFFER_BIT, nativeViews ? GL_LINEAR : GL_NEAREST);
+                            }
+                            g_gl.msaa = 0;
                             g_gl.fbo = f.fbo, g_gl.fbc = f.fbc, g_gl.rbo = f.rbo, g_gl.fboMsaa = 0;
                             g_gl.renderWidth = r.dx, g_gl.renderHeight = r.dy;
                             g_display.renderWidth = r.dx, g_display.renderHeight = r.dy;
@@ -3141,6 +3171,7 @@ int RunGame(const GAMEOPTS& go)
                         galleon3::EndViewScene();
                         g_gl.fbo = afbo[0], g_gl.fbc = afbo[1], g_gl.rbo = afbo[2], g_gl.fboMsaa = 0;
                         g_gl.renderWidth = dxAll, g_gl.renderHeight = dyAll;
+                        g_gl.msaa = msaa;
                         g_display = dispAll;
                         glBindFramebuffer(GL_READ_FRAMEBUFFER, f.fbo);
                         glBindFramebuffer(GL_DRAW_FRAMEBUFFER, fboAll);
@@ -3201,6 +3232,16 @@ int RunGame(const GAMEOPTS& go)
 #endif
 #if defined(_WIN32) && defined(SLY_RUNTIME_BEHAVIOR)
                     shaderPacks.prepare();
+                    shaderPacks.armView(cam,!g_transition.fPending);
+                    // Use the same placement indices and SKY class as PlaceSkiesAtCamera.
+                    if(auto& v=slyforge::packs::projection::mainView; v.sky.target) {
+                        for(size_t i=0;i<scene.aglobset.size() && i<apalo.size();++i)
+                            if(apalo[i] && apalo[i]->Cid()==S3CID(0x61) && !apalo[i]->axf.empty())
+                                v.addSky(&scene.aglobset[i]);
+                        shaderPacks.orientMaterials(!(effect && effect->enabled()) && !guestProfile &&
+                            (record<0 || record>=sly3::CWORLD || !profiles.specified[record]) &&
+                            previewRecord!=g_transition.iwrecCur);
+                    }
 #endif
                     {
 #ifdef SLY_RUNTIME_BEHAVIOR
@@ -3230,7 +3271,14 @@ int RunGame(const GAMEOPTS& go)
                             canalRecord > 0 && canalRecord < sly3::CWORLD && g_transition.iwrecCur == canalRecord &&
                             !profiles.specified[canalRecord] && previewRecord != canalRecord &&
                             !guestProfile && !(effect && effect->enabled());
-                        shaderPacks.draw(cam,g_clock.t,canal ? &scene : nullptr);
+                        const bool freeAir=!(effect && effect->enabled()) && !guestProfile &&
+                            (record<0 || record>=sly3::CWORLD || !profiles.specified[record]) &&
+                            previewRecord!=g_transition.iwrecCur;
+                        const int live=g_transition.iwrecCur;
+                        const bool levelWater=freeAir && !fModPlaytest && g_transition.fWorldDataLoaded &&
+                            live>0 && live<sly3::CWORLD && !profiles.specified[live] && psw;
+                        shaderPacks.draw(cam,g_clock.t,canal ? &scene : nullptr,psw ? psw->serial : 0,
+                                         nullptr,0,&scene,live,freeAir,levelWater);
                     }
 #endif
 #endif
@@ -3258,6 +3306,9 @@ int RunGame(const GAMEOPTS& go)
                 galleon3::DrawMenu(g_gl.renderWidth, g_gl.renderHeight);   // (galleon3.h: the Galleon Duel's players row)
                 hackmp3::DrawMenu(g_gl.renderWidth, g_gl.renderHeight);   // (hackmp3.h: the Hackathon's players row)
                 DrawRemapOverlay(g_gl.renderWidth, g_gl.renderHeight);   // (remappage.h: the Remap page over the pause menu)
+#if defined(_WIN32) && defined(SLY_RUNTIME_BEHAVIOR)
+                DrawShaderStudioOverlay(g_gl.renderWidth, g_gl.renderHeight);
+#endif
                 DrawDebugOverlay(g_gl.renderWidth, g_gl.renderHeight);   // (debugmenu.h: the debug menu over all; Debug keys only)
                 g_fHudAlphaLayer = false;
                 if (FGpuMarks()) GpuMark("overlay capture");
@@ -3299,6 +3350,9 @@ int RunGame(const GAMEOPTS& go)
             // (renderer.h: Vulkan ends its frame at the swap; a headless frame is submitted the same way, as an
             // OpenGL driver flushes on its own)
             g_gl.EndNativeUi();   // (without a window: Present did not)
+            // A subsequent resize must own all attachments before replacing
+            // them, even if the next frame is another split-screen view.
+            SetSplitSceneTarget(false);
             if (!fWindow && FRendererVulkan()) cane::gl::SwapBuffers(g_gl.window);
         }
         else PrepareAnimatedOverlayFrame();  // same logical boundary for frames without a GL target

@@ -65,19 +65,20 @@ public:
     // fVisible false: an invisible window (headless screenshots).
     bool FInit(int width, int height, bool fVisible, const char* title, std::string& error,
                bool forceOpenGL = false, bool embedded = false);
-    void CreateFramebuffers(int w, int h);
+    void CreateFramebuffers(int w, int h);   // direct render-target tests
+    // Allocation is transactional: retain the previous complete scene on failure.
+    bool TryFramebuffers(int w, int h, int samples, int uiWidth, int uiHeight);
     // The scene target to draw into this frame.
     GLuint FboScene() const { return fboMsaa ? fboMsaa : fbo; }
     // Resolves MSAA and copies the scene to the window.
     void Present();
-    // (upscaling, fsr.h; display.h fUpscale) after the scene, before the HUD: the scene (fScene; else nothing, for the
-    // overlay's frames that draw only it) upscaled into a target of the picture's size, which then stands in for the
-    // scene target until EndNativeUi (fbo / fbc / rbo, renderWidth / renderHeight its, no MSAA), so the HUD, the menus,
-    // the foreground kinds and the overlay draw at the window's resolution over it. Nothing when FUpscaleFrame is false.
+    // After post-processing and before the HUD: resolve MSAA, then resample once
+    // with FSR 1 or a linear blit into the native picture. The native target
+    // stands in for the scene until EndNativeUi, including exclusive overlays.
     void BeginNativeUi(bool fScene);
     // The scene target back (Present calls it; also at the frame's end without a window)
     void EndNativeUi();
-    // This frame upscales: the option on, the scene smaller than the picture both ways, FSR 1 available, outside VR
+    // FSR 1 only. A linear scene resample does not exclude temporal reconstruction.
     bool FUpscaleFrame() const;
     bool FNativeUi() const { return fNativeUi; }
     // Reads the resolved scene as RGBA rows (top row first) and writes a PNG.
@@ -96,6 +97,8 @@ private:
     GLuint fboUi = 0, texUi = 0, rboUi = 0, fboMsaaScene = 0;
     int dxUi = 0, dyUi = 0;
     bool fNativeUi = false;
+    bool AllocateTarget(int w, int h, int samples);
+    void ReleaseTarget();
     void SwapNativeUi();
     void ReleaseNativeUi();
 };

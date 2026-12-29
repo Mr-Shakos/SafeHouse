@@ -659,6 +659,20 @@ std::string StrReplayLabel(SW* psw, int task)
     return "Kaine Island  /  Replay " + std::to_string(task - 1840);
 }
 
+#if defined(_WIN32) && defined(SLY_RUNTIME_BEHAVIOR)
+std::string ShaderTitle(const std::string& id)
+{
+    // Match the pause menu's literal text. A name such as "Moon & Mist"
+    // must not switch the debug font to the controller icon atlas.
+    std::string result;
+    for (char c : StrToGameText(slyforge::packs::browser.library.displayTitle(id))) {
+        if (c=='&') result+='&';
+        result+=c;
+    }
+    return result;
+}
+#endif
+
 std::vector<ITEM> AitemPage(const PAGE& page, std::string* pstrTitle)
 {
     std::vector<ITEM> a;
@@ -696,7 +710,7 @@ std::vector<ITEM> AitemPage(const PAGE& page, std::string* pstrTitle)
             item(std::string(text.shaders)+"...", [] {
                 slyforge::packs::browser.scan();
                 Push(PK_Shaders);
-            }, slyforge::packs::browser.active.empty()?text.off:slyforge::packs::title(slyforge::packs::browser.active));
+            }, slyforge::packs::browser.active.empty()?text.off:ShaderTitle(slyforge::packs::browser.active));
         }
 #endif
         item("Cheat Codes...", [] { Push(PK_Cheats); });
@@ -1089,9 +1103,11 @@ std::vector<ITEM> AitemPage(const PAGE& page, std::string* pstrTitle)
             browser.scan();
             browser.select(browser.requested.id,browser.requested.watch);
         });
-        item(text.watch, [] {
-            browser.select(browser.requested.id,!browser.requested.watch);
-        }, browser.requested.watch?text.on:text.off);
+        if (browser.canWatch()) {
+            item(text.watch, [] {
+                browser.select(browser.requested.id,!browser.requested.watch);
+            }, browser.watching()?text.on:text.off);
+        } else item(text.watch, nullptr, text.off)->fDim=true;
         item(text.paths, [] {
             browser.requested.paths=(browser.requested.paths+1)%3;
             browser.select(browser.requested.id,browser.requested.watch);
@@ -1111,7 +1127,7 @@ std::vector<ITEM> AitemPage(const PAGE& page, std::string* pstrTitle)
         if (!browser.message.empty()) item(browser.message, nullptr)->fDim=true;
         item(text.off, [] { browser.select("", browser.requested.watch); }, browser.active.empty()?text.on:"");
         for (const auto& id:browser.library.ids)
-            item(title(id), [id] {browser.select(id,browser.requested.watch);},
+            item(ShaderTitle(id), [id] {browser.select(id,browser.requested.watch);},
                  browser.active==id ? text.on : (browser.library.stock.count(id)?"":text.local));
         break;
     }
@@ -1378,9 +1394,20 @@ void ApplyDebugFreezeCam(CAMERA& cam)
     cam = s_camFrozen;
 }
 
+bool FDebugFreezeCamera() { return g_pcinput.fDebugKeys && s_freeze != Freeze::Off; }
+
 bool FDebugTimeFrozen() { return g_pcinput.fDebugKeys && s_fTimeFrozen; }
 
-bool FDebugHudHidden() { return g_pcinput.fDebugKeys && s_fHudHidden; }
+bool FDebugHudHidden() {
+    // Match F11 for an explicitly requested capture sequence. No settings
+    // are persisted, and ordinary launches retain the player's HUD state.
+    static const bool cleanSequence = [] {
+        const char* clean = std::getenv("SLYFORGE_CLEAN_FRAME");
+        const char* frames = std::getenv("SLY2N_SHOTAT");
+        return clean && clean[0]=='1' && !clean[1] && frames && frames[0];
+    }();
+    return cleanSequence || (g_pcinput.fDebugKeys && s_fHudHidden);
+}
 
 
 void UpdateDebugMenu(SW* psw)

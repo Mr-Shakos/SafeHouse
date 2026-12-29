@@ -192,7 +192,7 @@ class Sly3ModPage {
         std::string by = item.author;
         if (!item.version.empty()) by += (by.empty() ? "" : " · ") + std::string(tr("Version")) + " " + item.version;
         if (!by.empty()) textWrapped(by.c_str(), fonts().caption, color::muted);
-        if (!item.description.empty()) textWrapped(item.description.c_str(), fonts().body);
+        if (!item.description.empty()) modDescription(item.description);
         if (!item.warning.empty()) textWrapped(tr(item.warning).c_str(), fonts().caption, color::warning);
         if (columns) ImGui::TableNextColumn();
         const float w = ImGui::GetContentRegionAvail().x;

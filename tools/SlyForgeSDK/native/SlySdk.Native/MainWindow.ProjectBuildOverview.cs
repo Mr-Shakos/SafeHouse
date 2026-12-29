@@ -22,6 +22,10 @@ public partial class MainWindow
             };
             var payloadLabel = sample is null ? "mod.json · binaries/main.wasm" : $"{sample} · WebAssembly · JSON · GLB";
             if (GuestBehavior.Kind(archive) == "jetpack") payloadLabel += " · WAV";
+            if (GuestShaders.Present(archive))
+                payloadLabel += archive.Entries.ContainsKey(GuestShaders.Pipeline) ? " · GLSL · pipeline" : " · GLSL";
+            if (ObjectSamples.Of(archive) is { } sampleObject)
+                payloadLabel += sampleObject.Ability ? " · JSON · GLB · WAV" : " · JSON · GLB";
             try
             {
                 var doc = System.Text.Json.Nodes.JsonNode.Parse(archive.ReadText(GuestWorkspace.Manifest))?.AsObject()
@@ -63,7 +67,9 @@ public partial class MainWindow
                 return new($".sly3mod · wasm32 · {regions}", payloadLabel, null,
                     T("Controleer manifest.json. ", "Check manifest.json. ") + issue.Message, true);
             }
-            return new($".sly3mod · wasm32 · {regions} · " + (SeaTrial.IsProject(archive) ? SeaTrial.World : PreferFreeRoam
+            return new($".sly3mod · wasm32 · {regions} · " + (ObjectSamples.Mode(archive) is { } objectMode ? VehicleTestLocation(objectMode)
+                : SeaTrial.IsProject(archive) ? SeaTrial.World
+                : archive == project && ArenaTestWorld ? T("Testwereld", "Test World") : PreferFreeRoam
                 ? FreeRoamLabel : PlaytestTarget(activeInstallation is { } selected ? DefaultModPlaytestWorld(selected) : null)),
                 payloadLabel, T("Projectbron · ", "Project source · ") + "src/ · include/ · manifest.json" +
                     (SafeHouseNativeWorldProject.HasSaved(archive) ? T(" · Levelwijzigingen in .slyn", " · Level edits in .slyn") : ""),

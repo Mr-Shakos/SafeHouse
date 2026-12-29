@@ -85,6 +85,7 @@ jobs:
             /downloads/slyforge-sdk/universal/Samples/canal-taxi/
             /downloads/slyforge-sdk/universal/Samples/jetpack/
             /downloads/slyforge-sdk/universal/Samples/npc-arena/
+            /downloads/slyforge-sdk/universal/Samples/pip-vs-cinder/
             /downloads/slyforge-sdk/universal/Packages/
             /docs/sly-runtime/API-CATALOG.json
             /Sly3-Release/gadget.cpp

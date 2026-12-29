@@ -77,7 +77,7 @@ inline void write(cane::ini::Document& doc, const ShaderOptions& options) {
 } // namespace shader_ini
 
 inline bool guardLightFog() {
-    return shaderOptions.enabled && shaderOptions.guardLights && shaderOptions.fog > 0;
+    return shaderOptions.enabled && shaderOptions.guardLights && shaderOptions.fog > 0 && ::sly3::quality::limits.fog > 0;
 }
 
 inline PostEffects playerPostEffects(const PostEffects& source) {
@@ -100,13 +100,13 @@ inline Atmosphere applyShaderOptions(const Atmosphere& source) {
     // Scale only effects the level actually supplies. Never override native fog, lights or water.
     result.sky &= options.sky != 0;
     result.moon &= options.moon != 0;
-    result.water &= options.water != 0;
-    result.clouds &= options.clouds > 0;
-    result.fog &= options.fog > 0;
+    const auto& quality = ::sly3::quality::limits;
+    result.water &= options.water != 0 && quality.water != 0;
+    result.clouds &= options.clouds > 0 && quality.clouds > 0;
+    result.fog &= options.fog > 0 && quality.fog > 0;
     const auto scale = [](float value, int percent, float limit) {
         return std::clamp(value * (float(percent) / 100.f), 0.f, limit);
     };
-    const auto& quality = ::sly3::quality::limits;
     result.cloudDensity = scale(source.cloudDensity, std::min(options.clouds, quality.clouds), 1.f);
     result.fogDensity = scale(source.fogDensity, std::min(options.fog, quality.fog), 2.f);
     result.waterReflection = scale(source.waterReflection, std::min(options.reflections, quality.reflections), 1.f);

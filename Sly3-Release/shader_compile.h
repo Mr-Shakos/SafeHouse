@@ -1,38 +1,82 @@
 #pragma once
 #include "gl.h"
 #include "shader_paths.h"
+#include "shader_studio_glsl.h"
+#include "shader_studio_colour.h"
+#include "shader_studio_screen.h"
+#include "shader_studio_bvh_glsl.h"
+#include "shader_studio_air.h"
+#include "shader_studio_water.h"
+#include "shader_studio_weather.h"
+#include "shader_studio_water_layers_glsl.h"
+#include "shader_studio_temporal.h"
+#include "shader_studio_coverage.h"
 #include "shader_canal_glsl.h"
 #include "../platform/shader_packs.h"
 #include "../platform/shader_source.h"
+#include "shader_studio_images.h"
 #ifdef CANE_VULKAN
 #include "../platform/vulkan/gl_vulkan.h"
 #endif
 #include <algorithm>
+#include <array>
+#include <charconv>
 #include <cstring>
 #include <memory>
+#include <optional>
 #include <string_view>
 
 namespace slyforge::packs {
-inline bool requestsCanal(const Sources& files) {
+inline bool requestsCanal(const Sources& files, const Pipeline& pipeline) {
     auto hasHelper = [](const std::string& code) {
         return code.find("sfCanalWater") != std::string::npos ||
                code.find("sfCanalMask") != std::string::npos;
     };
-    return hasHelper(files.common) || hasHelper(files.fragment);
+    if (hasHelper(files.common) || hasHelper(files.fragment)) return true;
+    if (pipeline.libraries)
+        for (const auto& entry:*pipeline.libraries)
+            if (hasHelper(entry.second)) return true;
+    return false;
+}
+inline bool requestsCanal(const Sources& files) {
+    return requestsCanal(files,files.pipeline.empty() ? Pipeline{} : parsePipeline(files.pipeline));
 }
 
-struct Stages { std::string vs, fs; };
-inline Stages prepare(const Sources& files, bool vk) {
+using ShaderFiles=std::array<std::string,12>;
+struct Stages { std::string vs, fs; ShaderFiles files{}; };
+inline Stages prepare(const Sources& files, bool vk, bool operations=false, bool rayQuery=false,
+                      const Pipeline* hostPlan=nullptr) {
+    const bool extended = operations || !files.pipeline.empty();
+    // The guest always compiles against the approved package. Only native
+    // operations may specialize a graph using bounded pause-menu parameters.
+    require(!hostPlan || (operations && !files.pipeline.empty()),"Unexpected host operation plan");
+    const auto pipeline=hostPlan ? *hostPlan :
+                        files.pipeline.empty() ? Pipeline{} : parsePipeline(files.pipeline);
+    // The optional extension belongs exclusively to the built-in world pass.
+    // Neither a pack's fragment source nor the legacy vertex ABI opts in.
+    require(!rayQuery || (vk && operations && pipeline.has("world") &&
+            (pipeline.technique=="software" || pipeline.technique=="hybrid")),
+            "Inline queries require the Studio Vulkan world pass");
+    const ImageFeatures images(files,pipeline);
+    std::optional<bounded::Program> checked;
+    if (!operations && pipeline.libraries)
+        checked=bounded::prepare(files.vertex,files.common,files.fragment,pipeline);
     std::string version=vk?"#version 450\n":"#version 330 core\n";
     std::string vs=version + (vk?"layout(location=0) out vec2 vertexUV;\n#define SF_ID gl_VertexIndex\n":
         "out vec2 vertexUV;\n#define SF_ID gl_VertexID\n");
-    vs+="#line 1 1\n"+source(files.vertex,"screen.vert")+R"GLSL(
+    // The checked path already emits private indices and numeric source IDs.
+    // Return to ID 0 for generated host code, never a project library.
+    if (checked) vs+=checked->prepared[1]+"\n#line 1 0\n";
+    else vs+="#line 1 1\n"+(operations ? std::string(stockVertex) : source(files.vertex,"screen.vert",nullptr,extended));
+    vs+=R"GLSL(
 void main(){
     vec2 p=vec2((SF_ID<<1)&2,SF_ID&2);
     vertexUV=sfVertex(p);
     gl_Position=vec4(p*2.0-1.0,0.0,1.0);
 }
 )GLSL";
+    if(rayQuery)
+        version="#version 460\n#extension GL_EXT_ray_query : require\n#define CANE_VK_RAY_QUERY 1\n";
     std::string fs=version+(vk?R"GLSL(
 #extension GL_EXT_nonuniform_qualifier : require
 layout(location=0) in vec2 vertexUV;
@@ -59,6 +103,11 @@ uniform mat4 clipToWorld;
 uniform vec4 camera, surface;
 uniform vec4 caneLampData[17];
 )GLSL");
+    if (extended) {
+        if(vk) fs.insert(fs.find("};"),studioBlockVk);
+        else fs+=studioBlockGl;
+        if(operations || images.any()) fs+=vk?extraInputsVk:extraInputsGl;
+    }
     fs+=R"GLSL(
 #define pixel frameData.xy
 #define time frameData.z
@@ -80,12 +129,48 @@ vec3 sfWorld(vec2 uv) {
 }
 )GLSL";
     fs+=pathsGLSL;
-    if (requestsCanal(files)) fs+=canalGLSL;
+    if (!operations && requestsCanal(files,pipeline)) fs+=canalGLSL;
+    // Only the host operation program can read the packed world atlas. The
+    // guest's sfIrradiance helper keeps the original two-input contact path.
+    if(operations && pipeline.lights() && pipeline.param("lightOcclusion")>0.f) {
+        fs+="\n#define CANE_LAMP_MASK\n";
+        if(pipeline.has("world") && (pipeline.technique=="software" || pipeline.technique=="hybrid"))
+            fs+="#define CANE_LAMP_BVH\n";
+    }
+    if (extended) fs+=studioLighting;
+    if(!operations && images.any()) fs+=imageHelpers;
+    if(operations) {
+        // Only host-owned code is concatenated. No user text or project name
+        // is ever converted into a directive or appended to this program.
+        auto add=[&](const char* flag,const char* text) {
+            fs+="\n#define CANE_STUDIO_"; fs+=flag; fs+="\n"; fs+=text;
+        };
+        if(pipeline.has("grade") || pipeline.has("lens")) add("COLOUR",studioColour);
+        if(pipeline.has("occlusion") || pipeline.has("reflection")) add("SCREEN",studioScreen);
+        if(pipeline.has("atmosphere") || images.sky) add("AIR",studioAir);
+        if(pipeline.has("water") || images.water) { fs+=canalGLSL; fs+=studioWaterLayersGLSL; fs+="\n#define CANE_HAS_CANAL\n"; }
+        if(images.any()) fs+="\n#define CANE_STUDIO_IMAGES\n";
+        if(pipeline.has("world")) add("WORLD",bvh::glsl);
+        if(pipeline.has("water")) add("WATER",studioWater);
+        if(pipeline.has("atmosphere")) add("WEATHER",studioWeather);
+        if(pipeline.has("adapt") || pipeline.has("focus") || pipeline.has("resolve"))
+            add("TEMPORAL",studioTemporal);
+    }
+    if (operations) return {vs,fs+studioCoverage+studioOperations};
+    if (checked) {
+        fs+=checked->prepared[2];
+        fs+=checked->prepared[3];
+        fs+="\n#line 1 0\n";
+        fs+=studioLookMain;
+        return {std::move(vs),std::move(fs),std::move(checked->files)};
+    }
     fs+="\n#line 1 2\n";
-    bool fragmentLoop=false;
-    fs+=source(files.common,"common.glsl",&fragmentLoop);
+    LoopSite fragmentLoop{};
+    fs+=source(files.common,"common.glsl",&fragmentLoop,extended);
     fs+="\n#line 1 3\n";
-    fs+=source(files.fragment,"post.frag",&fragmentLoop)+R"GLSL(
+    fs+=source(files.fragment,"post.frag",&fragmentLoop,extended);
+    if(extended) return {vs,fs+studioLookMain};
+    fs+=R"GLSL(
 void main(){
     vec4 initial=texture(sceneTexture,vertexUV);
     vec3 rgb=sfPathLighting(vertexUV,sfShade(initial.rgb,vertexUV));
@@ -96,20 +181,49 @@ void main(){
     return {vs,fs};
 }
 
-// GLSL uses numeric source IDs. Preserve the driver's text and identify the
-// source file for both "ERROR: 3:12: ..." and "3(12) : error ..." formats.
-inline std::runtime_error shaderDiagnostic(const char* log, bool fragment) {
-    std::string_view text=log ? log : "Compilation failed";
-    text=text.substr(0,768);
+// Parse shaderc's "10:12:", GL's "ERROR: 10:12:" and "10(12) : error",
+// and Mesa's "10:12(column):". A generated column need not match the editor.
+inline std::runtime_error shaderDiagnostic(const char* log, bool fragment,
+                                           const ShaderFiles& files={}, bool linking=false) {
+    const auto text=std::string_view(log ? log : "Compilation failed").substr(0,4096);
     constexpr const char* names[]={"","screen.vert","common.glsl","post.frag"};
-    const auto at=text.find_first_of("0123456789");
-    if (at!=text.npos && at+2<text.size() && text[at]>='1' && text[at]<='3' &&
-        (text[at+1]==':' || text[at+1]=='(') && text[at+2]>='0' && text[at+2]<='9') {
-        auto line=text.substr(at+2);
-        return std::runtime_error(std::string(names[text[at]-'0'])+":"+
-            std::string(line.substr(0,line.find_first_not_of("0123456789")))+": "+std::string(text));
+    auto number=[](std::string_view& row,unsigned& value) {
+        const auto first=row.data();
+        const auto result=std::from_chars(first,first+row.size(),value);
+        if (result.ec!=std::errc{}) return false;
+        row.remove_prefix(size_t(result.ptr-first));
+        return true;
+    };
+    auto trim=[](std::string_view& row) {
+        while (!row.empty() && (row.front()==' ' || row.front()=='\t')) row.remove_prefix(1);
+    };
+    std::string warning;
+    for (auto rest=text; !rest.empty();) {
+        const auto end=rest.find_first_of("\r\n");
+        auto row=rest.substr(0,end);
+        rest.remove_prefix(end==rest.npos ? rest.size() : end+1);
+        trim(row);
+        const auto original=row;
+        for (std::string_view prefix:{"ERROR:","WARNING:","error:","warning:","Error:","Warning:"})
+            if (row.starts_with(prefix)) { row.remove_prefix(prefix.size()); trim(row); break; }
+        unsigned id=0,line=0;
+        if (!number(row,id) || id==0 || id>=files.size() || row.empty()) continue;
+        const auto separator=row.front();
+        if (separator!=':' && separator!='(') continue;
+        row.remove_prefix(1);
+        if (!number(row,line) || !line || row.empty()) continue;
+        if (separator=='(' ? row.front()!=')' : row.front()!=':' && row.front()!='(') continue;
+        std::string_view name=id<std::size(names) ? std::string_view(names[id]) : std::string_view(files[id]);
+        if (name.empty()) continue;
+        auto detail=std::string(name)+":"+std::to_string(line)+": "+std::string(original.substr(0,768));
+        if (original.find("warning")==original.npos && original.find("WARNING")==original.npos &&
+            original.find("Warning")==original.npos)
+            return std::runtime_error(detail);
+        if (warning.empty()) warning=std::move(detail);
     }
-    return std::runtime_error(std::string(fragment?"common.glsl (2), post.frag (3): ":"screen.vert (1): ")+std::string(text));
+    if (!warning.empty()) return std::runtime_error(warning);
+    const char* stage=linking ? "Shader link: " : fragment ? "common.glsl (2), post.frag (3): " : "screen.vert (1): ";
+    return std::runtime_error(std::string(stage)+std::string(text.substr(0,768)));
 }
 
 #ifdef CANE_VULKAN
@@ -131,7 +245,8 @@ struct Compiler {
         require(fn,"Incompatible shaderc_shared.dll");
         return reinterpret_cast<T>(fn);
     }
-    std::vector<uint32_t> build(const std::string& code, int kind) {
+    std::vector<uint32_t> build(const std::string& code, int kind, const ShaderFiles& files={},
+                                bool rayQuery=false) {
         auto init=api<void*(*)()>("shaderc_compiler_initialize");
         auto release=api<void(*)(void*)>("shaderc_compiler_release");
         auto compile=api<void*(*)(void*,const char*,size_t,int,const char*,const char*,void*)>("shaderc_compile_into_spv");
@@ -140,29 +255,55 @@ struct Compiler {
         auto length=api<size_t(*)(void*)>("shaderc_result_get_length");
         auto bytes=api<const char*(*)(void*)>("shaderc_result_get_bytes");
         auto freeResult=api<void(*)(void*)>("shaderc_result_release");
+        // Resolve these optional entry points only for the second fragment
+        // module. An older shaderc must still serve the software graph.
+        auto initOptions=rayQuery?api<void*(*)()>("shaderc_compile_options_initialize"):nullptr;
+        auto freeOptions=rayQuery?api<void(*)(void*)>("shaderc_compile_options_release"):nullptr;
+        std::unique_ptr<void,decltype(freeOptions)> options(initOptions?initOptions():nullptr,freeOptions);
+        if(rayQuery) {
+            require(options.get(),"Shader compiler options unavailable");
+            auto target=api<void(*)(void*,int,uint32_t)>("shaderc_compile_options_set_target_env");
+            auto spirv=api<void(*)(void*,int)>("shaderc_compile_options_set_target_spirv");
+            target(options.get(),0,(1u<<22)|(2u<<12)); // shaderc_target_env_vulkan, Vulkan 1.2
+            spirv(options.get(),0x010500);              // shaderc_spirv_version_1_5
+        }
         auto c=init();
         require(c,"Shader compiler unavailable");
-        auto ptr=compile(c,code.data(),code.size(),kind,kind?"post.frag":"screen.vert","main",nullptr);
+        auto ptr=compile(c,code.data(),code.size(),kind,kind?"post.frag":"screen.vert","main",options.get());
         release(c);
         std::unique_ptr<void,decltype(freeResult)> result(ptr,freeResult);
         require(ptr,"Compilation failed");
-        if(status(ptr)) throw shaderDiagnostic(error(ptr),kind!=0);
+        if(status(ptr)) throw shaderDiagnostic(error(ptr),kind!=0,files);
         auto n=length(ptr);
         require(n>0 && n<=1048576 && !(n%4),"Invalid SPIR-V size");
         std::vector<uint32_t> data(n/4);
         std::memcpy(data.data(),bytes(ptr),n);
+        if(rayQuery) require(data.size()>=5 && data[0]==0x07230203u && data[1]==0x00010500u,
+                            "Invalid ray query SPIR-V header");
         return data;
     }
 };
+inline void validateProgram(const Sources& files) {
+    (void)parsePipeline(files.pipeline);
+    Compiler compiler;
+    for(bool operations:{false,true}) {
+        auto code=prepare(files,true,operations);
+        (void)compiler.build(code.vs,0,code.files);
+        (void)compiler.build(code.fs,1,code.files);
+    }
+}
 #endif
-inline GLuint compile(const Sources& files, bool vk) {
-    auto code=prepare(files,vk);
+inline GLuint compile(const Sources& files, bool vk, bool operations=false, bool rayQuery=false,
+                      const Pipeline* hostPlan=nullptr) {
+    auto code=prepare(files,vk,operations,rayQuery,hostPlan);
 #ifdef CANE_VULKAN
     if(vk) {
         static Compiler compiler;
-        auto vs=compiler.build(code.vs,0);
-        auto fs=compiler.build(code.fs,1);
-        auto p=CaneVk::CreatePostEffect(vs.data(),vs.size()*4,fs.data(),fs.size()*4);
+        auto vs=compiler.build(code.vs,0,code.files);
+        auto fs=compiler.build(code.fs,1,code.files,rayQuery);
+        auto create=rayQuery?CaneVk::CreatePostEffectV2Ray:
+                    operations || !files.pipeline.empty()?CaneVk::CreatePostEffectV2:CaneVk::CreatePostEffect;
+        auto p=create(vs.data(),vs.size()*4,fs.data(),fs.size()*4);
         require(p,"Vulkan shader module rejected");
         return p;
     }
@@ -182,7 +323,7 @@ inline GLuint compile(const Sources& files, bool vk) {
             if(ok) glAttachShader(p,o);
             else glGetShaderInfoLog(o,sizeof(log),nullptr,log);
             glDeleteShader(o);
-            if(!ok) throw shaderDiagnostic(log,type==GL_FRAGMENT_SHADER);
+            if(!ok) throw shaderDiagnostic(log,type==GL_FRAGMENT_SHADER,code.files);
         };
         stage(GL_VERTEX_SHADER,code.vs);
         stage(GL_FRAGMENT_SHADER,code.fs);
@@ -190,7 +331,7 @@ inline GLuint compile(const Sources& files, bool vk) {
         glGetProgramiv(p,GL_LINK_STATUS,&ok);
         if(!ok) {
             glGetProgramInfoLog(p,sizeof(log),nullptr,log);
-            throw std::runtime_error(log);
+            throw shaderDiagnostic(log,true,code.files,true);
         }
         return p;
     } catch(...) { glDeleteProgram(p); throw; }

@@ -16,6 +16,11 @@ internal sealed class GltfAnimation
     internal sealed record Channel(int Node, ChannelPath Path, bool Step, int OutputAccessor,
         double[] Times, Vector4[] Values, int? OriginalAccessor, Vector4[]? OriginalValues)
     {
+        // Keep the floats read from the accessor. Re-normalizing an untouched quaternion on
+        // every write can shift it by an ulp, even when only a different key was edited.
+        internal Vector4[]? RotationInputs { get; init; }
+        internal Vector4[] Stored => RotationInputs ?? Values;
+
         internal Vector4 At(double time)
         {
             var index = Array.BinarySearch(Times, time);
@@ -66,6 +71,8 @@ internal sealed class GltfAnimation
     private readonly List<Mesh> meshes = [];
 
     internal Clip[] Clips { get; }
+    // The animation hierarchy includes transform-only nodes hidden from the editor tree.
+    internal int ParentOf(int node) => parents[node];
     internal IEnumerable<GltfModels.Part> Parts => meshes.Select(mesh => mesh.Part);
 
     internal GltfAnimation(JsonElement nodes, JsonElement animations, JsonElement accessors,
@@ -122,6 +129,7 @@ internal sealed class GltfAnimation
 
                     var times = new double[timeSource.Count];
                     var values = new Vector4[times.Length];
+                    var inputs = rotation ? new Vector4[times.Length] : null;
                     for (int sample = 0; sample < times.Length; sample++)
                     {
                         var time = Float(timeSource.Row(sample, 4));
@@ -134,6 +142,7 @@ internal sealed class GltfAnimation
                             throw new InvalidDataException("Animation keyframe values must be finite.");
                         if (rotation)
                         {
+                            inputs![sample] = value;
                             var length = value.Length();
                             if (!float.IsFinite(length) || length < 1E-8f)
                                 throw new InvalidDataException("An animation rotation has no valid quaternion.");
@@ -144,7 +153,8 @@ internal sealed class GltfAnimation
 
                     duration = Math.Max(duration, times[^1]);
                     var original = ReadOriginal(channel, output, path, interpolation == "STEP", times);
-                    channels.Add(new Channel(node, path, interpolation == "STEP", output, times, values, original?.Accessor, original?.Values));
+                    channels.Add(new Channel(node, path, interpolation == "STEP", output, times, values, original?.Accessor, original?.Values)
+                        { RotationInputs = inputs });
                 }
                 if (channels.Count == 0 || duration <= 0) throw new InvalidDataException("This clip has no playable duration.");
                 return new Clip(name, duration, channels.ToArray());

@@ -2,7 +2,6 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
-using System.Windows.Media.Media3D;
 using System.Windows.Shapes;
 
 namespace SlySdk.Native;
@@ -42,11 +41,33 @@ internal partial class QuickStartWindow
                 Requirements.Text = T("Het voorbeeld tekent een menu en leest knoppen. Je geeft nu geen toestemming.",
                     "This example draws a menu and reads buttons. No permissions are granted here.");
                 break;
-            case QuickGoal.Vehicle:
-                Preview.Content = VehiclePreview();
-                PreviewNote.Text = "Canal Coupe";
-                Next.Text = T("Selecteer de auto en kies ‘Model bewerken’. Met F5 open je de testwereld.",
-                    "Select the car and choose Edit model. Press F5 to open Test World.");
+            case QuickGoal.Blank:
+                Preview.Content = SetupSummary(T("Lege scène", "Empty scene"),
+                    T("Modellen en texturen", "Models and textures"),
+                    T("Scripts en levelwijzigingen", "Scripts and level edits"));
+                PreviewNote.Text = T("Nieuw .slyn-project", "New .slyn project");
+                Next.Text = T("Open je scène, voeg je eerste object toe of kies een level om aan te passen.",
+                    "Open your scene, add your first object or choose a level to edit.");
+                break;
+            case QuickGoal.Shader:
+                var multipass = ShaderKind switch
+                {
+                    QuickVariant.Cinema => T("Filmisch v2", "Cinematic v2"),
+                    QuickVariant.StudioV2 => "Studio Look v2",
+                    QuickVariant.LunaV2 => "Luna Notte v2",
+                    _ => null
+                };
+                Preview.Content = SetupSummary("src/screen.vert", "src/common.glsl", "src/post.frag",
+                    multipass != null ? "src/pipeline.json" : "");
+                PreviewNote.Text = multipass ?? (ShaderKind == QuickVariant.Neutral
+                    ? T("Neutraal beeld", "Unchanged image") : "Studio Look v1");
+                Next.Text = multipass != null
+                    ? T("Stel de effecten in de v2-inspector af. Ctrl+Enter controleert je shader.",
+                        "Adjust the effects in the v2 inspector. Ctrl+Enter checks your shader.")
+                    : T("Open post.frag, pas de kleur aan en controleer je shader met Ctrl+Enter.",
+                        "Edit the colour in post.frag and check your shader with Ctrl+Enter.");
+                Requirements.Text = T("F5 gebruikt een testprofiel. Je actieve shader in SafeHouse blijft behouden.",
+                    "F5 uses a test profile. Your active shader in SafeHouse stays unchanged.");
                 break;
         }
     }
@@ -154,28 +175,14 @@ internal partial class QuickStartWindow
         return new Viewbox { Child = canvas };
     }
 
-    // Render only the bundled, editable vehicle. No game, Blender process or world DLL is needed.
-    private static FrameworkElement VehiclePreview()
+    private FrameworkElement SetupSummary(params string[] descriptions)
     {
-        using var sample = typeof(MainWindow).Assembly.GetManifestResourceStream("SlySdk.VehicleSample.CanalCoupe.json")
-            ?? throw new InvalidDataException("Canal Coupe");
-        using var data = new MemoryStream();
-        sample.CopyTo(data);
-        var model = ModelBuilderDocument.Read(data.ToArray());
-        var scene = new Model3DGroup();
-        foreach (var part in model.Parts)
-        {
-            var material = new DiffuseMaterial(new SolidColorBrush(ModelBuilderDocument.ReadColor(part.Hex)));
-            scene.Children.Add(new GeometryModel3D(ModelBuilderDocument.Mesh(part).Geometry, material) { BackMaterial = material });
-        }
-        var bounds = scene.Bounds;
-        var center = bounds.Location + (Vector3D)bounds.Size * .5;
-        var distance = ((Vector3D)bounds.Size).Length;
-        var eye = new Vector3D(1,.65,1.3) * distance;
-        scene.Children.Add(new AmbientLight(Color.FromRgb(140,145,160)));
-        scene.Children.Add(new DirectionalLight(Colors.White, new(-1,-2,-1)));
-        var viewport = new Viewport3D { Camera = new OrthographicCamera(center + eye, -eye, new(0,1,0), distance * 1.25) };
-        viewport.Children.Add(new ModelVisual3D { Content = scene });
-        return new Viewbox { Child = new Grid { Width = 300, Height = 170, Children = { viewport } } };
+        var items = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new(10) };
+        foreach (var text in descriptions.Where(d => d.Length > 0))
+            items.Children.Add(new TextBlock {
+                Text = text, Margin = new(0,4,0,4), TextWrapping = TextWrapping.Wrap,
+                Foreground = (Brush)FindResource(text == descriptions[0] ? "AccentHover" : "Text")
+            });
+        return new Viewbox { StretchDirection=StretchDirection.DownOnly, HorizontalAlignment=HorizontalAlignment.Left, Child=items };
     }
 }

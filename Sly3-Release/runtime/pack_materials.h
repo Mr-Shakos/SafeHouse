@@ -14,6 +14,7 @@
 #undef STB_IMAGE_STATIC
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <memory>
 #include <unordered_map>
 
@@ -30,6 +31,9 @@ struct MaterialSet {
     Json definitions;
     std::unordered_map<unsigned,Surface> byTexture;
     std::unordered_map<unsigned,std::string> trace;
+    // Independent of the match trace. An ineligible or culled pass must not
+    // consume the first queued Shader Studio command for this binding.
+    std::unordered_map<unsigned,std::string> studioTrace;
     std::map<std::string,Surface> atlases;
     size_t resident=0;
     void configure(const fs::path& pack) {
@@ -37,6 +41,8 @@ struct MaterialSet {
         definitions.clear();
         directory=pack/"Materials";
         if (pack.empty() || !plain(pack/"Materials.json",false)) return;
+        if (std::getenv("SLY3_STUDIO_MATERIAL_TRACE"))
+            std::printf("resource-packs: studio-v2-trace enabled\n");
         try {
             auto parsed=Json::parse(read(pack/"Materials.json",4*1024*1024),
                 [](int depth,auto,auto&){ require(depth<6,"Nested material");return true;});
@@ -53,6 +59,7 @@ struct MaterialSet {
         atlases.clear();
         byTexture.clear();
         trace.clear();
+        studioTrace.clear();
         resident=0;
     }
     Surface atlas(const std::string& id) {
@@ -82,13 +89,19 @@ struct MaterialSet {
     void forget(unsigned tex) {
         byTexture.erase(tex);
         trace.erase(tex);
+        studioTrace.erase(tex);
     }
     void replace(unsigned original,unsigned replacement) {
         auto prior=byTexture.extract(original);
         auto name=trace.extract(original);
+        auto tag=studioTrace.extract(original);
         if(!prior || (prior.mapped().atlas && !prior.mapped().layered) ||
            !FTextureIsPackSurface(replacement)) return;
         prior.key()=replacement;
+        if(tag && prior.mapped().layered) {
+            tag.key()=replacement;
+            studioTrace.insert(std::move(tag));
+        }
         byTexture.insert(std::move(prior));
         if(name) {
             name.key()=replacement;
@@ -153,6 +166,10 @@ struct MaterialSet {
             s.heightScale=scale;
             byTexture[tex]=s;
             if(std::getenv("SLY2N_MATERIALS")) trace[tex]=name;
+            if(std::getenv("SLY3_STUDIO_MATERIAL_TRACE")) {
+                if(s.atlas && (s.layered || !replacement)) studioTrace[tex]=name;
+                else studioTrace.erase(tex);
+            }
         } catch(const std::exception& e) {
             std::fprintf(stderr,"resource-packs: %s ignored, %.160s\n",name.c_str(),e.what());
         }

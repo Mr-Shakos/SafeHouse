@@ -95,7 +95,7 @@ public:
 #endif
         if (!mod.description.empty()) {
             gap(4);
-            textWrapped(mod.description.c_str(), fonts().body, color::text);
+            modDescription(mod.description, color::text);
         }
         if (!fits) caption(tr("This mod is for another region of the game."), color::warning);
         if (mod.replaces) caption(tr("This replaces the installed version of this mod."), color::warning);

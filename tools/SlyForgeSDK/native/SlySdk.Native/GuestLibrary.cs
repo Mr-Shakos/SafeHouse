@@ -78,6 +78,23 @@ internal static partial class GuestLibrary
             Regular(Path.Combine(bin,"SafeHouse.exe")) && Regular(Path.Combine(bin,"Sly3-Release.exe")) ? dir : null;
     }
 
+#if SLYFORGE_DESKTOP_GLSL
+    // A copy from Studio must never bypass package review. Apply the same
+    // path, alias and junction checks as import, without opening the library.
+    internal static bool OutsideModLibrary(string file, HashSet<string> roots)
+    {
+        for (var dir = Path.GetDirectoryName(LocalPath(file)); dir != null; dir = Path.GetDirectoryName(dir))
+        {
+            if (roots.Contains(dir) || PortableProfileRoot(dir) != null) return false;
+            // An installed library can outlive the Studio session that selected it.
+            if (Directory.Exists(Path.Combine(dir, ".slyforge")) &&
+                (Directory.Exists(Path.Combine(dir, "Packages")) || File.Exists(Path.Combine(dir, ".slyforge", "library.lock"))))
+                return false;
+        }
+        return true;
+    }
+#endif
+
     private static string Root(string modsRoot)
     {
         var root=LocalPath(modsRoot);
@@ -192,7 +209,8 @@ internal static partial class GuestLibrary
 
     // Keep an exact allowance for replacing this package or its approval. A
     // failed size check must leave the current installation and grant intact.
-    private static Info[] Installed(string root,out LegacyFiles legacy,out int available,string? incoming=null,Info? candidate=null)
+    private static Info[] Installed(string root,out LegacyFiles legacy,out int available,string? incoming=null,Info? candidate=null,
+        Action<string,JsonObject>? classic=null)
     {
         legacy=new LegacyFiles(root);
         available=MaxLibraryMetadata;
@@ -218,6 +236,7 @@ internal static partial class GuestLibrary
                     continue;
                 }
                 legacy.Add(folder,manifest);
+                classic?.Invoke(Path.GetFileName(folder),manifest);
                 continue;
             }
             CheckId(id);
@@ -234,9 +253,11 @@ internal static partial class GuestLibrary
         return result.ToArray();
     }
 
-    internal static Info[] List(string modsRoot)
+    internal static Info[] List(string modsRoot) => List(modsRoot, null);
+
+    private static Info[] List(string modsRoot, Action<string,JsonObject>? classic)
     {
-        var entries=Installed(Root(modsRoot),out var legacy,out _);
+        var entries=Installed(Root(modsRoot),out var legacy,out _,classic:classic);
         return entries.Select(new Assessment(entries,legacy).Review).ToArray();
     }
 

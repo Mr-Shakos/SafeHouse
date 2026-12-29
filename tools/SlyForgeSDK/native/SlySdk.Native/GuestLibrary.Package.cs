@@ -476,6 +476,7 @@ internal static partial class GuestLibrary
         using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(10));
         GuestBuild.Run(tools.Validator,GuestWorkspace.Kit,GuestBuild.ValidatorFlags(info),timeout.Token,files[GuestBuild.Module])
             .GetAwaiter().GetResult();
+        GuestModuleReport.CheckShaderPipeline(files[GuestBuild.Module], info);
         // Mirror native discovery. Even a shutdown-only text import needs
         // the singleton HUD slot. A manifest permission alone proves nothing.
         if(info.UiDraw) {

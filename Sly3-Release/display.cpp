@@ -14,6 +14,10 @@
 
 #include "../platform/sly3_settings.h"
 #include "graphics_quality.h"
+#include "scene_resolution.h"
+#if CANE_VULKAN
+#include "../platform/vulkan/gl_vulkan.h"
+#endif
 #ifdef _WIN32
 #include "mod_shader_options.h"
 #endif
@@ -215,6 +219,12 @@ bool FLoadDisplaySettings(const std::filesystem::path& userDir, std::string* pme
     st::Sly3Settings s;
     std::vector<std::string> invalid;
     const st::Sly2Load result = st::loadSly3(userDir, s, &invalid);
+    sly3::quality::trialRunning = result == st::Sly2Load::Ok &&
+        sly3::quality::consumeTrial(s, [&](const st::Sly3Settings& permanent) {
+            return st::saveSly3(userDir, permanent);
+        });
+    if (sly3::quality::trialRunning)
+        std::printf("quality: one start only, previous graphics settings retained\n");
 #ifdef _WIN32
     slyforge::shaderOptions = slyforge::shader_ini::read(s.unknown);
     if (result == st::Sly2Load::Missing || result == st::Sly2Load::Migrated)
@@ -271,13 +281,18 @@ bool FSaveDisplaySettings(const std::filesystem::path& userDir)
     st::Sly3Settings s;
     if (st::loadSly3(userDir, s) == st::Sly2Load::Unreadable) return false;
     namespace q = sly3::quality;
-    const auto original = q::Display::capture(s.system, s.upscale);
+    const auto original = q::Profile::capture(s);
     ToSettings(s.system);
     ToGameOptions(s.game);
     ToVrOptions(s.vr);
     ToUpscaleOptions(s.upscale);
-    if (q::active != q::Mode::Custom) original.apply(s.system, s.upscale);
-    if (q::selectionChanged) s.unknown.set(q::section, q::key, q::names[int(q::requested)]);
+    if (q::trialRunning) {
+        // Other changes (e.g. audio) can still be saved during a preview.
+        original.applyNative(s);
+    } else {
+        if (q::active != q::Mode::Custom) original.display.apply(s.system, s.upscale);
+        if (q::selectionChanged) s.unknown.set(q::section, q::key, q::names[int(q::requested)]);
+    }
     s.outlineThickness = g_display.outlineThickness;
     s.hudPlacement = g_display.hudPlacement;
 #ifdef _WIN32
@@ -322,6 +337,91 @@ float DxHudPlacement()
     return std::max(0.0f, 320.0f * (rBox * 0.75f - 1.0f));
 }
 
+namespace {
+namespace res = sly3::resolution;
+
+unsigned SceneSampleMask()
+{
+#ifdef __SWITCH__
+    return 0;
+#else
+    GLint maximum = 0;
+    glGetIntegerv(GL_MAX_SAMPLES, &maximum);
+    unsigned mask = res::sampleRange(maximum);
+#if !defined(__APPLE__) && defined(glGetInternalformativ) && defined(GL_NUM_SAMPLE_COUNTS)
+    // GL_MAX_SAMPLES is only an upper bound. Some drivers silently round 2x
+    // up to 4x on one format. Require a common, exact count for both.
+#if defined(__ANDROID__)
+    // Never guess a supported count when an ES implementation lacks the query.
+    if (!glGetInternalformativ) return 0;
+#endif
+    if (mask && glGetInternalformativ) {
+        for (GLenum format : {GL_RGBA8, GL_DEPTH32F_STENCIL8}) {
+            GLint count = 0, values[32]{};
+            glGetInternalformativ(GL_RENDERBUFFER, format, GL_NUM_SAMPLE_COUNTS, 1, &count);
+            if (count < 1 || count > 32) return 0;
+            glGetInternalformativ(GL_RENDERBUFFER, format, GL_SAMPLES, count, values);
+            unsigned exact = 0;
+            for (int i = 0; i < count; ++i) {
+                const int n = values[i];
+                if (n == 2 || n == 4 || n == 8 || n == 16) exact |= unsigned(n);
+            }
+            mask &= exact;
+        }
+    }
+#endif
+    return mask;
+#endif
+}
+
+res::Limits SceneLimits()
+{
+    res::Limits limits{{16384, 16384}};
+    bool known = false;
+    unsigned freeMiB = 0;
+    std::uint64_t heap = 0;
+#if CANE_VULKAN
+    if (FRendererVulkan()) {
+        const auto vk = CaneVk::QuerySceneLimits();
+        limits.maximum = {int(vk.width), int(vk.height)};
+        limits.sampleMask = vk.samples;
+        known = vk.budgetKnown;
+        freeMiB = unsigned(std::min<std::uint64_t>(vk.freeBytes / res::mib, 0xffffffffu));
+        heap = vk.heap;
+    } else
+#endif
+    {
+        GLint texture = 0, buffer = 0;
+        glGetIntegerv(GL_MAX_TEXTURE_SIZE, &texture);
+        glGetIntegerv(GL_MAX_RENDERBUFFER_SIZE, &buffer);
+        const int edge = texture && buffer ? std::min(texture, buffer) : std::max(texture, buffer);
+        if (edge > 0) limits.maximum = {edge, edge};
+#if !defined(__SWITCH__) && !defined(__APPLE__)
+        GLint viewport[2]{};
+        glGetIntegerv(GL_MAX_VIEWPORT_DIMS, viewport);
+        if (viewport[0] > 0 && viewport[1] > 0)
+            limits.maximum = {std::min(limits.maximum.w, viewport[0]), std::min(limits.maximum.h, viewport[1])};
+#endif
+        limits.sampleMask = SceneSampleMask();
+    }
+#ifdef _WIN32
+    if (!known) {
+        // The existing DXGI probe declines ambiguous multi-adapter systems.
+        const auto gpu = sly3::quality::detail::checkBudget({});
+        known = gpu.budgetKnown;
+        freeMiB = gpu.freeMiB;
+    }
+#endif
+#if defined(__SWITCH__) || defined(__ANDROID__) || defined(CANE_IOS)
+    constexpr bool mobile = true;
+#else
+    constexpr bool mobile = false;
+#endif
+    limits.bytes = res::budget(mobile, known, freeMiB, heap);
+    return limits;
+}
+} // namespace
+
 void LayoutDisplay(int outputWidth, int outputHeight)
 {
     vr::FPanelSize(&outputWidth, &outputHeight);   // (VR: the headset's screen, not the window)
@@ -348,51 +448,96 @@ void LayoutDisplay(int outputWidth, int outputHeight)
     d.presentHeight = dy;
     d.presentX = (d.outputWidth - dx) / 2;
     d.presentY = (d.outputHeight - dy) / 2;
-    int dxRender = dx, dyRender = dy;
+    const res::Size picture{dx, dy};
+    res::Size fsrSize{};
     if (d.fUpscale && g_gl.window && fsr::FAvailable())
-        fsr::RenderSizeForPreset(d.upscalePreset, dx, dy, &dxRender, &dyRender);   // (gl.h BeginNativeUi scales it up)
-    else if (d.internalHeight > 0)
-    {
-        dyRender = sly3::quality::active == sly3::quality::Mode::Custom
-            ? d.internalHeight : std::min(d.internalHeight, dy);
+        fsr::RenderSizeForPreset(d.upscalePreset, dx, dy, &fsrSize.w, &fsrSize.h);
+    const bool flat = !vr::FActive() && !vr::FRequested();
+    const int percent = sly3::quality::limits.scale;
+    bool ceiling = sly3::quality::active != sly3::quality::Mode::Custom;
 #if defined(__SWITCH2__)
-        // (at 120 fps, at most the picture's height; the setting applies again at 60)
-        if (d.frameRate > 60) dyRender = std::min(dyRender, dy);
+    if (d.frameRate > 60) ceiling = true;
 #endif
-        dxRender = std::max(1, int(std::lround(double(dyRender) * double(dx) / double(dy))));
-    }
-    d.renderWidth = dxRender;
-    d.renderHeight = dyRender;
+    auto wanted = res::choose(picture, percent, flat, d.fUpscale, fsrSize, d.internalHeight, ceiling);
+#ifdef __SWITCH__
+    // Keep the handheld/dock and 120 Hz limits of the fixed-height selector.
+#if defined(__SWITCH2__)
+    const int heightLimit = d.frameRate > 60 ? std::min(2160, dy) : 2160;
+#else
+    const int heightLimit = 1080;
+#endif
+    if (wanted.h > heightLimit) wanted = res::multiply(wanted, double(heightLimit) / wanted.h);
+#endif
+    d.renderWidth = wanted.w;
+    d.renderHeight = wanted.h;
     // The 2D canvas (the PS2 frame at 4:3) centred in the picture.
     const float rCanvas = 4.0f / 3.0f;
     d.uiScale = rAspect > rCanvas ? glm::vec2(rCanvas / rAspect, 1.0f) : glm::vec2(1.0f, rAspect / rCanvas);
     d.uiOffset = glm::vec2(0.0f);
     if (g_gl.window)
     {
-        int msaa = d.msaaSamples > 1 ? d.msaaSamples : 0;
-        if (msaa)
-        {
-            GLint cmax = 0;
-            glGetIntegerv(GL_MAX_SAMPLES, &cmax);
-            msaa = std::min(msaa, int(cmax));
-            if (msaa < 2) msaa = 0;
+        g_gl.EndNativeUi();
+        const auto limits = SceneLimits();
+        d.msaaMask = limits.sampleMask;
+        const auto oldWidth = g_gl.renderWidth, oldHeight = g_gl.renderHeight;
+        const auto oldSamples = g_gl.msaa;
+        const bool oldNative = d.nativeHud;
+        const bool oldFsr = d.fsrActive;
+        bool changed = false;
+        int attempts = 0;
+
+        // A legacy fixed height keeps its original presentation. A percentage
+        // or FSR always composes at picture resolution, including downsampling.
+        const bool separate = flat && (res::valid(fsrSize) || (!d.fUpscale && d.internalHeight <= 0))
+                              && res::fits(picture, limits.maximum);
+        auto select = [&](res::Size size, int samples, bool allowNative) {
+            auto target = res::plan(size, samples, limits);
+            if (allowNative && !res::same(target.size, picture)) {
+                // UI colour + depth/stencil, plus the single FSR intermediate.
+                const auto reserve = res::pixels(picture) * (res::valid(fsrSize) ? 16u : 12u);
+                target = res::plan(size, samples, limits, reserve);
+            }
+            while (res::valid(target.size)) {
+                const bool ui = allowNative && !res::same(target.size, picture);
+                ++attempts;
+                if (g_gl.TryFramebuffers(target.size.w, target.size.h, target.samples,
+                                         ui ? dx : 0, ui ? dy : 0)) {
+                    d.nativeHud = ui;
+                    d.fsrActive = ui && res::same(target.size, fsrSize) &&
+                                  target.size.w < dx && target.size.h < dy;
+                    return true;
+                }
+                target = res::retry(target, picture, limits.sampleMask);
+            }
+            return false;
+        };
+        if (!select(wanted, d.msaaSamples, separate) &&
+            (!separate || !select(picture, 0, false))) {
+            // Previous scene still owns complete attachments. A first-start
+            // failure without any working target is reported by GL::FInit.
+            d.nativeHud = d.fsrActive = false;
+            std::fprintf(stderr, "display: no new scene fits, retaining %dx%d\n", oldWidth, oldHeight);
         }
-        const bool resized = dxRender != g_gl.renderWidth || dyRender != g_gl.renderHeight || msaa != g_gl.msaa || !g_gl.fbo;
-        if (resized)
-        {
-            g_gl.msaa = msaa;
-            g_gl.CreateFramebuffers(dxRender, dyRender);
-        }
-        // Native resolution can reuse the window's initial framebuffer.
+        d.renderWidth = g_gl.renderWidth;
+        d.renderHeight = g_gl.renderHeight;
+        d.effectiveMsaa = g_gl.msaa;
+        changed = oldWidth != d.renderWidth || oldHeight != d.renderHeight || oldSamples != d.effectiveMsaa ||
+                  oldNative != d.nativeHud || oldFsr != d.fsrActive;
+        const bool fallback = attempts != 1 || !res::same(wanted, {d.renderWidth, d.renderHeight}) ||
+                              d.effectiveMsaa != (d.msaaSamples > 1 ? d.msaaSamples : 0);
         static const bool traceQuality = std::getenv("SLY3_QUALITY_TRACE") != nullptr;
-        if (traceQuality)
+        if (traceQuality || fallback)
         {
             static int previous = -1;
             const int mode = int(sly3::quality::active);
-            if (resized || previous != mode)
+            if (changed || previous != mode || fallback) {
                 std::printf("quality: output=%dx%d scene=%dx%d msaa=%d fsr=%d distance=%.2f long=%d fast=%d\n",
-                            dx, dy, g_gl.renderWidth, g_gl.renderHeight, g_gl.msaa, int(d.fUpscale && fsr::FAvailable()),
+                            dx, dy, d.renderWidth, d.renderHeight, d.effectiveMsaa, int(d.fsrActive),
                             double(d.drawDistance), int(d.fLongShadows), int(d.fFastShadows));
+                std::printf("quality: scale=%d wanted=%dx%d requested-msaa=%d supported-mask=%u native-hud=%d "
+                            "budget-mib=%u fallback=%d attempts=%d\n", percent, wanted.w, wanted.h, d.msaaSamples,
+                            d.msaaMask, int(d.nativeHud), unsigned(limits.bytes / res::mib), int(fallback), attempts);
+            }
             previous = mode;
         }
     }

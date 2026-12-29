@@ -38,6 +38,7 @@
 #include "disc.h"
 #include "display.h"
 #include "graphics_quality.h"
+#include "scene_resolution.h"
 #include "frontend.h"
 #include "gl.h"
 #include "fsr.h"
@@ -58,6 +59,9 @@
 #include "modsave.h"
 #ifdef _WIN32
 #include "mod_shader_options.h"
+#endif
+#if defined(_WIN32) && defined(SLY_RUNTIME_BEHAVIOR)
+#include "shader_pause_page.h"
 #endif
 
 #include <GLFW/glfw3.h>
@@ -169,6 +173,9 @@ enum NATIVEID : int
     NID_HudPlacement,
     NID_ShaderPage, NID_ShaderFirst,
     NID_GraphicsPreset = NID_Base + 0x3000,
+#if defined(_WIN32) && defined(SLY_RUNTIME_BEHAVIOR)
+    NID_ShaderStudio,
+#endif
     NID_LanguageFirst = NID_Base + 0x4000,  // custom languages
 };
 constexpr uint32_t PFN_NativeDisplay = 0xFFFF0001;   // (a native select function)
@@ -179,6 +186,9 @@ constexpr uint32_t PFN_NativeControlsPage = 0xFFFF0005;
 constexpr uint32_t PFN_NativeKeyboardPage = 0xFFFF0006;
 #ifdef _WIN32
 constexpr uint32_t PFN_ShaderPage = 0xFFFF0024, PFN_ShaderOption = 0xFFFF0025;
+#endif
+#if defined(_WIN32) && defined(SLY_RUNTIME_BEHAVIOR)
+constexpr uint32_t PFN_ShaderStudio = 0xFFFF0026;
 #endif
 constexpr uint32_t PFN_NativeKey = 0xFFFF0007;           // (a key row: the next key pressed binds)
 constexpr uint32_t PFN_NativeLanguage = 0xFFFF0008;
@@ -231,6 +241,9 @@ struct PAGE
     int fReplaced = 0;           // +0x0C (a yes / no page: Triangle goes back through state 3)
     int isel = 0;                // +0x14
     uint32_t vaAnim = 0;         // +0x18 the animations (9 words)
+#if defined(_WIN32) && defined(SLY_RUNTIME_BEHAVIOR)
+    slyforge::studio_page::Panel studio;
+#endif
 };
 struct MENU
 {
@@ -577,6 +590,9 @@ void StepShaderOption(int id, int direction, bool wrap)
 std::string StrNative(int id)
 {
     if (id >= NID_LanguageFirst) return StrLangStoreDisplayName(id - NID_LanguageFirst);
+#if defined(_WIN32) && defined(SLY_RUNTIME_BEHAVIOR)
+    if (id == NID_ShaderStudio) return slyforge::studio_page::plain(slyforge::live::title(0));
+#endif
 #ifdef _WIN32
     if (id == NID_ShaderPage) return StrPort(PTX_ShaderPage);
     if (id == NID_ShaderReset) return StrPort(PTX_ShaderReset);
@@ -614,11 +630,20 @@ std::string StrNative(int id)
         return StrPortValue(PTX_AspectRatio, i == 0 ? StrPort(PTX_FitToScreen) : std::string(asz[i]));
     }
     case NID_Resolution:
-        std::snprintf(ach, sizeof(ach), g_display.internalHeight == 0 ? " (%d x %d)" : "%d x %d", g_display.renderWidth, g_display.renderHeight);
-        return StrPortValue(PTX_Resolution, g_display.internalHeight == 0 ? StrPort(PTX_Native) + ach : std::string(ach));
+    {
+        const auto& d = g_display;
+        const bool native = d.renderWidth == d.presentWidth && d.renderHeight == d.presentHeight &&
+                            d.internalHeight == 0;
+        std::snprintf(ach, sizeof(ach), native ? " (%d x %d)" : "%d x %d", d.renderWidth, d.renderHeight);
+        return StrPortValue(PTX_Resolution, native ? StrPort(PTX_Native) + ach : std::string(ach));
+    }
     case NID_Msaa:
-        if (g_display.msaaSamples > 1) std::snprintf(ach, sizeof(ach), "%dx", g_display.msaaSamples);
-        return StrToGameText("MSAA") + StrPort(PTX_Sep) + (g_display.msaaSamples > 1 ? std::string(ach) : StrPort(PTX_Off));
+    {
+        const int cap = g_display.msaaSamples, actual = g_display.effectiveMsaa;
+        const auto value = [](int n) { return n > 1 ? std::to_string(n) + "x" : StrPort(PTX_Off); };
+        const auto applied = cap > 1 && actual != cap ? " > " + value(actual) : std::string();
+        return StrToGameText("MSAA") + StrPort(PTX_Sep) + value(cap) + applied;
+    }
     case NID_FrameRate:
         if (g_display.frameRate >= DISP_FRAMERATE_UNCAPPED) return StrPortValue(PTX_FrameRate, StrPort(PTX_Uncapped));
         std::snprintf(ach, sizeof(ach), "%d FPS", g_display.frameRate);
@@ -827,9 +852,11 @@ void CycleNative(MENUENT& e)
     }
     case NID_Msaa:
     {
-        static const int an[] = {0, 2, 4, 8};
-        const int* p = std::find(std::begin(an), std::end(an), g_display.msaaSamples > 1 ? g_display.msaaSamples : 0);
-        g_display.msaaSamples = (p == std::end(an) || p + 1 == std::end(an)) ? an[0] : p[1];
+        int direction = 0;
+#if defined(_WIN32) && defined(SLY_RUNTIME_BEHAVIOR)
+        direction = e.n;
+#endif
+        g_display.msaaSamples = sly3::resolution::nextSample(g_display.msaaSamples, direction, g_display.msaaMask);
         break;
     }
     case NID_FrameRate:
@@ -1225,6 +1252,13 @@ std::vector<MENUENT> AentPause()
     ex.id = NID_ExitToDesktop;
     ex.pfnSelect = PFN_NativeExit;
     a.insert(a.begin() + std::min<std::ptrdiff_t>(3, std::ptrdiff_t(a.size())), ex);
+#if defined(_WIN32) && defined(SLY_RUNTIME_BEHAVIOR)
+    if (slyforge::live::available() && slyforge::live::count(0) > 0)
+    {
+        const auto options = std::find_if(a.begin(), a.end(), [](const MENUENT& row) { return row.id == m3::TX_OPTIONS; });
+        a.insert(options, MENUENT{NID_ShaderStudio, PFN_ShaderStudio});
+    }
+#endif
     if (std::getenv("SLY3_MENULOG"))
     {
         std::printf("menu: pause entries");
@@ -1471,6 +1505,15 @@ void InitEntries(PAGE& pg)
         }
 }
 
+#ifdef _WIN32
+void OpenShaderOptions()
+{
+    std::vector<MENUENT> rows;
+    for (int id = NID_ShaderFirst; id <= NID_ShaderReset; ++id) rows.push_back({id, PFN_ShaderOption});
+    ReplacePage(std::move(rows), 0);
+}
+#endif
+
 // an entry's select function (+0x04) by its original address
 void SelectEntry(MENUENT& e)
 {
@@ -1628,15 +1671,14 @@ void SelectEntry(MENUENT& e)
     case PFN_NativeKeyboardPage: ReplacePage(AentKeyboard(), 0); e.grf |= 2; break;
     case PFN_NativeInvertPage: ReplacePage(AentInvert(), VA_NativeInvertPage); e.grf |= 2; break;
     case PFN_NativeDisplayPage: ReplacePage(AentDisplayOptions(), 0); e.grf |= 2; break;
-#ifdef _WIN32
-    case PFN_ShaderPage:
-    {
-        std::vector<MENUENT> rows;
-        for (int id = NID_ShaderFirst; id <= NID_ShaderReset; ++id) rows.push_back({id, PFN_ShaderOption});
-        ReplacePage(std::move(rows), 0);
+#if defined(_WIN32) && defined(SLY_RUNTIME_BEHAVIOR)
+    case PFN_ShaderStudio:
+        if (PAGE* pg = PpageCur(); pg && slyforge::live::available()) pg->studio.enter(0);
         e.grf |= 2;
         break;
-    }
+#endif
+#ifdef _WIN32
+    case PFN_ShaderPage: OpenShaderOptions(); e.grf |= 2; break;
     case PFN_ShaderOption: StepShaderOption(e.id, 1, true); e.grf |= 2; break;
 #endif
     case PFN_NativeKey:
@@ -1834,6 +1876,14 @@ void OpenLanguageMenu(SW* psw)
 
 bool FCardSettled() { return FCardSettled3(); }
 
+#if defined(_WIN32) && defined(SLY_RUNTIME_BEHAVIOR)
+void DrawShaderStudioOverlay(int width, int height)
+{
+    if (!s_menu.fShown || FCardMessageShown3() || FRemapPageOpen() || s_menu.state == 8) return;
+    if (PAGE* pg = PpageCur(); pg && pg->studio.open()) pg->studio.draw(width, height);
+}
+#endif
+
 // orig3 0x001D3288
 void UpdateMenu(SW* psw)
 {
@@ -1932,6 +1982,28 @@ void UpdateMenu(SW* psw)
         return;
     case 7:
     {
+#if defined(_WIN32) && defined(SLY_RUNTIME_BEHAVIOR)
+        if (pe->studio.open())
+        {
+            namespace ui = slyforge::studio_page;
+            const auto request = pe->studio.update();
+            if (request.child == ui::ModShaders) OpenShaderOptions();
+            else if (request.child == ui::Display) ReplacePage(AentDisplayOptions(), 0);
+            else if (request.child == ui::Msaa)
+            {
+                MENUENT msaa{NID_Msaa, PFN_NativeDisplay, request.direction};
+                CycleNative(msaa);
+            }
+            return;
+        }
+        // Escape and Start also step back through native pages opened from Studio.
+        if (s_menu.depth > 1 && s_menu.apage[1].studio.open() && GrfbtnTakePressed(0x800))
+        {
+            ClearJoySteps();
+            confirm();
+            return;
+        }
+#endif
         const uint32_t grf = GrfbtnTakePressed(0x800 | BtnMenuBack() | BtnMenuConfirm() | BtnMenuErase() | (FDataAccess() ? 0xC : 0));
         if (grf & 0x800) { CloseMenu(); return; }
         if (grf & BtnMenuBack()) { confirm(); return; }

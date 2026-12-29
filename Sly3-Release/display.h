@@ -95,6 +95,9 @@ struct DISPLAY
     int outputWidth = 1, outputHeight = 1;          // the window's framebuffer
     int presentX = 0, presentY = 0, presentWidth = 1, presentHeight = 1;   // the picture in it
     int renderWidth = 1, renderHeight = 1;          // the scene target
+    unsigned msaaMask = 0;                         // device-supported counts (2 | 4 | 8 | 16)
+    int effectiveMsaa = 0;                         // applied count, regardless of the stored preference
+    bool nativeHud = false, fsrActive = false;     // separate native composition target, FSR actually selected
     float rAspectPicture = 4.0f / 3.0f;
     // The 2D canvas in the picture: NDC = canvas NDC x scale + offset.
     glm::vec2 uiScale{1.0f}, uiOffset{0.0f};

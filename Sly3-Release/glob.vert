@@ -32,6 +32,7 @@ precise gl_Position;
 #define vSfLayout gsSfLayout
 #define vSfColor gsSfColor
 #define vSfParams gsSfParams
+#define vSfDistance gsSfDistance
 #define vSfNormal gsSfNormal
 #define vSfEye gsSfEye
 #endif
@@ -207,6 +208,7 @@ noperspective out float vFog;
 flat out vec4 vSfLayout;
 flat out vec4 vSfColor;
 flat out vec4 vSfParams;
+flat out uint vSfDistance;
 out vec3 vSfNormal;
 out vec3 vSfEye;
 #endif
@@ -268,15 +270,16 @@ void main()
     }
     gl_Position = matWorldToClip * posWorld;
 #ifdef SLY_MATERIAL
-    // Rigid guest parts and opt-in resource materials. High bits store
-    // height in repeat units. Legacy materials keep their native layout.
+    // See graphics_material.h. Keep the 16-bit height separate from the
+    // distance field so even maximum fade cannot change the colour pass.
     vSfLayout = vec4(0.0);
     if ((recBone.w & 1u) != 0u)
     {
         vSfLayout = REC_SPECPOS(irec);
         vSfColor = REC_SPEC0(irec);
         vSfParams = REC_SPEC1(irec);
-        vSfParams.z = float(icolor) + float(recBone.w >> 1u) / 65536.0;
+        vSfParams.z = float(icolor) + float((recBone.w >> 1u) & 65535u) / 65536.0;
+        vSfDistance = recBone.w >> 17u;
         vSfNormal = mat3(REC_MODEL(irec)) * aNormal;
         vSfEye = posCamera - posWorld.xyz;
     }

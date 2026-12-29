@@ -215,6 +215,9 @@ struct PSYS
     // (Sly 3's particle effects, pe.cpp: a PE stream (orig3 0x200868) is this particle system; drawn once per matrix of
     // amatPe (0x201390's instances: a kind-2 effect's clones), none: untransformed; fPeHidden: not drawn)
     bool fPe = false, fPeHidden = false;
+#if defined(_WIN32) && defined(SLY_RUNTIME_BEHAVIOR)
+    bool cameraBox = false;
+#endif
     float sPeCull = 0.0f;              // (Sly 3 PE: the effect's radius, the draw's camera test; 0: none)
     bool fPeDepthPrepass = false;      // (Sly 3 PE option 588, the shape's +0x18: 0x201390's passes 0xC then 0xD)
     std::vector<glm::mat4> amatPe;
@@ -2598,6 +2601,10 @@ void WrapPepsysInBox(PEPSYS* ph, const glm::mat4& mat, const glm::vec3& lo, cons
 {
     PSYS* pp = reinterpret_cast<PSYS*>(ph);
     if (!pp) return;
+#if defined(_WIN32) && defined(SLY_RUNTIME_BEHAVIOR)
+    // Only PE kind 3 with camera-relative wrapping reaches this path.
+    pp->cameraBox = true;
+#endif
     const glm::mat4 inv = glm::inverse(mat);
     const glm::vec3 d = hi - lo;
     for (auto& pb : pp->ablk)
@@ -3049,6 +3056,47 @@ void StepParticles(SW* psw, int cframe, float dt)
 
 void DrawParticles(const glm::mat4& matWorldToClip, const glm::vec3& posCamera, float aspect, const glm::mat4* pmatView1,
                    const glm::vec3* pposView1, bool fStencilOff)
+#if defined(_WIN32) && defined(SLY_RUNTIME_BEHAVIOR)
+{
+    DrawParticles(matWorldToClip, posCamera, aspect, pmatView1, pposView1, fStencilOff, nullptr);
+}
+
+void SkyParticleReplay::draw() const
+{
+    // Called only inside the replay's saved program, VAO, sampler and state.
+    GLint oldArray=0, oldTexture=0;
+    glActiveTexture(GL_TEXTURE0);
+    glGetIntegerv(GL_ARRAY_BUFFER_BINDING,&oldArray);
+    glGetIntegerv(GL_TEXTURE_BINDING_2D_ARRAY,&oldTexture);
+    glBindSampler(0,0);
+    glDisable(GL_STENCIL_TEST);
+    glDisable(GL_CULL_FACE);
+    glEnable(GL_DEPTH_TEST);
+    glDepthMask(GL_FALSE);
+    glEnable(GL_BLEND);
+    glBlendEquation(GL_FUNC_ADD);
+    glBlendFuncSeparate(GL_SRC_ALPHA,GL_ONE,GL_ZERO,GL_ONE); // Preserve additive colour only.
+    glColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);
+    s_shParticle.Use();
+    glBindVertexArray(s_vao);
+    glBindBuffer(GL_ARRAY_BUFFER,s_vbo);
+    glBufferData(GL_ARRAY_BUFFER,GLsizeiptr(vertices.size()*sizeof(PVTX)),vertices.data(),GL_STREAM_DRAW);
+    glUniform1i(s_shParticle.Loc("tex"),0);
+    glUniform1i(s_shParticle.Loc("afailMode"),2); // Transparent tail only, no Z prepass.
+    for(const Batch& b:batches)
+    {
+        glBindTexture(GL_TEXTURE_2D_ARRAY,b.texture);
+        glUniform1i(s_shParticle.Loc("fTextured"),b.texture?1:0);
+        glDepthFunc(b.prepass?GL_GEQUAL:GL_GREATER);
+        glDrawArrays(GL_TRIANGLES,b.first,b.count);
+    }
+    glBindTexture(GL_TEXTURE_2D_ARRAY,GLuint(oldTexture));
+    glBindBuffer(GL_ARRAY_BUFFER,GLuint(oldArray));
+}
+
+void DrawParticles(const glm::mat4& matWorldToClip, const glm::vec3& posCamera, float aspect, const glm::mat4* pmatView1,
+                   const glm::vec3* pposView1, bool fStencilOff, SkyParticleReplay* replay)
+#endif
 {
     (void)aspect;
     s_posCamera = posCamera;
@@ -3162,9 +3210,28 @@ void DrawParticles(const glm::mat4& matWorldToClip, const glm::vec3& posCamera, 
 #else
     std::vector<PVTX> av;
 #endif
+#if defined(_WIN32) && defined(SLY_RUNTIME_BEHAVIOR)
+    bool trackFlying = false;
+#endif
     auto submit = [&](const SHD* shader, bool additive, bool fPrepass, size_t cPrepass) {
         const size_t cMain = av.size() - cPrepass;
         const auto [tex, ctex] = TexArrayOf(shader);
+#if defined(_WIN32) && defined(SLY_RUNTIME_BEHAVIOR)
+        if (replay && !replay->failed && trackFlying && additive && cMain)
+        {
+            // Hard limits for this optional capture. Discard the whole
+            // particle replay on overflow, retaining the native render.
+            if (cMain > 6u*8192u - replay->vertices.size() || replay->batches.size() >= 1024u)
+                replay->failed = true;
+            else try
+            {
+                const int start = int(replay->vertices.size());
+                replay->vertices.insert(replay->vertices.end(), av.begin(), av.begin()+cMain);
+                replay->batches.push_back({tex, start, int(cMain), fPrepass});
+            }
+            catch (...) { replay->failed = true; }
+        }
+#endif
         if (pk)
         {
             pk->bindTexture(0, tex, 1, fSamplerBound ? cane::draw::kSamplerKept : 0u);
@@ -3319,6 +3386,9 @@ void DrawParticles(const glm::mat4& matWorldToClip, const glm::vec3& posCamera, 
             for (size_t im = 0; im < amat.size(); ++im) ExpandParticles(pp.get(), amat[im], matWorldToClip, av, im < aw.size() ? aw[im] : 1.0f, true);
             cPrepass = av.size() - c0;
         }
+#if defined(_WIN32) && defined(SLY_RUNTIME_BEHAVIOR)
+        trackFlying = pp->fPe && pp->cameraBox && pp->kDraw == 1;
+#endif
         submit(pp->pshd, pp->fAdditive, fPrepass, cPrepass);
     }
     if (pk)

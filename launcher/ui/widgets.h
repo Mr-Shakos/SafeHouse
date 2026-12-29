@@ -47,6 +47,22 @@ inline void textWrapped(const char* value, ImFont* font, uint32_t rgb = color::t
     ImGui::TextUnformatted(value);
     ImGui::PopTextWrapPos();
 }
+// The bundled fonts have a navigation chevron but no right arrow. Preserve
+// the signed-off package text and its digest, substituting only for display.
+inline void modDescription(const std::string& value, uint32_t rgb = color::text2) {
+    constexpr const char* arrow = "\xE2\x86\x92";
+    size_t pos = value.find(arrow);
+    if (pos == std::string::npos) {
+        textWrapped(value.c_str(), fonts().body, rgb);
+        return;
+    }
+    std::string displayed = value;
+    do {
+        displayed.replace(pos, 3, "\xE2\x80\xBA");
+        pos = displayed.find(arrow, pos + 3);
+    } while (pos != std::string::npos);
+    textWrapped(displayed.c_str(), fonts().body, rgb);
+}
 inline ImVec2 measure(ImFont* font, const char* value) {
     return font->CalcTextSizeA(font->FontSize, FLT_MAX, 0.0f, value);
 }
@@ -707,8 +723,20 @@ inline bool stepperRow(const char* label, int* index, std::span<const std::strin
                         : (*index >= 0 && *index < count) ? values[static_cast<size_t>(*index)].c_str()
                                                           : "";
     ImFont* font = fonts().tab;
-    const auto t = measure(font, shown);
-    dl->AddText(font, font->FontSize, { std::round(r.control.GetCenter().x - t.x * 0.5f), std::round(cy - t.y * 0.5f) },
+    auto t = measure(font, shown);
+    float pixels = font->FontSize;
+    if (stackNarrow) {
+        // Keep both arrows clear even when a translated value is longer
+        // than the label (e.g. Dutch Auto Vulkan at 150% on a laptop).
+        const float space = std::max(1.f, right.Min.x - left.Max.x - px(4));
+        if (t.x > space) {
+            font = fonts().caption;
+            t = measure(font, shown);
+            pixels = font->FontSize * std::min(1.f, space / std::max(1.f, t.x));
+            t = font->CalcTextSizeA(pixels, FLT_MAX, 0.f, shown);
+        }
+    }
+    dl->AddText(font, pixels, { std::round(r.control.GetCenter().x - t.x * 0.5f), std::round(cy - t.y * 0.5f) },
                 ink(color::text), shown);
     // Position dots under the value for short lists.
     if (count > 1 && count <= 8) {

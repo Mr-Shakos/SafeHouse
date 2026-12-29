@@ -1,21 +1,25 @@
 #pragma once
-#include "shader_compile.h"
+#include "shader_studio_graph.h"
+#include "shader_studio_material.h"
+#include "shader_studio_projection.h"
 #include "shader_canal.h"
 #include "light.h"
 #include <array>
 #include <algorithm>
 #include <cmath>
 #include "shader_menu.h"
+#include "shader_live_session.h"
 #include "runtime/library.h"
 #include <chrono>
 #include <optional>
 
 namespace slyforge::packs {
 struct RestoreState {
-    GLint p{},vao{},active{},tex[2]{},sampler[2]{},read{},draw{},viewport[4]{},polygon[2]{};
+    GLint p{},vao{},active{},tex[4]{},sampler[4]{},read{},draw{},viewport[4]{},polygon[2]{};
     static constexpr GLenum caps[]={GL_DEPTH_TEST,GL_SCISSOR_TEST,GL_BLEND,GL_CULL_FACE,GL_STENCIL_TEST};
     GLboolean enabled[5]{},mask[4]{},depth{};
-    RestoreState() {
+    int units;
+    explicit RestoreState(int n=2) : units(n) {
         glGetIntegerv(GL_CURRENT_PROGRAM,&p);
         glGetIntegerv(GL_VERTEX_ARRAY_BINDING,&vao);
         glGetIntegerv(GL_ACTIVE_TEXTURE,&active);
@@ -23,7 +27,7 @@ struct RestoreState {
         glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING,&draw);
         glGetIntegerv(GL_VIEWPORT,viewport);
         glGetIntegerv(GL_POLYGON_MODE,polygon);
-        for(int i=0;i<2;++i){
+        for(int i=0;i<units;++i){
             glActiveTexture(GL_TEXTURE0+i);
             glGetIntegerv(GL_TEXTURE_BINDING_2D,&tex[i]);
             glGetIntegerv(GL_SAMPLER_BINDING,&sampler[i]);
@@ -46,7 +50,7 @@ struct RestoreState {
         glBindFramebuffer(GL_DRAW_FRAMEBUFFER,draw);
         glViewport(viewport[0],viewport[1],viewport[2],viewport[3]);
         glPolygonMode(GL_FRONT_AND_BACK,polygon[0]);
-        for(int i=0;i<2;++i){
+        for(int i=0;i<units;++i){
             glActiveTexture(GL_TEXTURE0+i);
             glBindTexture(GL_TEXTURE_2D,tex[i]);
             glBindSampler(i,sampler[i]);
@@ -114,7 +118,55 @@ struct Effect {
     float strength=1,roughness=.4f,metallic=.1f,light=1.25f;
     std::optional<Sources> attempted, running;
 
+    std::unique_ptr<StudioGraph> studio;
+    bool warned{};
+    bool captured{};
+    void activate(const Sources& files, bool vk, bool enabled) {
+        const bool v2=enabled && !files.pipeline.empty();
+        if(v2 && studio && studio->vk==vk && running && running->fragment==files.fragment &&
+                running->common==files.common && running->vertex==files.vertex &&
+                running->skyRgb==files.skyRgb && running->waterRgb==files.waterRgb) {
+            auto next=parsePipeline(files.pipeline);
+            if(next.passes==studio->plan.passes && next.technique==studio->plan.technique &&
+               next.libraries==studio->plan.libraries &&
+               StudioGraph::Features(next).key==StudioGraph::Features(studio->plan).key) {
+                // Parameter and debug-view edits reuse their programs and compatible pool.
+                RestoreState guard(4);
+                studio->updateParameters(std::move(next));
+                warned=false;
+                return;
+            }
+        }
+        // Transaction boundary includes allocation and Vulkan pipeline creation.
+        // On any failure the last complete pair of programs remains available.
+        std::unique_ptr<StudioGraph> candidate;
+        GLuint next=enabled?compile(files,vk):0;
+        try {
+            if(v2) {
+                require(glBindSampler && glBlitFramebuffer,"Shader Studio needs framebuffer resolves");
+                RestoreState guard(4);
+                candidate=std::make_unique<StudioGraph>();
+                candidate->init(files,vk,next,g_gl.renderWidth,g_gl.renderHeight,g_gl.FboScene());
+            }
+        } catch(...) {
+            if(next) glDeleteProgram(next);
+            throw;
+        }
+        if(program) glDeleteProgram(program);
+        program=next;
+        // The F5 run owns one capture request. A swap can replace the graph
+        // and reset its frame counter, but it must not reuse the output path.
+        if(studio && studio->measured) captured=true;
+        if(candidate && captured) candidate->measured=true;
+        studio=std::move(candidate);
+        lampLocation=next ? glGetUniformLocation(next,"caneLampData[0]") : -1;
+        useCanal=next && (requestsCanal(files) || (studio && (studio->plan.has("water") || studio->waterModule)));
+        warned=false;
+    }
+
     void start() {
+        captured=false;
+        studioMaterial::clear();
         browser={};
         for(const auto& pkg:library::enabled) {
             if(pkg.id!=engine || pkg.kind!="hud" || !pkg.worldRead || pkg.content.empty()) continue;
@@ -122,6 +174,7 @@ struct Effect {
                 Library lib;
                 lib.root=pkg.content.parent_path().parent_path().parent_path();
                 lib.stock=embedded(pkg.module.data(),pkg.module.size());
+                lib.manifestName=pkg.manifestName;
                 lib.scan();
                 for(auto& [key,v]:pkg.settings){
                     if(!std::isfinite(v)) continue;
@@ -135,8 +188,11 @@ struct Effect {
                             browser.library.ids.size(),strength,roughness,metallic,light);
             } catch(const std::exception& e){ std::fprintf(stderr,"shader-engine: %.256s\n",e.what()); }
         }
+        live::start(strength,roughness,metallic,light);
     }
     void release(){
+        studioMaterial::clear();
+        projection::mainView={};
         if(program) glDeleteProgram(program);
         if(resolve) glDeleteFramebuffers(1,&resolve);
         if(texture[0]) glDeleteTextures(2,texture);
@@ -170,6 +226,77 @@ struct Effect {
         width=w;height=h;
         return true;
     }
+    void applyTuning(const live::Tuning& values) {
+        const auto& base=live::session;
+        auto get=[](int v,float initial) {return v<0?initial:float(v)/100.f;};
+        strength=base.bypassed?0.f:get(values.intensity,base.strength);
+        roughness=get(values.roughness,base.roughness);
+        metallic=get(values.metallic,base.metallic);
+        light=get(values.keyLight,base.keyLight);
+        paths=values.bounces<0?browser.applied.paths:values.bounces;
+        if(values.parallax>=0) browser.applied.parallax=values.parallax;
+        if(values.pbr>=0) browser.applied.pbr=values.pbr;
+        studioMaterial::clear();
+        if(studio && strength>0 && studio->plan.has("material")) {
+            const auto& p=studio->plan;
+            studioMaterial::set(strength,p.param("materialGGX"),p.param("materialOren"),
+                p.param("materialRelief"),p.param("materialShadow"),p.param("materialSpecular"),
+                p.param("materialScale"),p.param("materialWet"));
+        }
+    }
+
+    // Consume a snapshot at a frame boundary. No partially compiled pass,
+    // failed preference or inspector target can replace a working graph.
+    void updateTuning(bool vk) {
+        auto& menu=live::session;
+        const bool resolves=g_gl.msaa<=1 && !g_gl.FUpscaleFrame();
+        if(menu.resolves!=resolves && menu.v2 && (menu.next.inspection>=0 || menu.base.debug!="final")) menu.request();
+        menu.resolves=resolves;
+        if(!menu.pending) {menu.finishSave();return;}
+        menu.pending=false;
+        try {
+            if(studio && running && menu.v2) {
+                Pipeline p=menu.next.derive(menu.base,resolves);
+                if(p!=studio->plan) {
+                    const auto& previous=studio->plan;
+                    RestoreState guard(4);
+                    if(p.passes==previous.passes && p.technique==previous.technique &&
+                       StudioGraph::Features(p).key==StudioGraph::Features(previous).key) {
+                        studio->updateParameters(std::move(p));
+                    } else {
+                        // Only the host graph changes. Reuse the reviewed guest
+                        // program, even for an effect with multiple source files.
+                        auto candidate=std::make_unique<StudioGraph>();
+                        candidate->init(*running,vk,program,g_gl.renderWidth,g_gl.renderHeight,
+                                        g_gl.FboScene(),&p);
+                        if(studio->measured) captured=true;
+                        candidate->measured=captured;
+                        studio=std::move(candidate);
+                        useCanal=requestsCanal(*running) || studio->plan.has("water") || studio->waterModule;
+                    }
+                    warned=false;
+                }
+            }
+            if(browser.active==browser.requested.id) browser.applied=browser.requested;
+            const float previousStrength=strength;
+            applyTuning(menu.next);
+            if(studio && (previousStrength!=strength ||
+                menu.accepted.pbr!=menu.next.pbr || menu.accepted.parallax!=menu.next.parallax))
+                studio->lastTime=-1.f;
+            menu.accepted=menu.next;
+            if(menu.notice==live::Notice::Pending) menu.notice=live::Notice::Ready;
+            if(menu.trace) std::printf("studio-menu: applied v%d mode=%s view=%s amount=%.3f pbr=%d pom=%d aa=%d resolved=%d\n",
+                studio?2:1,studio?studio->plan.technique.c_str():"stock",studio?studio->plan.debug.c_str():"final",
+                strength,browser.applied.pbr,browser.applied.parallax,studio?int(studio->plan.param("aaMode")):0,resolves);
+        } catch(const std::exception& e) {
+            menu.next=menu.accepted;
+            menu.saveRequested=false;
+            menu.notice=live::Notice::Rejected;
+            std::fprintf(stderr,"studio-menu: keeping last graph (%.360s)\n",e.what());
+        }
+        menu.finishSave();
+    }
+
     void update(bool vk) {
         auto now=Clock::now();
         if(!browser.refresh && now<poll) return;
@@ -192,22 +319,26 @@ struct Effect {
             if(!manual && attempted && files==*attempted) return;
             edited=true;
             attempted=files;
-            if(!running || files!=*running) {
-                // Compile first. A failed edit leaves the previous program bound.
-                GLuint next=id.empty()?0:compile(files,vk);
-                if(program) glDeleteProgram(program);
-                program=next;
-                lampLocation=next ? glGetUniformLocation(next,"caneLampData[0]") : -1;
-                useCanal = next && requestsCanal(files);
+            if(!running || files!=*running || id!=browser.active) {
+                activate(files,vk,!id.empty());
                 running=std::move(files);
             }
             browser.active=id;
             browser.applied=browser.requested;
-            paths=browser.requested.paths;
+            live::session.selected(*running,id);
+            applyTuning(live::session.accepted);
             browser.message.clear();
             std::printf("shader-engine: applied %s (%s), screen-space bounces %d, parallax %d%%, PBR %d%%\n",
                         id.empty()?"off":id.c_str(),vk?"Vulkan":"OpenGL",paths,
                         browser.applied.parallax,browser.applied.pbr);
+            if(studio && running && !running->pipeline.empty()) {
+                // Acknowledge the exact reviewed data for an isolated live edit.
+                // Keep the GLSL, lamp coordinates and local paths out of logs.
+                cane::Sha256 hash;
+                hash.update(running->pipeline.data(),running->pipeline.size());
+                std::printf("studio-v2: active id=%s pipelineSha256=%s\n",id.c_str(),hash.hex().c_str());
+            }
+            std::fflush(stdout); // Live Studio only acknowledges a completed pipeline swap.
             if(persist) {
                 browser.library.save(browser.requested);
                 browser.saved=browser.requested;
@@ -224,7 +355,13 @@ struct Effect {
     // Surface overrides are consumed while RenderScene builds the draw records.
     // Resolve the selection before that, including for a one-frame capture.
     void prepare() {
-        if(!browser.available() || g_fMultiviewPass) return;
+        if(g_fMultiviewPass) return;
+        if(!browser.available()) {
+            live::session.pending=false;
+            if(live::session.notice==live::Notice::Pending) live::session.notice=live::Notice::Ready;
+            live::session.finishSave();
+            return;
+        }
         bool vk=false;
         if(cane::gl::ActiveBackend()){
 #ifdef CANE_VULKAN
@@ -233,8 +370,107 @@ struct Effect {
             if(!vk) return;
         }
         update(vk);
+        updateTuning(vk);
+        live::session.worldReady=studio && studio->sceneReady;
+        live::session.hasAir=studio && studio->availableAir;
     }
-    void draw(const CAMERA& cam,float t,const SCENE* canalScene=nullptr) {
+    // Called immediately before the single gameplay camera's scene draw.
+    void armView(const CAMERA& cam,bool allowed) {
+        auto& view=projection::mainView;
+        view={};
+        studioMaterial::key={};
+        if(!allowed || !studio || !program || warned || !(strength>0.f) || g_fMultiviewPass ||
+           cam.sEyeShift3!=0.f || g_gl.renderWidth<1 || g_gl.renderHeight<1) {
+            if(studio) studio->objectMotion.reset();
+            return;
+        }
+        view.armed=true;
+        const auto& p=studio->plan;
+        // Never reference a previous size, backend or camera. A resize is
+        // picked up by ensureTargets at the end of this frame.
+        if(const auto& pool=studio->pool; pool && !studio->room &&
+           pool->skyZ.width==g_gl.renderWidth && pool->skyZ.height==g_gl.renderHeight)
+            view.sky.target=pool->skyZ.buffer;
+        if(!p.has("resolve") || p.technique=="raster" || p.param("aaMode")!=3.f ||
+           g_gl.msaa>1 || g_gl.FUpscaleFrame()) {
+            studio->objectMotion.reset();
+            return;
+        }
+        if(!studio->room) {
+            studio->objectMotion.arm();
+            view.objectMotion=&studio->objectMotion;
+        } else studio->objectMotion.reset();
+        if(!p.param("aaJitter") || p.debug!="final") return;
+        // Eight centred Halton(2,3) samples. No jitter on the first frame.
+        if(!studio->sequence || studio->lastTime<0.f) return;
+        auto phase=[](unsigned n,unsigned base) {
+            float value=0.f, weight=1.f;
+            while(n) { weight/=float(base); value+=float(n%base)*weight; n/=base; }
+            return value-.5f;
+        };
+        const auto index=1+(studio->sequence-1)%8u;
+        view.shift={2.f*phase(index,2)/g_gl.renderWidth,2.f*phase(index,3)/g_gl.renderHeight};
+    }
+    void orientMaterials(bool freeAir) {
+        // Identical to the screen pass ownership rules. No replay for
+        // disabled skies, user air overrides, probes, insets or debug views.
+        static const unsigned requestLayers=[] {
+            // Use depth-tested sky replay for single samples and a real 4x
+            // depth attachment. 1 restricts replay to single samples, 3 is
+            // the four-sample visibility check without replay.
+            const char* enable=std::getenv("SLYFORGE_SKY_LAYERS");
+            if(!enable || !*enable) return 2u;
+            if(enable[0]=='1' && !enable[1]) return 1u;
+            if(enable[0]=='3' && !enable[1]) return 3u;
+            return (enable[0]=='2' && !enable[1]) ? 2u : 0u;
+        }();
+        if(requestLayers && studio && studio->pool) {
+            auto& sky=projection::mainView.sky;
+            auto& pool=*studio->pool;
+            // Numeric edits can reuse the program and target pool. Recheck
+            // air ownership and strength for this view, including live edits.
+            bool sampleTest=requestLayers>=2u && g_gl.msaa==4 &&
+                g_gl.fboMsaa && g_gl.rboDepthMsaa && !g_gl.FNativeUi() && !g_gl.FUpscaleFrame();
+#ifdef CANE_VULKAN
+            if(sampleTest && studio->vk && CaneVk::RendersToSingleSampled()) sampleTest=false;
+#endif
+            const bool eligible=sky.target && sky.actors && !studio->room &&
+                !g_fDrawUniform && !g_fBlend1 && ((g_gl.msaa<=1 && requestLayers!=3u) || sampleTest) &&
+                studio->plan.debug=="final" && studio->plan.param("airSky")>0.f &&
+                (freeAir || studio->plan.param("airLayer")>.5f);
+            const GLuint depth=sampleTest?g_gl.rboDepthMsaa:0;
+            if(pool.layersChecked && (!eligible || pool.layerDepth!=depth)) pool.releaseLayers();
+            if(eligible && !pool.layersChecked) {
+                RestoreState restore(1);
+                pool.enableLayers(studio->vk,depth);
+                pool.layerDepth=depth;
+                pool.layersChecked=true;
+            } else if(eligible && depth && pool.layers) {
+                // A framebuffer rebuild may recycle the native depth name.
+                GLint saved=0;
+                glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING,&saved);
+                glBindFramebuffer(GL_DRAW_FRAMEBUFFER,pool.layers);
+                glFramebufferRenderbuffer(GL_DRAW_FRAMEBUFFER,GL_DEPTH_STENCIL_ATTACHMENT,GL_RENDERBUFFER,depth);
+                if(glCheckFramebufferStatus(GL_DRAW_FRAMEBUFFER)!=GL_FRAMEBUFFER_COMPLETE)
+                    pool.releaseLayers();
+                glBindFramebuffer(GL_DRAW_FRAMEBUFFER,GLuint(saved));
+            }
+            if(eligible && requestLayers!=3u) {
+                sky.layers=pool.layers;
+                if(!depth && g_gl.msaa<=1 && sky.layers) sky.stars=pool.stars;
+            }
+        }
+        if(!studio || !studio->sceneReady || !projection::mainView.sky.actors) return;
+        const auto& p=studio->plan;
+        if(!p.has("world") || !p.has("atmosphere") || !p.has("material") ||
+           (!freeAir && p.param("airLayer")<.5f) || p.param("airElevation")<=0.f) return;
+        const bool moon=p.param("airLight")==1.f && p.param("airSky")>0.f &&
+            p.debug=="final" && !g_fDrawUniform && !g_fBlend1;
+        studioMaterial::key={strength*p.param("airKey"),p.param("airAzimuth"),p.param("airElevation"),moon};
+    }
+    void draw(const CAMERA& cam,float t,const SCENE* canalScene=nullptr,uint32_t world=0,
+              const lightgrid::Fixture* fixture=nullptr,unsigned cap=0,
+              const SCENE* scene=nullptr,int record=-1,bool allowAir=true,bool levelWater=false) {
         if(!browser.available() || g_fMultiviewPass || cam.sEyeShift3!=0.f || !g_gl.FboScene()) return;
         bool vk=false;
         if(cane::gl::ActiveBackend()){
@@ -245,14 +481,49 @@ struct Effect {
         }
         int w=g_gl.renderWidth,h=g_gl.renderHeight;
         if(!program || w<=0 || h<=0 || strength<=0 || !glBindSampler || !glBlitFramebuffer) return;
-        const auto inv=glm::inverse(cam.MatWorldToClip(float(w)/h));
-        RestoreState guard;
+        const auto view=std::exchange(projection::mainView,{});
+        const auto vp=fixture?fixture->worldToClip:
+            studio && scene && view.valid?view.projection:cam.MatWorldToClip(float(w)/h);
+        const auto inv=glm::inverse(vp);
+        RestoreState guard(studio?4:2);
         if(!allocate(w,h,vk)) return;
         GLuint fbo=g_gl.FboScene();
         glBindFramebuffer(GL_READ_FRAMEBUFFER,fbo);
         glBindFramebuffer(GL_DRAW_FRAMEBUFFER,resolve);
         glBlitFramebuffer(0,0,w,h,0,0,w,h,GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT,GL_NEAREST);
         glBindFramebuffer(GL_DRAW_FRAMEBUFFER,fbo);
+        // Only v2 may opt into the hub. Explicit level, guest and preview
+        // atmospheres keep precedence. The shared v1 lookup stays canal-only.
+        const bool lagoon = !canalScene && levelWater && record == 3 && scene &&
+                            studio && (studio->plan.has("water") || studio->waterModule);
+        const float hCanal = useCanal && canalScene ? canalEyeHeight(*canalScene,cam.pos) :
+                             lagoon ? canalEyeHeight(*scene,cam.pos,true) : 0.f;
+        if (lagoon && std::getenv("SLYFORGE_STUDIO_WATER_TRACE"))
+            std::printf("studio-water: record=3 serial=%u lagoon=%.3f eyeZ=%.3f\n",world,hCanal,cam.pos.z);
+        if(studio) {
+            auto lamps=postLamps(WorldLights(),cam.pos);
+            lamps[0].y=useCanal && g_gl.msaa>1?1.f:0.f;
+            const auto& p=studio->plan;
+            const bool indirect=StudioGraph::Features(p).world ||
+                (p.technique!="raster" && p.has("reflection") && p.param("ssrIndirect")>0.f);
+            const StudioInputs in{
+                vp,inv,glm::vec4(cam.pos,roughness),{metallic,light,indirect?0.f:float(paths),hCanal},
+                {1.f/w,1.f/h,t,strength},lamps.data(),texture[0],texture[1],fbo,w,h,fixture,cap,world,
+                record,studio->room,scene,unsigned(cam.grfChannels),allowAir,levelWater,view.sky
+            };
+            try {
+                studio->draw(in,program,vao);
+                warned=false;
+            } catch(const std::exception& e) {
+                // The original FBO isn't written to until the last operation.
+                if(!warned) std::fprintf(stderr,"studio-v2: frame bypassed: %.320s\n",e.what());
+                warned=true;
+                studio->objectMotion.reset();
+                studio->lastTime=-1.f; // never pair a partially submitted frame
+                browser.message=uiText().error;
+            }
+            return;
+        }
         glUseProgram(program);
         glBindVertexArray(vao);
         for(int i=0;i<2;++i){
@@ -263,11 +534,10 @@ struct Effect {
         glUniform4f(glGetUniformLocation(program,"frameData"),1.f/w,1.f/h,t,strength);
         glUniformMatrix4fv(glGetUniformLocation(program,"clipToWorld"),1,GL_FALSE,&inv[0][0]);
         glUniform4f(glGetUniformLocation(program,"camera"),cam.pos.x,cam.pos.y,cam.pos.z,roughness);
-        // Reuse the reserved lane. Retain the OpenGL and Vulkan uniform layouts.
-        const float hCanal = useCanal && canalScene ? canalEyeHeight(*canalScene,cam.pos) : 0.f;
         glUniform4f(glGetUniformLocation(program,"surface"),metallic,light,float(paths),hCanal);
         if(lampLocation >= 0) {
-            const PostLamps lamps = postLamps(WorldLights(), cam.pos);
+            auto lamps = postLamps(WorldLights(), cam.pos);
+            lamps[0].y=useCanal && g_gl.msaa>1?1.f:0.f;
             glUniform4fv(lampLocation, GLsizei(lamps.size()), &lamps[0].x);
         }
         glViewport(0,0,w,h);

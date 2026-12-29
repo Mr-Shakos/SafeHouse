@@ -11,6 +11,34 @@ float sfCanalCoverage(vec2 uv, vec3 point) {
     float z = camera.z - surface.w;
     float dz = abs(point.z-z);
     float tol = clamp(length(camera.xyz-point)*.00008, .20, .80);
+    if (caneLampData[0].y > .5) {
+        // The resolved MSAA depth can come from anywhere inside the pixel.
+        // At fixed depth the homogeneous plane residual h.z-z*h.w is linear
+        // in NDC. A half pixel spans +/-pixel in NDC, even with camera roll.
+        vec2 plane = vec2(clipToWorld[0].z - z*clipToWorld[0].w,
+                          clipToWorld[1].z - z*clipToWorld[1].w);
+        float depth = sfDepth(uv);
+        float w = (clipToWorld*vec4(uv*2.-1.,depth,1.)).w;
+        float halfPixel = dot(abs(plane),pixel)/max(w,1e-12);
+        // Limit the allowance in centimetres at the horizon. Keep the
+        // original plane tolerance, edge fade and upward-normal rejection.
+        dz = max(0., dz-min(halfPixel,3.));
+        if (!(dz < tol)) return 0.;
+
+        // A parallel dry ledge can cross the centre-height band in the
+        // distance. A fixed subpixel shift cancels out in depth differences.
+        // Check the steeper screen axis, taking the better neighbour at an
+        // edge. Allow D32F roundoff and the probe's 0.5 cm height variation.
+        vec2 axis = abs(plane.x*pixel.x) > abs(plane.y*pixel.y)
+                    ? vec2(pixel.x,0.) : vec2(0.,pixel.y);
+        float rise = 2.*dot(plane,axis);
+        vec2 dd = vec2(sfDepth(uv+axis)-depth,depth-sfDepth(uv-axis));
+        float coeff = clipToWorld[2].z - z*clipToWorld[2].w;
+        vec2 err = abs(dd*coeff + rise);
+        float roundoff = 5e-7*abs(depth*coeff);
+        float offset = max(0.,min(err.x,err.y)-roundoff)*surface.w/max(abs(rise),1e-8);
+        dz = max(dz,offset-.5);
+    }
     if (!(dz < tol)) return 0.;
     float up = sfNormalAt(uv,point).z;
     return smoothstep(.992,.9999,up) * (1.-smoothstep(.45*tol,tol,dz));

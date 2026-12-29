@@ -25,6 +25,9 @@
 #include "vr.h"
 #include "renderer.h"
 #include "fsr.h"
+#if CANE_VULKAN
+#include "../platform/vulkan/gl_vulkan.h"
+#endif
 #include "nearclipcheck.h"
 #ifdef SLY_RUNTIME_BEHAVIOR
 #include "runtime/shader_api_render.h"
@@ -478,11 +481,12 @@ bool GL::FInit(int w, int h, bool fVisible, const char* title, std::string& erro
 #endif
     constexpr GLenum GL_ZERO_TO_ONE_ = 0x935F;
     pfnClipControl(GL_LOWER_LEFT, GL_ZERO_TO_ONE_);
-    CreateFramebuffers(w, h);
-    // The picture / scene target for the display options (aspect, internal resolution, MSAA).
+    // Select the capped target before allocating. A raw MSAA preference from
+    // the viewer or an unchecked window size may exceed device limits.
     int fbw = w, fbh = h;
     glfwGetFramebufferSize(window, &fbw, &fbh);
     LayoutDisplay(fbw > 0 ? fbw : w, fbh > 0 ? fbh : h);
+    if (!fbo) { error = "No complete scene framebuffer fits this device"; return false; }
     // (perf-3) the pass draws' textures as bindless handles where the driver has them (fewer state changes per frame:
     // the runs of draws are no longer split by texture); SLY2N_NOBINDLESS=1: bound textures as before.
     // (release-4) On Windows only with SLY2N_BINDLESS=1: a multi-draw's sub-draws each sample their own handle (a flat
@@ -703,58 +707,137 @@ bool GL::FInit(int w, int h, bool fVisible, const char* title, std::string& erro
 
 void GL::CreateFramebuffers(int w, int h)
 {
-    EndNativeUi();
-    ReleaseOverlaySources();  // the immutable photograph survives resizing its presentation target
+    if (!TryFramebuffers(w, h, msaa, 0, 0))
+        std::fprintf(stderr, "display: rejected test framebuffer %dx%d, msaa=%d\n", w, h, msaa);
+}
+
+bool GL::AllocateTarget(int w, int h, int samples)
+{
+    if (w < 1 || h < 1) return false;
     renderWidth = w;
     renderHeight = h;
-    if (fbo) { GlDeleteFramebuffers(1, &fbo); GlDeleteTexture(fbc); GlDeleteRenderbuffer(rbo); }
-    if (fboMsaa) { GlDeleteFramebuffers(1, &fboMsaa); GlDeleteRenderbuffer(rboColorMsaa); GlDeleteRenderbuffer(rboDepthMsaa); fboMsaa = 0; }
-    if (const cane::draw::Packets* pkf = PpacketsFbo())
+    msaa = samples > 1 ? samples : 0;
+    const auto* pk = PpacketsFbo();
+#if CANE_VULKAN
+    if (FRendererVulkan()) {
+        CaneVk::SceneStorage scene;
+        if (!CaneVk::TrySceneStorage(w, h, msaa, scene)) return false;
+        fbc = scene.colour;
+        rbo = scene.depth;
+        rboColorMsaa = scene.msColour;
+        rboDepthMsaa = scene.msDepth;
+    } else
+#endif
     {
-        // (native render targets: nothing bound, as the GL calls below leave framebuffer 0)
-        using namespace cane::draw;
         fbc = GlNewTexture(w, h, GL_LINEAR, false);
-        RenderbufferDesc rd;
-        rd.width = uint32_t(w), rd.height = uint32_t(h), rd.format = kRenderbufferDepth32fStencil8;
-        rbo = pkf->createRenderbuffer(rd);
-        fbo = GlNewFramebuffer(fbc, rbo);
-        if (msaa > 1)
-        {
-            rd.samples = uint8_t(msaa);
-            rd.format = kRenderbufferRgba8;
-            rboColorMsaa = pkf->createRenderbuffer(rd);
-            rd.format = kRenderbufferDepth32fStencil8;
-            rboDepthMsaa = pkf->createRenderbuffer(rd);
-            Attachment c, d;
+        auto storage = [&](GLenum format, int n) {
+            if (pk) {
+                cane::draw::RenderbufferDesc rd;
+                rd.width = uint32_t(w);
+                rd.height = uint32_t(h);
+                rd.samples = uint8_t(n);
+                rd.format = format == GL_RGBA8 ? cane::draw::kRenderbufferRgba8 : cane::draw::kRenderbufferDepth32fStencil8;
+                return GLuint(pk->createRenderbuffer(rd));
+            }
+            GLuint id = 0;
+            glGenRenderbuffers(1, &id);
+            if (!id) return id;
+            glBindRenderbuffer(GL_RENDERBUFFER, id);
+            if (n > 1) glRenderbufferStorageMultisample(GL_RENDERBUFFER, n, format, w, h);
+            else glRenderbufferStorage(GL_RENDERBUFFER, format, w, h);
+            return id;
+        };
+        rbo = storage(GL_DEPTH32F_STENCIL8, 1);
+        if (msaa) {
+            rboColorMsaa = storage(GL_RGBA8, msaa);
+            rboDepthMsaa = storage(GL_DEPTH32F_STENCIL8, msaa);
+        }
+    }
+    auto complete = [&](GLuint id) {
+        if (!id) return false;
+        if (pk) return pk->framebufferComplete(id) != 0;
+        glBindFramebuffer(GL_FRAMEBUFFER, id);
+        return glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+    };
+    if (fbc && rbo) fbo = GlNewFramebuffer(fbc, rbo);
+    if (msaa && rboColorMsaa && rboDepthMsaa) {
+        if (pk) {
+            cane::draw::Attachment c{}, d{};
             c.object = rboColorMsaa, c.renderbuffer = 1;
             d.object = rboDepthMsaa, d.renderbuffer = 1;
-            fboMsaa = pkf->createFramebuffer(c, d);
+            fboMsaa = pk->createFramebuffer(c, d);
+        } else {
+            glGenFramebuffers(1, &fboMsaa);
+            if (fboMsaa) {
+                glBindFramebuffer(GL_FRAMEBUFFER, fboMsaa);
+                glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, rboColorMsaa);
+                glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, rboDepthMsaa);
+            }
         }
-        pkf->bindTarget(0);
-        return;
     }
-    glGenFramebuffers(1, &fbo);
-    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
-    fbc = GlNewTexture(w, h, GL_LINEAR, false);
-    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, fbc, 0);
-    glGenRenderbuffers(1, &rbo);
-    glBindRenderbuffer(GL_RENDERBUFFER, rbo);
-    glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH32F_STENCIL8, w, h);
-    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, rbo);
-    if (msaa > 1)
-    {
-        glGenFramebuffers(1, &fboMsaa);
-        glBindFramebuffer(GL_FRAMEBUFFER, fboMsaa);
-        glGenRenderbuffers(1, &rboColorMsaa);
-        glBindRenderbuffer(GL_RENDERBUFFER, rboColorMsaa);
-        glRenderbufferStorageMultisample(GL_RENDERBUFFER, msaa, GL_RGBA8, w, h);
-        glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, rboColorMsaa);
-        glGenRenderbuffers(1, &rboDepthMsaa);
-        glBindRenderbuffer(GL_RENDERBUFFER, rboDepthMsaa);
-        glRenderbufferStorageMultisample(GL_RENDERBUFFER, msaa, GL_DEPTH32F_STENCIL8, w, h);
-        glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, rboDepthMsaa);
+    const bool ready = complete(fbo) && (!msaa || complete(fboMsaa));
+    if (pk) pk->bindTarget(0);
+    else glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    if (!ready) {
+        ReleaseTarget();
+        if (!pk) {
+            const GLenum reason = glGetError();
+            std::fprintf(stderr, "display: incomplete framebuffer %dx%d, msaa=%d, error=0x%x\n",
+                         w, h, samples, unsigned(reason));
+        }
     }
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    return ready;
+}
+
+void GL::ReleaseTarget()
+{
+    if (fbo) GlDeleteFramebuffers(1, &fbo);
+    if (fboMsaa) GlDeleteFramebuffers(1, &fboMsaa);
+    GlDeleteTexture(fbc);
+    if (rbo) GlDeleteRenderbuffer(rbo);
+    if (rboColorMsaa) GlDeleteRenderbuffer(rboColorMsaa);
+    if (rboDepthMsaa) GlDeleteRenderbuffer(rboDepthMsaa);
+    fbo = fbc = rbo = fboMsaa = rboColorMsaa = rboDepthMsaa = 0;
+    msaa = 0;
+}
+
+bool GL::TryFramebuffers(int w, int h, int samples, int uiWidth, int uiHeight)
+{
+    EndNativeUi();
+    const bool sceneChange = !fbo || renderWidth != w || renderHeight != h || msaa != samples;
+    const bool needUi = uiWidth > 0 && uiHeight > 0;
+    const bool uiChange = needUi ? !fboUi || dxUi != uiWidth || dyUi != uiHeight : fboUi != 0;
+    if (!sceneChange && !uiChange) return true;
+    GL nextScene, nextUi;
+    if (sceneChange && !nextScene.AllocateTarget(w, h, samples)) return false;
+    if (uiChange && needUi && !nextUi.AllocateTarget(uiWidth, uiHeight, 0)) {
+        if (sceneChange) nextScene.ReleaseTarget();
+        return false;
+    }
+    ReleaseOverlaySources(); // the immutable photograph survives resizing
+    if (sceneChange) {
+        ReleaseTarget();
+        fbo = nextScene.fbo;
+        fbc = nextScene.fbc;
+        rbo = nextScene.rbo;
+        fboMsaa = nextScene.fboMsaa;
+        rboColorMsaa = nextScene.rboColorMsaa;
+        rboDepthMsaa = nextScene.rboDepthMsaa;
+        renderWidth = w;
+        renderHeight = h;
+        msaa = nextScene.msaa;
+    }
+    if (uiChange) {
+        ReleaseNativeUi();
+        if (needUi) {
+            fboUi = nextUi.fbo;
+            texUi = nextUi.fbc;
+            rboUi = nextUi.rbo;
+            dxUi = uiWidth;
+            dyUi = uiHeight;
+        }
+    }
+    return true;
 }
 
 // (draw packets, platform/draw_packet.h: the Vulkan renderer's table, null on the others: the GL calls)
@@ -1034,10 +1117,7 @@ void GL::ReleaseOverlaySources()
 
 bool GL::FUpscaleFrame() const
 {
-    const DISPLAY& d = g_display;
-    if (fNativeUi) return true;
-    if (!window || !d.fUpscale || vr::FActive()) return false;
-    return renderWidth < d.presentWidth && renderHeight < d.presentHeight && fsr::FAvailable();
+    return window && g_display.fsrActive && !vr::FActive();
 }
 
 void GL::SwapNativeUi()
@@ -1053,34 +1133,10 @@ void GL::SwapNativeUi()
 
 void GL::BeginNativeUi(bool fScene)
 {
-    if (fNativeUi || !FUpscaleFrame()) return;
     const DISPLAY& d = g_display;
+    if (fNativeUi || !d.nativeHud || !fboUi || vr::FActive()) return;
     const int dx = d.presentWidth, dy = d.presentHeight;
-    if (!fboUi || dxUi != dx || dyUi != dy)
-    {
-        ReleaseNativeUi();
-        dxUi = dx, dyUi = dy;
-        if (const cane::draw::Packets* pkf = PpacketsFbo())
-        {
-            // (native: nothing bound; every user binds the target itself)
-            texUi = GlNewTexture(dx, dy, GL_LINEAR, false);
-            cane::draw::RenderbufferDesc rd;
-            rd.width = uint32_t(dx), rd.height = uint32_t(dy), rd.format = cane::draw::kRenderbufferDepth32fStencil8;
-            rboUi = pkf->createRenderbuffer(rd);
-            fboUi = GlNewFramebuffer(texUi, rboUi);
-        }
-        else
-        {
-        glGenFramebuffers(1, &fboUi);
-        glBindFramebuffer(GL_FRAMEBUFFER, fboUi);
-        texUi = GlNewTexture(dx, dy, GL_LINEAR, false);
-        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texUi, 0);
-        glGenRenderbuffers(1, &rboUi);
-        glBindRenderbuffer(GL_RENDERBUFFER, rboUi);
-        glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH32F_STENCIL8, dx, dy);
-        glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, rboUi);
-        }
-    }
+    if (dxUi != dx || dyUi != dy) return;
     const cane::draw::Packets* pk = PacketsActive();
     if (fScene)
     {
@@ -1101,9 +1157,37 @@ void GL::BeginNativeUi(bool fScene)
         fsr::SOURCE src;
         src.tex = fbc;
         src.dx = renderWidth, src.dy = renderHeight;
-        fsr::FUpscale(src, fboUi, 0, 0, dx, dy, fsr::GSharpness(d.upscaleSharpness));
+        const bool fsrDrawn = FUpscaleFrame() &&
+            fsr::FUpscale(src, fboUi, 0, 0, dx, dy, fsr::GSharpness(d.upscaleSharpness));
+        if (!fsrDrawn) {
+            // Resolve and resize are separate operations. In particular a
+            // multisampled source cannot be scaled by glBlitFramebuffer.
+            if (pk && pk->scissor && pk->blit) {
+                const int32_t from[4] = {0, 0, renderWidth, renderHeight};
+                const int32_t to[4] = {0, 0, dx, dy};
+                pk->scissor(nullptr);
+                pk->blit(fbo, fboUi, from, to, 1, fboUi);
+            } else {
+                glDisable(GL_SCISSOR_TEST);
+                glBindFramebuffer(GL_READ_FRAMEBUFFER, fbo);
+                glBindFramebuffer(GL_DRAW_FRAMEBUFFER, fboUi);
+                glBlitFramebuffer(0, 0, renderWidth, renderHeight, 0, 0, dx, dy, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+            }
+        }
     }
     SwapNativeUi();
+    glDisable(GL_SCISSOR_TEST);
+    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    glViewport(0, 0, renderWidth, renderHeight);
+    if (std::getenv("SLY3_QUALITY_TRACE")) {
+        static int lastW = 0, lastH = 0, lastX = 0, lastY = 0, lastMode = -1;
+        const int mode = d.fsrActive ? 1 : 0;
+        if (lastW != dxUi || lastH != dyUi || lastX != renderWidth || lastY != renderHeight || lastMode != mode) {
+            std::printf("quality: compose=%s scene=%dx%d hud=%dx%d\n", mode ? "fsr1" : "linear",
+                        dxUi, dyUi, renderWidth, renderHeight);
+            lastW = dxUi, lastH = dyUi, lastX = renderWidth, lastY = renderHeight, lastMode = mode;
+        }
+    }
     // (the HUD's depth test and the foreground's stencil start from a clear: hud.cpp, render.cpp)
     if (pk && pk->clear && pk->bindTarget)
     {
@@ -1267,6 +1351,7 @@ void GL::Terminate()
 #endif
         EndNativeUi();
         ReleaseNativeUi();
+        ReleaseTarget();
         fsr::Release();
         ReleaseOverlayFrame();
         ResetAnimatedOverlayGraphics();

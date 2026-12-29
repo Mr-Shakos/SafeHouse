@@ -57,6 +57,7 @@ bool FUpdateDebugFreeCamPad(CAMERA& cam, int frame);
 // is chosen keeps the view drawn then (and turns the free camera off: the player gets the controls back); cutscenes,
 // conversations, scripted cameras and the binocucom show the game's own camera meanwhile; a new world turns it off.
 void ApplyDebugFreezeCam(CAMERA& cam);
+bool FDebugFreezeCamera();
 // F8's Freeze Time is on (the world's clock factor 4 at 0, its input taken; the picture keeps drawing).
 bool FDebugTimeFrozen();
 

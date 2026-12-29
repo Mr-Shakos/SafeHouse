@@ -40,6 +40,7 @@
 #include "sly1_settings.h"
 #include "sly3_settings.h"
 #include "sly3_quality.h"
+#include "sly3_material_support.h"
 #ifdef _WIN32
 #include "../../Sly3-Release/mod_shader_options.h"
 #endif
@@ -272,10 +273,13 @@ public:
         m_help.clear();
         // Title row with the save state on the right.
         const ImVec2 titlePos = ImGui::GetCursorPos();
-        const std::string subtitle = trf("Game settings apply to %s. Changes are saved at once.", cane::game(m_game).title);
+        const bool trial = m_game == GameId::Sly3 && category == Graphics && m_trialPending;
+        const std::string subtitle = trial
+            ? tr("One launch only. Your previous graphics settings return automatically.")
+            : trf("Game settings apply to %s. Changes are saved at once.", cane::game(m_game).title);
         const bool smallGraphics = m_game == GameId::Sly3 && category == Graphics && ImGui::GetContentRegionAvail().y < px(360);
         titleBar(tr("Settings"), false, smallGraphics ? nullptr : subtitle.c_str());
-        saveIndicator(titlePos);
+        saveIndicator(titlePos, trial);
         const ImVec2 area = ImGui::GetContentRegionAvail();
         const float railW = std::min(px(220), std::floor(area.x * 0.24f));
         rail(railW, area.y);
@@ -392,7 +396,8 @@ private:
         if (m_game == GameId::Sly3) {
             loadMaterials();
             loadQualityCaps();
-        } else m_qualityDetails = false;
+            readQuality();
+        } else m_qualityDetails = m_qualityMaterials = m_qualityEffects = m_packSettings = false;
     }
     void poll() {
         if (ImGui::GetTime() < m_nextPoll || capturing()) return;
@@ -445,7 +450,10 @@ private:
         if (!writable()) return;
         // (Sly 1's PS2 448-line internal resolution, which the shared list does not have, is kept)
         const int height = m_settings.internalResolutionHeight;
-        settings::sanitizeStatic(m_settings, monitorHeight(), m_maxSamples,
+        // The game can use a different backend, monitor or GPU. Keep a saved
+        // Sly 3 preference intact on unrelated edits. Its renderer caps it.
+        const bool sly3 = m_game == GameId::Sly3;
+        settings::sanitizeStatic(m_settings, sly3 ? 0 : monitorHeight(), sly3 ? 0 : m_maxSamples,
                                  iniGame() ? settings::kSly2DefaultKeyboardBindings
                                  : m_game == GameId::Sly1 ? settings::kSly1DefaultKeyboardBindings : settings::kDefaultKeyboardBindings);
         if (m_game == GameId::Sly1 && height == settings::kSly1Ps2Height) m_settings.internalResolutionHeight = height;
@@ -466,23 +474,23 @@ private:
             if (m_game == GameId::Sly3) {
                 // Preserve channels edited outside this window since the last poll.
                 const auto current = slyforge::shader_ini::read(m_sly2.unknown);
-                if (!m_resetShaders) {
-                    for (const auto& field : slyforge::shader_ini::fields)
-                        if (m_shaders.*field.member == m_savedShaders.*field.member)
-                            m_shaders.*field.member = current.*field.member;
-                }
-                if (m_resetShaders || m_shaders != current)
+                for (const auto& field : slyforge::shader_ini::fields)
+                    if (m_shaders.*field.member == m_savedShaders.*field.member)
+                        m_shaders.*field.member = current.*field.member;
+                if (m_shaders != current)
                     slyforge::shader_ini::write(m_sly2.unknown, m_shaders);
             }
 #endif
             for (const auto& [section, key, value] : m_unknownEdits) m_sly2.unknown.set(section, key, value);
             m_unknownEdits.clear();
             m_saveOk = saveIni(m_sly2);
-            if (m_saveOk) m_sly2Saved = m_sly2.game;
+            if (m_saveOk) {
+                m_sly2Saved = m_sly2.game;
+                if (m_game == GameId::Sly3) readQuality();
+            }
 #ifdef _WIN32
             if (m_game == GameId::Sly3) {
                 if (m_saveOk) m_savedShaders = m_shaders;
-                m_resetShaders = false;
             }
 #endif
         }
@@ -697,11 +705,12 @@ private:
     }
 
     // ------------------------------------------------------------ chrome
-    void saveIndicator(ImVec2 titlePos) {
+    void saveIndicator(ImVec2 titlePos, bool trial) {
         const char* label = nullptr;
         uint32_t tone = color::success;
         if (m_result == settings::LoadResult::Newer) label = tr("Read only"), tone = color::warning;
         else if (!m_saveOk) label = tr("Could not save settings"), tone = color::danger;
+        else if (trial) label = tr("One launch only"), tone = color::warning;
         else if (ImGui::GetTime() - m_savedAt < 2.5) label = tr("Saved");
         if (!label) return;
         const ImVec2 after = ImGui::GetCursorPos();
@@ -709,8 +718,11 @@ private:
         const auto t = measure(fonts().caption, label);
         const ImVec2 p{ ImGui::GetWindowPos().x + titlePos.x + w - t.x, ImGui::GetWindowPos().y + titlePos.y - ImGui::GetScrollY() + px(12) };
         auto* dl = ImGui::GetWindowDrawList();
-        drawIcon(dl, tone == color::success ? Icon::Check : Icon::Warning, { p.x - px(14), p.y + t.y * 0.5f }, px(16), ink(tone));
-        dl->AddText(fonts().caption, fonts().caption->FontSize, p, ink(tone), label);
+        const bool pending = trial && m_saveOk && m_result != settings::LoadResult::Newer;
+        const bool compact = pending && measure(fonts().title, tr("Settings")).x + px(35) + t.x > w;
+        const Icon icon = pending ? Icon::Play : tone == color::success ? Icon::Check : Icon::Warning;
+        drawIcon(dl, icon, { p.x - px(14) + (compact ? t.x : 0.f), p.y + t.y * 0.5f }, px(16), ink(tone));
+        if (!compact) dl->AddText(fonts().caption, fonts().caption->FontSize, p, ink(tone), label);
         ImGui::SetCursorPos(after);
     }
     void rail(float width, float height) {
@@ -761,18 +773,28 @@ private:
         }
         ImGui::EndChild();
     }
+    float m_helpWidth = 0.f;
     void describe(const char* help) {
-        if (ImGui::IsItemFocused() || ImGui::IsItemHovered()) {
-            m_help = help;
-            if (m_game == GameId::Sly3 && category == Graphics && ImGui::GetWindowWidth() < px(432) && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) {
-                if (ImGui::BeginTooltip()) {
-                    ImGui::PushTextWrapPos(px(280));
-                    ImGui::TextUnformatted(help);
-                    ImGui::PopTextWrapPos();
+        if (!ImGui::IsItemFocused() && !ImGui::IsItemHovered()) return;
+        if (m_game == GameId::Sly3 && category == Graphics) {
+            auto* font = fonts().caption;
+            // Do not paint a long help paragraph over the controls above
+            // the footer. The regular ImGui delay works for both pad and mouse.
+            if (m_helpWidth <= 0.f || font->CalcTextSizeA(font->FontSize, FLT_MAX, m_helpWidth, help).y > px(50)) {
+                m_help.clear();
+                if (ImGui::BeginItemTooltip()) {
+                    {
+                        FontScope scope(font);
+                        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + px(320));
+                        ImGui::TextUnformatted(help);
+                        ImGui::PopTextWrapPos();
+                    }
                     ImGui::EndTooltip();
                 }
+                return;
             }
         }
+        m_help = help;
     }
     void pane(float width, float height, bool gameRunning) {
         beginCard("settings-pane", { width, height }, 0);
@@ -803,6 +825,10 @@ private:
         }
         ImGui::PopItemWidth();
         const float footer = px(56);
+        // (wider when the translation of "Restore defaults" is: the help text wraps in what is left)
+        const float restoreW = narrow ? width - padX * 2 : std::min(std::max(px(180), measure(fonts().body, tr("Restore defaults")).x + px(18 + 10 + 24)), std::floor(width * 0.45f));
+        const float wrap = narrow ? 0 : width - padX * 2 - restoreW - px(16);
+        m_helpWidth = wrap;
         ImGui::SetCursorPosX(px(4));
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, { px(6), px(6) });
         ImGui::BeginChild("pane-rows", { width - px(8), ImGui::GetContentRegionAvail().y - footer }, ImGuiChildFlags_AlwaysUseWindowPadding,
@@ -843,9 +869,6 @@ private:
         p.y -= ImGui::GetStyle().ItemSpacing.y;
         auto* dl = ImGui::GetWindowDrawList();
         dl->AddLine({ p.x, p.y }, { p.x + width, p.y }, ink(color::divider), px(1));
-        // (wider when the translation of "Restore defaults" is: the help text wraps in what is left)
-        const float restoreW = narrow ? width - padX * 2 : std::min(std::max(px(180), measure(fonts().body, tr("Restore defaults")).x + px(18 + 10 + 24)), std::floor(width * 0.45f));
-        const float wrap = narrow ? 0 : width - padX * 2 - restoreW - px(16);
         const char* help = narrow || m_help.empty() ? "" : m_help.c_str();
         const auto t = fonts().caption->CalcTextSizeA(fonts().caption->FontSize, FLT_MAX, wrap, help);
         dl->AddText(fonts().caption, fonts().caption->FontSize, { p.x + padX, std::round(p.y + (footer - t.y) * 0.5f) },
@@ -870,17 +893,13 @@ private:
             if (m_game == GameId::Sly1) m_sly2.sly1.autoIconify = settings::Sly1Options{}.autoIconify;
             break;
         case Graphics:
+            if (m_game == GameId::Sly3) {
+                saveQuality(QualityProfile::capture(settings::Sly3Settings{}), QualityEdit::Defaults);
+                return;
+            }
             s.internalResolutionHeight = d.internalResolutionHeight, s.msaaEnabled = d.msaaEnabled, s.msaaSamples = d.msaaSamples;
             s.drawDistance = d.drawDistance, s.fogType = d.fogType, s.longShadows = d.longShadows, s.fastShadows = d.fastShadows;
             s.renderer = d.renderer;
-            if (m_game == GameId::Sly3) {
-                setUnknown(::sly3::quality::section, ::sly3::quality::key, "Custom");
-                m_sly2.game.nativeOpenGLPresentation = 0;
-#ifdef _WIN32
-                m_shaders = {};
-                m_resetShaders = true;
-#endif
-            }
             if (iniGame()) m_sly2.outlineThickness = settings::Sly2Settings{}.outlineThickness;
             if (hackpack()) setUnknown("Graphics", "Edge Smoothing", "Morphological"), setUnknown("Graphics", "Brightness", "50");
             if (m_game == GameId::Sly1) {
@@ -944,11 +963,6 @@ private:
         default: return;
         }
         commit();
-        if (category == Graphics && m_game == GameId::Sly3 && writable() && m_saveOk && m_materialsReady) {
-            auto defaults = m_materials;
-            defaults.pbr = defaults.parallax = 100;
-            saveMaterials(defaults, true);
-        }
     }
 
     // ------------------------------------------------------------ rows
@@ -1097,7 +1111,7 @@ private:
 #endif
     }
     // (Sly 2 and Sly 3, Settings.ini [Display] Upscaling: platform/render/fsr.h; the game's Display options and, on a PC headset,
-    // its VR Settings show the same rows. Not on the Meta Quest: its compositor upscales the eyes, VR Settings there.)
+    // its VR Settings show the same rows. On Quest, Sly 3 uses FlatGameActivity, with its own FSR and HUD.)
     static bool vrHeadsetDevice() {
 #if defined(__ANDROID__)
         char manufacturer[PROP_VALUE_MAX] = {};
@@ -1109,11 +1123,12 @@ private:
 #endif
     }
     void upscalingRows() {
-        if (!iniGame() || vrHeadsetDevice()) return;   // (the Hackpack too since hp-aa: Bentley-Release/agl, notes/QOL.md)
-        if (qualityMode() != ::sly3::quality::Mode::Custom) {
-            const auto p = ::sly3::quality::policy(qualityMode());
-            const char* state = p.fsr < 0 ? tr("Off") : p.fsr == settings::UpscalePreset_Balanced ? "FSR 1  59%" : "FSR 1  77%";
-            caption((std::string(tr("Upscaling")) + "   " + state + "   ·   " + tr("Graphics preset")).c_str());
+        if (!iniGame() || (m_game != GameId::Sly3 && vrHeadsetDevice())) return;
+        if (m_game == GameId::Sly3) {
+            auto profile = m_quality.editable(m_qualityCaps);
+            if (m_trialPending)
+                caption(tr("One launch only. Your previous graphics settings return automatically."), color::warning);
+            if (qualityFsr(profile)) saveQuality(profile, QualityEdit::Change);
             return;
         }
         settings::Sly2UpscaleOptions& u = m_sly2.upscale;
@@ -1183,6 +1198,16 @@ private:
         m_sly2.unknown.set(section, key, value);
         m_unknownEdits.emplace_back(section, key, value);
     }
+    void setRenderer(int renderer) {
+        if (m_game == GameId::Sly3) {
+            auto profile = m_quality.editable(m_qualityCaps);
+            profile.renderer = renderer;
+            saveQuality(profile, QualityEdit::Change);
+        } else {
+            m_settings.renderer = renderer;
+            commit();
+        }
+    }
     void rendererRow() {
 #if defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__))
         // (settings v21 renderer: Sly2-Release / Sly3-Release renderer.h, Sly 1's gl.cpp through platform/vulkan/vk_game.h,
@@ -1190,8 +1215,8 @@ private:
         // Vulkan renderer)
         if (iniGame() || m_game == GameId::Sly1) {
             const std::vector<std::string> renderers{ tr("Auto (Vulkan)"), "Vulkan", "OpenGL" };
-            int renderer = std::clamp(m_settings.renderer, 0, 2);
-            if (stepperRow(tr("Renderer"), &renderer, renderers)) m_settings.renderer = renderer, commit();
+            int renderer = std::clamp(m_game == GameId::Sly3 ? m_quality.renderer : m_settings.renderer, 0, 2);
+            if (stepperRow(tr("Renderer"), &renderer, renderers, nullptr, nullptr, 0, m_game == GameId::Sly3)) setRenderer(renderer);
             describe(tr("Auto uses Vulkan and switches to OpenGL by itself when the graphics driver cannot run Vulkan. After a "
                         "Vulkan start that failed, Auto uses OpenGL for the next few starts and then tries Vulkan again (also "
                         "after an update); choosing Vulkan here tries it at once. Takes effect the next time the game starts."));
@@ -1202,8 +1227,8 @@ private:
         // platform/render/gles_sly1.h, without VR)
         if (iniGame() || m_game == GameId::Sly1) {
             const std::vector<std::string> renderers{ tr("Automatic"), "Vulkan", "OpenGL ES" };
-            int renderer = std::clamp(m_settings.renderer, 0, 2);
-            if (stepperRow(tr("Renderer"), &renderer, renderers)) m_settings.renderer = renderer, commit();
+            int renderer = std::clamp(m_game == GameId::Sly3 ? m_quality.renderer : m_settings.renderer, 0, 2);
+            if (stepperRow(tr("Renderer"), &renderer, renderers, nullptr, nullptr, 0, m_game == GameId::Sly3)) setRenderer(renderer);
             describe(tr("Auto uses Vulkan, and OpenGL ES when this device cannot run it, in VR, or for a few starts after a "
                         "start on Vulkan crashed; then it tries Vulkan again. Vulkan tries it at once. Takes effect the next "
                         "time the game starts."));
@@ -1237,7 +1262,6 @@ private:
     }
 #ifdef _WIN32
     slyforge::ShaderOptions m_shaders, m_savedShaders;
-    bool m_resetShaders = false;
     void shaderRows() {
         const auto* help = tr("Use the effects supplied by the active SlyForge mod.");
         toggle(tr("SlyForge shaders"), m_shaders.enabled, help);
@@ -1266,10 +1290,15 @@ private:
     }
 #endif
     ::sly3::quality::Availability m_qualityCaps;
-    bool m_qualityDetails = false;
+    using QualityProfile = ::sly3::quality::Profile;
+    QualityProfile m_quality;
+    std::optional<QualityProfile> m_previousCustom, m_lastTrial;
+    bool m_qualityDetails = false, m_trialPending = false;
+    bool m_qualityMaterials = false, m_qualityEffects = false, m_packSettings = false;
+
     ::sly3::quality::Mode qualityMode() const {
         namespace q = ::sly3::quality;
-        return m_game == GameId::Sly3 ? q::resolve(q::read(m_sly2), m_qualityCaps) : q::Mode::Custom;
+        return m_game == GameId::Sly3 ? q::resolve(m_quality.mode, m_qualityCaps) : q::Mode::Custom;
     }
     void loadQualityCaps() {
         m_qualityCaps = {};
@@ -1278,87 +1307,318 @@ private:
         m_qualityCaps = ::sly3::quality::Probe(m_backend.userDir(m_game) / "Mods",
             region == "europe" ? "pal" : region == "usa" ? "usa" : "");
     }
-    bool qualityRow() {
+    void readQuality() {
         namespace q = ::sly3::quality;
-        const auto requested = q::read(m_sly2);
+        m_quality = QualityProfile::capture(m_sly2);
+        m_previousCustom = q::recall(m_sly2.unknown, q::previous);
+        m_lastTrial = q::recall(m_sly2.unknown, q::trial);
+        m_trialPending = m_lastTrial && q::trialIs(m_sly2, "Pending");
+        if (m_trialPending) m_quality = *m_lastTrial;
+        if (!q::trialIs(m_sly2, "Used")) m_lastTrial.reset();
+    }
+
+    enum class QualityEdit { Choose, Change, Trial, Discard, Keep, Restore, Defaults };
+    void saveQuality(const QualityProfile& next, QualityEdit edit) {
+        namespace q = ::sly3::quality;
+        if (!writable()) return;
+        // Re-read before an atomic write and never arm a trial against a
+        // possibly newer INI. A failed write must not become a later edit.
+        std::error_code ec;
+        const auto now = fs::last_write_time(file(), ec);
+        settings::Sly3Settings fresh;
+        if ((ec ? fs::file_time_type{} : now) != m_mtime || loadIni(fresh) == settings::Sly2Load::Unreadable) {
+            load();
+            m_savedAt = ImGui::GetTime();
+            m_saveOk = false;
+            return;
+        }
+        if (edit == QualityEdit::Discard) {
+            fresh.unknown.set(q::trial, q::stateKey, "Off");
+        } else if (edit == QualityEdit::Trial || m_trialPending) {
+            q::stage(fresh, next);
+        } else if (edit == QualityEdit::Choose) {
+            fresh.unknown.set(q::section, q::key, q::names[static_cast<size_t>(next.mode)]);
+        } else {
+            if (m_quality.mode != q::Mode::Custom || edit != QualityEdit::Change)
+                q::rememberCustomSettings(fresh);
+            next.apply(fresh);
+            if (edit == QualityEdit::Keep) fresh.unknown.set(q::trial, q::stateKey, "Off");
+            if (edit == QualityEdit::Defaults) {
+                fresh.outlineThickness = settings::Sly3Settings{}.outlineThickness;
+                fresh.game.mode3d = 0;
+            }
+        }
+        m_saveOk = saveIni(fresh);
+        m_savedAt = ImGui::GetTime();
+        if (!m_saveOk) return;
+        m_mtime = fs::last_write_time(file(), ec);
+        if (ec) m_mtime = {};
+        m_result = settings::LoadResult::Ok;
+        m_sly2 = std::move(fresh);
+        m_settings = m_sly2.system;
+        m_sly2Saved = m_sly2.game;
+        readQuality();
+    }
+    // Measure the actual language at the current UI scale. On narrow screens
+    // wrap the label and drop the optional summary before either can clip.
+    bool qualityAction(const char* id, const char* title, bool* open = nullptr, const std::string& summary = {}) {
+        const float width = ImGui::GetContentRegionAvail().x;
+        const float wrap = std::max(1.f, width - px(64));
+        auto* font = fonts().body;
+        if (measure(font, title).x > wrap) font = fonts().caption;
+        const auto textSize = font->CalcTextSizeA(font->FontSize, FLT_MAX, wrap, title);
+        const auto row = rowBehavior(id, std::max(px(46), textSize.y + px(22)), false);
+        if (!row.visible) return false;
+        const bool clicked = row.activated && !row.disabled;
+        if (clicked && open) {
+            *open = !*open;
+            if (*open) ImGui::SetScrollHereY(0.f);
+        }
+        auto* dl = ImGui::GetWindowDrawList();
+        const auto center = row.bb.GetCenter();
+        const float edge = row.bb.Max.x - px(24);
+        drawIcon(dl, open && *open ? Icon::ChevronDown : Icon::ChevronRight,
+                 {edge, center.y}, px(18), ink(color::text2));
+        if (!summary.empty()) {
+            const auto size = measure(fonts().caption, summary.c_str());
+            if (measure(font, title).x + size.x + px(18) < wrap)
+                dl->AddText(fonts().caption, fonts().caption->FontSize,
+                            {edge - size.x - px(20), std::round(center.y - size.y * .5f)}, ink(color::text2), summary.c_str());
+            else if (open && !*open) caption(summary.c_str());
+        }
+        dl->AddText(font, font->FontSize, {row.bb.Min.x + px(16), std::round(center.y - textSize.y * .5f)},
+                    ink(open ? color::text : color::accent), title, nullptr, wrap);
+        recordLayout(title, row.bb);
+        return clicked;
+    }
+
+    static std::string scaleLabel(const QualityProfile& p) {
+        if (p.display.upscale) {
+            const char* choices[]{"77%", "67%", "59%", "50%"};
+            return std::string("FSR 1  ") + choices[std::clamp(p.display.fsr, 0, 3)];
+        }
+        if (p.display.height) return std::to_string(p.display.height) + "p";
+        return p.extra.scale == 100 ? tr("Native") : percent(p.extra.scale);
+    }
+    static bool qualityStep(const char* label, int& value, const std::vector<int>& values,
+                            const std::vector<std::string>& labels, const std::string& fallback) {
+        int position = indexOf(values, value);
+        if (!stepperRow(label, &position, labels, nullptr, position < 0 ? fallback.c_str() : nullptr, 0, true))
+            return false;
+        value = values[static_cast<size_t>(position)];
+        return true;
+    }
+    static bool qualityRange(const char* label, int& value, int lo, int hi, int step,
+                             const std::function<std::string(int)>& format) {
+        std::vector<int> values;
+        std::vector<std::string> labels;
+        for (int n = lo; n <= hi; n += step) {
+            values.push_back(n);
+            labels.push_back(format(n));
+        }
+        return qualityStep(label, value, values, labels, format(value));
+    }
+    static bool qualitySwitch(const char* label, int& value) {
+        bool on = value != 0;
+        if (!toggleRow(label, &on)) return false;
+        value = on ? 1 : 0;
+        return true;
+    }
+    bool qualityFsr(QualityProfile& p) {
+        auto& d = p.display;
+        bool changed = qualitySwitch(tr("Upscaling"), d.upscale);
+        if (!d.upscale) return changed;
+        const std::vector<std::string> presets{"FSR 1  77%", "FSR 1  67%", "FSR 1  59%", "FSR 1  50%"};
+        changed |= stepperRow(tr("Upscaling preset"), &d.fsr, presets, nullptr, nullptr, 0, true);
+        changed |= qualityRange(tr("Sharpness"), p.sharpness, 0, 100, 5, percent);
+        caption(tr("FSR 1 replaces render scale. The HUD stays at screen resolution."));
+        return changed;
+    }
+
+    bool qualityScene(QualityProfile& p) {
+        auto& d = p.display;
+        bool changed = qualityFsr(p);
+        if (!d.upscale) {
+            refreshMonitors();
+            const int monitor = monitorHeight();
+            std::vector<int> heights;
+            std::vector<std::string> labels;
+            for (int h : settings::kInternalResolutions) {
+                if (h && monitor > 0 && h > monitor) continue;
+                heights.push_back(h);
+                labels.push_back(h ? std::to_string(h) + "p" : tr("Native"));
+            }
+            changed |= qualityStep(tr("Internal resolution"), d.height, heights, labels, std::to_string(d.height) + "p");
+            if (!d.height)
+                changed |= qualityRange(tr("Resolution scale"), p.extra.scale, 50, 200, 5, percent);
+            else describe(tr("Renders the 3D scene at this height, then scales it to the window. Native matches the window."));
+        }
+#ifndef __SWITCH__
+        int samples = d.aaEnabled ? d.samples : 0;
+        std::vector<int> aa{0};
+        std::vector<std::string> labels{tr("Off")};
+        for (int n : {2, 4, 8, 16}) {
+            if (m_maxSamples > 0 && n > m_maxSamples) continue;
+            aa.push_back(n);
+            labels.push_back(std::to_string(n) + "x");
+        }
+        if (qualityStep("MSAA", samples, aa, labels, std::to_string(samples) + "x")) {
+            d.aaEnabled = samples > 1;
+            d.samples = std::max(samples, 1);
+            changed = true;
+        }
+        caption(tr("The game limits MSAA and render size to what the GPU supports."));
+#ifdef _WIN32
+        caption(tr("Choose TAA and AO in the Shader Studio v2 pause menu. TAA needs MSAA and FSR off."));
+#endif
+#endif
+        int distance = int(std::lround(100.f * d.distance));
+        if (qualityRange(tr("Draw distance"), distance, 75, 300, 25, percent)) {
+            d.distance = float(distance) / 100.f;
+            changed = true;
+        }
+        describe(tr("How far away scenery, props and effects stay visible. Original matches the PS2; higher settings keep characters and gameplay at the PS2's distances."));
+        changed |= qualitySwitch(tr("Long shadows"), d.longShadows);
+        describe(tr("Character shadows from low lights reach the floor in full. Off: they end at a fixed length, as on the PS2."));
+        changed |= qualitySwitch(tr("Fast shadows"), d.fastShadows);
+        describe(tr("Character shadows with less GPU work, for low-end devices. The picture stays nearly the same."));
+        return changed;
+    }
+    bool qualityTextureRows(::sly3::quality::Policy& p) {
+        const auto times = [](int v) { return std::to_string(v) + "x"; };
+        bool changed = qualityRange(tr("Texture pack filtering"), p.anisotropy, 1, 16, 1, times);
+        describe(tr("Keeps textures sharp on surfaces seen at a steep angle, such as floors and roads."));
+        const std::vector<std::string> filters{tr("Bilinear"), tr("Trilinear")};
+        changed |= stepperRow(tr("Texture filtering"), &p.mipFilter, filters, nullptr, nullptr, 0, true);
+        describe(tr("Trilinear blends between texture sizes for smoother distant surfaces. Bilinear is slightly sharper and shows the steps."));
+#if defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__))
+        changed |= qualityRange(tr("Mip bias"), p.mipBias, -4, 4, 1, [](int n) {
+            char label[16];
+            std::snprintf(label, sizeof(label), "%+.2f", double(n) * .25);
+            return std::string(label);
+        });
+#endif
+        if (slyforge::packs::materialAtlasShader) {
+            caption(tr("Requires a material pack."));
+            changed |= qualityRange(tr("PBR limit"), p.pbr, 0, 200, 5, percent);
+            changed |= qualityRange(tr("Parallax limit"), p.parallax, 0, 200, 5, percent);
+            if (p.parallax > 0) {
+                std::vector<int> range{0};
+                std::vector<std::string> labels{tr("Original")};
+                for (int cm : {200, 350, 500, 750, 1000, 1500, 2000, 3000, 4000, 5000, 6000, 8000}) {
+                    range.push_back(cm);
+                    labels.push_back(std::to_string(cm) + " cm");
+                }
+                changed |= qualityStep(tr("Parallax range"), p.pomRange, range, labels, std::to_string(p.pomRange) + " cm");
+                if (p.pomRange)
+                    changed |= qualityRange(tr("Parallax fade"), p.pomFade, 5, 100, 5, percent);
+            }
+            if (m_materialsReady) {
+                const auto limits = std::string("PBR  ") + percent(std::min(m_materials.pbr, p.pbr)) +
+                                    "    Parallax  " + percent(std::min(m_materials.parallax, p.parallax));
+                caption(limits.c_str());
+            }
+        }
+        if (m_qualityCaps.meshEnabled && m_qualityCaps.maxMesh) {
+            std::vector<std::string> mesh{tr("Original"), tr("Medium"), tr("High"), tr("Ultra"), tr("Cinematic")};
+            const unsigned last = std::min(m_qualityCaps.maxMesh, m_qualityCaps.cinematic() ? 4u : 3u);
+            const auto stored = mesh[static_cast<size_t>(p.mesh)];
+            mesh.resize(last + 1);
+            int selected = unsigned(p.mesh) <= last ? p.mesh : -1;
+            if (stepperRow(tr("Mesh quality"), &selected, mesh, nullptr, selected < 0 ? stored.c_str() : nullptr, 0, true)) {
+                p.mesh = selected;
+                p.meshExplicit = true;
+                changed = true;
+            }
+            if (unsigned(p.mesh) > last) caption((std::string(tr("Mesh quality")) + "  " + mesh.back()).c_str(), color::warning);
+        } else caption(tr("Mesh quality requires an active mesh pack."));
+        return changed;
+    }
+#ifdef _WIN32
+    bool qualityEffectRows(::sly3::quality::Policy& p) {
+        bool changed = false;
+        std::vector<int> lamps{8, 16, 32, 64};
+        if (m_qualityCaps.cinematic()) lamps.push_back(128);
+        std::vector<std::string> labels;
+        for (int n : lamps) labels.push_back(std::to_string(n));
+        changed |= qualityStep(tr("Studio v2 light limit"), p.lamps, lamps, labels, std::to_string(p.lamps));
+        if (p.lamps > lamps.back()) caption((std::string(tr("Studio v2 light limit")) + "  64").c_str(), color::warning);
+        changed |= qualitySwitch(tr("Limit Studio v2"), p.v2Limits);
+        if (p.v2Limits) {
+            changed |= qualityRange(tr("AO limit"), p.ao, 0, 100, 5, percent);
+            changed |= qualityRange(tr("SSR limit"), p.ssr, 0, 100, 5, percent);
+            caption(trf("In Studio v2, 150%% allows the full range for clouds, fog, water reflections and foam.").c_str());
+        } else caption(tr("These limits apply to level effects supplied by mods."));
+        changed |= qualityRange(tr("Cloud density"), p.clouds, 0, 150, 5, percent);
+        changed |= qualityRange(tr("Fog density"), p.fog, 0, 150, 5, percent);
+        changed |= qualitySwitch(tr("Water"), p.water);
+        if (p.water) {
+            changed |= qualityRange(tr("Water reflections"), p.reflections, 0, 150, 5, percent);
+            changed |= qualityRange(tr("Foam"), p.foam, 0, 150, 5, percent);
+        }
+        return changed;
+    }
+#endif
+    void qualityRows() {
+        namespace q = ::sly3::quality;
+        ImGui::PushID("sly3-quality");
+        if (m_trialPending) {
+            caption(tr("One launch only. Your previous graphics settings return automatically."), color::warning);
+            if (!m_qualityDetails && qualityAction("##cancel-trial", tr("Cancel trial")))
+                saveQuality(m_quality, QualityEdit::Discard);
+        } else if (m_lastTrial) {
+            caption(tr("Previous graphics settings restored."), color::text2);
+            if (qualityAction("##keep-trial", tr("Keep trial settings"))) saveQuality(*m_lastTrial, QualityEdit::Keep);
+            else if (qualityAction("##discard-trial", tr("Discard trial"))) saveQuality(m_quality, QualityEdit::Discard);
+        } else if (q::trialIs(m_sly2, "Invalid")) {
+            caption(tr("Could not read the graphics trial. Previous settings kept."), color::warning);
+        }
         int index = int(qualityMode());
         std::vector<std::string> labels{tr("Custom"), tr("Low"), tr("Medium"), tr("High"), tr("Ultra")};
         if (m_qualityCaps.cinematic()) labels.emplace_back(tr("Cinematic"));
         if (stepperRow(tr("Graphics preset"), &index, labels, nullptr, nullptr, 0, true)) {
-            setUnknown(q::section, q::key, q::names[static_cast<size_t>(index)]);
-            commit();
+            auto next = m_quality;
+            next.mode = q::Mode(index);
+            saveQuality(next, QualityEdit::Choose);
         }
         describe(tr("Custom keeps your own settings. Presets leave your shader style and enabled mods unchanged."));
-        const auto mode = qualityMode();
-        if (mode == q::Mode::Custom) return false;
-        if (requested == q::Mode::Cinematic && q::read(m_sly2) == requested && !m_qualityCaps.cinematic())
+        if (m_quality.mode == q::Mode::Cinematic && !m_qualityCaps.cinematic())
             caption(tr("Cinematic unavailable. Using Ultra."), color::warning);
-
-        // These are calculated values, not disabled copies of the user's controls.
-        const auto p = q::policy(mode);
-        const auto values = q::Display::capture(m_settings, m_sly2.upscale).with(mode, m_maxSamples);
-        const auto res = values.upscale ? std::string("FSR 1  ") +
-            (values.fsr == settings::UpscalePreset_Balanced ? "59%" : "77%") : std::string(tr("Native"));
-        const auto aa = values.aaEnabled ? std::to_string(values.samples) + "x" : std::string(tr("Off"));
-        char distance[24];
-        std::snprintf(distance, sizeof(distance), "%.3gx", double(p.distance));
-        // A stable focus target when expanding or changing languages. Keep a
-        // short summary visible even when the screen fits only three controls.
-        const auto summary = res + (values.aaEnabled ? "   MSAA " + aa : "");
-        const Row row = rowBehavior("##sly3-preset-details", px(44), false);
-        if (row.visible) {
-            if (row.activated && !row.disabled) {
-                m_qualityDetails = !m_qualityDetails;
-                if (m_qualityDetails) ImGui::SetScrollHereY(0.f);
+        auto p = m_quality.editable(m_qualityCaps);
+        const auto summary = scaleLabel(p) + (p.display.aaEnabled ? "   MSAA " + std::to_string(p.display.samples) + "x" : "");
+        qualityAction("##advanced", tr("Advanced graphics"), &m_qualityDetails, summary);
+        if (m_qualityDetails) {
+            caption(tr("Editing a preset creates Custom settings. Changes apply at the next game launch."));
+            if (!m_lastTrial && qualityAction("##try", m_trialPending ? tr("Cancel trial") : tr("Start a trial before editing"))) {
+                saveQuality(m_quality, m_trialPending ? QualityEdit::Discard : QualityEdit::Trial);
+                p = m_quality.editable(m_qualityCaps);
+                ImGui::SetScrollHereY(.5f);
             }
-            const char* title = m_qualityDetails ? tr("Hide details") : tr("Show details");
-            auto* dl = ImGui::GetWindowDrawList();
-            const auto center = row.bb.GetCenter();
-            const float edge = row.bb.Max.x - px(24);
-            drawIcon(dl, m_qualityDetails ? Icon::ChevronDown : Icon::ChevronRight,
-                     {edge, center.y}, px(18), ink(color::text2));
-            float right = edge - px(18);
-            const auto size = measure(fonts().caption, summary.c_str());
-            if (right - row.bb.Min.x > measure(fonts().body, title).x + size.x + px(52)) {
-                dl->AddText(fonts().caption, fonts().caption->FontSize,
-                            {right - size.x, std::round(center.y - size.y * .5f)}, ink(color::text2), summary.c_str());
-                right -= size.x + px(10);
+            if (qualityAction("##recommended", (std::string(tr("Recommended")) + " · " + tr("Medium")).c_str())) {
+                auto selected = m_quality;
+                selected.mode = q::Mode::Medium;
+                saveQuality(selected, QualityEdit::Choose);
+                p = m_quality.editable(m_qualityCaps);
             }
-            rowLabel(row, title, nullptr, color::text, right);
+            gap(6);
+            bool changed = qualityScene(p);
+            qualityAction("##materials", tr("Textures and meshes"), &m_qualityMaterials,
+                          std::to_string(p.extra.anisotropy) + "x");
+            if (m_qualityMaterials) changed |= qualityTextureRows(p.extra);
+#ifdef _WIN32
+            qualityAction("##effects", tr("Lighting and water"), &m_qualityEffects);
+            if (m_qualityEffects) changed |= qualityEffectRows(p.extra);
+#endif
+            if (changed) saveQuality(p, QualityEdit::Change);
+            if (m_previousCustom && qualityAction("##restore", tr("Restore previous Custom")))
+                saveQuality(*m_previousCustom, QualityEdit::Restore);
         }
-        describe(tr("Presets limit material depth, lighting and water effects where supported."));
-        if (!m_qualityDetails) return true;
-        if (ImGui::BeginTable("##sly3-quality", 2, ImGuiTableFlags_SizingStretchSame | ImGuiTableFlags_PadOuterX)) {
-            ImGui::TableSetupColumn("##setting", ImGuiTableColumnFlags_WidthStretch, 1.6f);
-            ImGui::TableSetupColumn("##value", ImGuiTableColumnFlags_WidthStretch, 1.f);
-            const auto detail = [](const char* label, const std::string& value) {
-                ImGui::TableNextRow();
-                ImGui::TableNextColumn();
-                caption(label, color::text2);
-                ImGui::TableNextColumn();
-                caption(value.c_str(), color::text);
-            };
-            detail(tr("Internal resolution"), res);
-            detail("MSAA", aa);
-            detail(tr("Draw distance"), distance);
-            detail(tr("Texture pack filtering"), std::to_string(p.anisotropy) + "x");
-            detail(tr("Long shadows"), values.longShadows ? tr("On") : tr("Off"));
-            detail(tr("Fast shadows"), values.fastShadows ? tr("On") : tr("Off"));
-            if (m_materialsReady) {
-                detail("PBR", std::to_string(std::min(m_materials.pbr, p.pbr)) + "%");
-                detail("Parallax", std::to_string(std::min(m_materials.parallax, p.parallax)) + "%");
-            }
-            ImGui::EndTable();
-        }
-        caption(tr("Presets limit material depth, lighting and water effects where supported."));
-        if (m_materialsReady) caption((std::string("PBR / Parallax   ") + tr("Requires a material pack.")).c_str());
-        gap(6);
-        return true;
+        ImGui::PopID();
     }
 
     void graphicsRows() {
         if (hackpack()) return hackpackGraphicsRows(), rendererRow();
-        if (m_game != GameId::Sly3 || !qualityRow()) manualQualityRows();
+        if (m_game == GameId::Sly3) qualityRows(); else manualQualityRows();
         otherGraphicsRows();
     }
 
@@ -1389,13 +1649,13 @@ private:
     void otherGraphicsRows() {
         // (Sly 2 and Sly 3, Settings.ini [Graphics] Outline Thickness: the games' render.cpp; the game's display options
         // (and Sly 2's VR Settings) have the same row)
-        if (iniGame())
+        if (iniGame() && !(m_game == GameId::Sly3 && m_trialPending))
             rangeRow(tr("Outline thickness"), m_sly2.outlineThickness, settings::kOutlineThicknessMin, settings::kOutlineThicknessMax,
                      settings::kOutlineThicknessStep,
                      tr("The width of the characters' cartoon outlines, in percent of the original. In VR the outlines keep the flat "
                         "picture's look for the headset's wider view."), percent);
         // (Sly 3, Settings.ini [Graphics] 3D Mode: Sly3-Release gauge3.h FAsk3d3; off by default, the 3-D question never asked)
-        if (m_game == GameId::Sly3)
+        if (m_game == GameId::Sly3 && !m_trialPending)
             toggle(tr("3D mode (red/cyan glasses)"), m_sly2.game.mode3d,
                    tr("The original's 3D mode for red/cyan glasses. On: the game asks whether to play in 3D, and the job "
                       "menu offers a start in 3D. Off: never asked, normal picture."));
@@ -1403,25 +1663,35 @@ private:
 #ifdef _WIN32
         if (m_game == GameId::Sly3) {
             const std::vector<std::string> presentation{ tr("Automatic"), "Native OpenGL" };
-            if (stepperRow(tr("OpenGL presentation"), &m_sly2.game.nativeOpenGLPresentation, presentation)) commit();
+            auto profile = m_quality.editable(m_qualityCaps);
+            if (stepperRow(tr("OpenGL presentation"), &profile.presentation, presentation, nullptr, nullptr, 0, true))
+                saveQuality(profile, QualityEdit::Change);
             describe(tr("Native OpenGL may reduce stuttering. Applies when Sly 3 uses OpenGL, after restarting the game."));
         }
 #endif
         if (m_game == GameId::Sly3) {
             gap(6);
-            if (m_materialsReady) {
+#ifndef _WIN32
+            if (!slyforge::packs::materialAtlasShader) return;
+#endif
+            if (m_trialPending) return; // A package profile is never part of a quality trial.
+            qualityAction("##packSettings", tr("Shader profile"), &m_packSettings);
+            if (!m_packSettings) return;
+            ImGui::PushID("pack-settings");
+            if (slyforge::packs::materialAtlasShader && m_materialsReady) {
                 if (qualityMode() != ::sly3::quality::Mode::Custom)
                     caption(tr("Presets limit material depth, lighting and water effects where supported."));
                 auto edited = m_materials;
                 const bool reset = materialRows(edited);
                 if (reset || edited != m_materials) saveMaterials(edited, reset);
-            } else {
+            } else if (slyforge::packs::materialAtlasShader) {
                 caption(tr("Could not read shader settings."), color::warning);
             }
 #ifdef _WIN32
             gap(6);
             shaderRows();
 #endif
+            ImGui::PopID();
             return;
         }
         if (m_game != GameId::Sly1) return;   // (Sly 2 has no fog option)

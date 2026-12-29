@@ -12,6 +12,7 @@ import tempfile
 import moderngl as gl
 import numpy as np
 from PIL import Image
+from material_range import verify_range
 
 source = Path(__file__).resolve().parents[2]
 out = Path(tempfile.mkdtemp(prefix="material-gpu-", dir=sys.argv[1] if len(sys.argv) > 1 else None))
@@ -48,7 +49,7 @@ def shaders(with_material, clip):
     program["icolor"].value = 0
     program["fTextured"].value = 1
     program["tex"].value = 0
-    return ctx.vertex_array(program, [(geometry, "3f 2f 4f 4f 3f", "aPos", "aUv", "aRgbaA", "aRgbaB", "aNormal")])
+    return program, ctx.vertex_array(program, [(geometry, "3f 2f 4f 4f 3f", "aPos", "aUv", "aRgbaA", "aRgbaB", "aNormal")])
 
 
 def render(vao, active=True, base=(255, 255, 255, 255), normal=(128, 128, 255, 255),
@@ -64,9 +65,39 @@ def render(vao, active=True, base=(255, 255, 255, 255), normal=(128, 128, 255, 2
     return np.frombuffer(target.read(components=4), dtype=np.uint8).reshape((192, 192, 4))
 
 
+def range_test(program, vao):
+    mesh = np.array(vertices, dtype="f4")
+    mesh[:, 5:13] = (86, 90, 94, 128, 45, 38, 33, 128)
+    mesh[:, 13:] = (0, 0, 1)
+    geometry.write(mesh.tobytes())
+    tile = ctx.texture((128, 128), 4, alignment=1)
+    tile.filter = (gl.LINEAR, gl.LINEAR)
+    tile.repeat_x = tile.repeat_y = False
+    tile.use(0)
+
+    def paint(pixels, color, layout, params, camera, height, added, flags):
+        tile.write(pixels.tobytes())
+        program["posCamera"].value = camera
+        program["icolor"].value = added
+        word = flags | (round(height * 65536) << 1)
+        records.write(identity + struct.pack("<4f4I12f4I", 0, 0, 0, 0, 0, 0, 0, word, *color, *params,
+                                             *layout, 0, 0, 0, 0))
+        target.clear()
+        vao.render(gl.TRIANGLE_STRIP)
+        assert ctx.error == "GL_NO_ERROR"
+        return np.frombuffer(target.read(components=4), dtype=np.uint8).reshape((192, 192, 4))
+
+    try:
+        return verify_range(paint)
+    finally:
+        tile.release()
+        atlas.use(0)
+        geometry.write(np.array(vertices, dtype="f4").tobytes())
+
+
 for clipped in (False, True):
-    legacy = shaders(False, clipped)
-    mod = shaders(True, clipped)
+    _, legacy = shaders(False, clipped)
+    program, mod = shaders(True, clipped)
     before = render(legacy, active=False)
     assert np.array_equal(before, render(mod, active=False))
     plain = render(mod)
@@ -90,6 +121,7 @@ for clipped in (False, True):
     assert np.array_equal(before, render(mod, active=False))
     key = "nearclip" if clipped else "direct"
     report[key] = changes
+    report["range_" + key] = range_test(program, mod)
     Image.fromarray(np.concatenate([before, plain, *samples.values()], axis=1)).save(out / (key + ".png"))
 (out / "report.json").write_text(json.dumps(report, indent=2))
 print("PASS", out, report)

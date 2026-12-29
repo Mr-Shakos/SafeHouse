@@ -31,7 +31,8 @@ def exercise(launcher, root, shots):
     def render(name, steps, label, action="", expected=None):
         image = shots / (lang + "-" + name + ".png")
         layout = image.with_suffix(".json")
-        nav = ",".join(["right"] + ["down"] * steps + ([action] if action else []))
+        route = ["down"] * steps if isinstance(steps, int) else steps
+        nav = ",".join(["right"] + route + ([action] if action else []))
         subprocess.run([exe, "--screenshot", image, "--screen", "settings:graphics", "--game", "sly3",
                         "--live", "--size", "960x600", "--language", lang, "--dump-layout", layout,
                         "--nav", nav], cwd=root, env=dict(env, SAFEHOUSE_LANGUAGE=lang), check=True, timeout=30)
@@ -51,13 +52,16 @@ def exercise(launcher, root, shots):
     for lang, scale, bloom, grading in [("nl", 1.5, "Lichtgloed", "Kleurcorrectie"), ("en", 1, "Bloom", "Color grading")]:
         settings.write_text(json.dumps(dict(ui_scale=scale, regions=dict(sly3="europe"))), encoding="utf-8")
         ini.write_text("[Other]\nKeep = untouched\n[SlyForge Shaders]\nBloom = 75\nColor Grading = 50\n", encoding="utf-8")
-        render("bloom", 23, bloom, "left", (50, 50, 0))
-        render("grading", 24, grading, "left", (50, 25, 0))
+        # Open the independent Shader profile group. No quality trial
+        # can modify these artist settings.
+        shaders = ["down"] * 7 + ["a"]
+        render("bloom", shaders + ["down"] * 13, bloom, "left", (50, 50, 0))
+        render("grading", shaders + ["down"] * 14, grading, "left", (50, 25, 0))
         lighting = "Schermruimtebelichting" if lang == "nl" else "Screen-space lighting"
-        render("off", 25, lighting, expected=(50, 25, 0))
-        render("balance", 25, lighting, "right", (50, 25, 1))
-        render("high", 25, lighting, "right", (50, 25, 2))
-        render("wrap", 25, lighting, "right", (50, 25, 0))
+        render("off", shaders + ["down"] * 15, lighting, expected=(50, 25, 0))
+        render("balance", shaders + ["down"] * 15, lighting, "right", (50, 25, 1))
+        render("high", shaders + ["down"] * 15, lighting, "right", (50, 25, 2))
+        render("wrap", shaders + ["down"] * 15, lighting, "right", (50, 25, 0))
 
         # Seed manual values that no preset chooses. Changing profiles or
         # opening a fresh launcher must not write through to these fields.
@@ -78,6 +82,39 @@ def exercise(launcher, root, shots):
         assert doc["Sly 3 Quality"]["Preset"] == "Cinematic"
         doc = render("wrap-from-fallback", 1, label, "right", (50, 25, 0))
         assert doc["Sly 3 Quality"]["Preset"] == "Custom"
+
+        # Change one row from High. Retain the previous Custom values and
+        # start from High, including the other fields of that preset.
+        custom = ini.read_text(encoding="utf-8").replace("Preset = Custom", "Preset = High")
+        ini.write_text(custom, encoding="utf-8")
+        advanced = ["down", "down", "a"]
+        scale_label = "Resolutieschaal" if lang == "nl" else "Resolution scale"
+        doc = render("from-high", advanced + ["down"] * 5, scale_label, "right", (50, 25, 0))
+        assert doc["Sly 3 Quality"]["Preset"] == "Custom"
+        assert doc["Sly 3 Quality"]["Render Scale"] == "105"
+        assert doc["Sly 3 Quality"]["Anisotropy"] == "8"
+        assert doc["Sly 3 Quality"]["Lamp Budget"] == "32"
+        assert doc["Graphics"]["Internal Resolution"] == "Native"
+        assert doc["Graphics"]["Anti-Aliasing"] == "2x"
+        assert doc.getfloat("Graphics", "Draw Distance") == 1.50
+        before = doc["Sly 3 Previous Custom"]
+        assert before["Internal Resolution"] == "480" and before.getfloat("Draw Distance") == 3.00
+        assert before.getint("Upscaling Sharpness") == 40
+        doc = render("custom-restart", advanced + ["down"] * 5, scale_label, expected=(50, 25, 0))
+        assert doc["Sly 3 Quality"]["Render Scale"] == "105"
+        materials = advanced + ["down"] * 10 + ["a"]
+        filtering = "Filtering van textuurpakketten" if lang == "nl" else "Texture pack filtering"
+        doc = render("custom-materials", materials + ["down"], filtering, "right", (50, 25, 0))
+        assert doc["Sly 3 Quality"]["Anisotropy"] == "9"
+
+        # The ordinary settings remain unchanged while the trial is staged.
+        cancel = "Proef annuleren" if lang == "nl" else "Cancel trial"
+        doc = render("trial", advanced + ["down"], cancel, "a", (50, 25, 0))
+        assert doc["Sly 3 Graphics Trial"]["State"] == "Pending"
+        doc = render("trial-edit", ["down", "down", "down", "a"] + ["down"] * 5,
+                     scale_label, "right", (50, 25, 0))
+        assert doc["Sly 3 Graphics Trial"]["Render Scale"] == "110"
+        assert doc["Sly 3 Quality"]["Render Scale"] == "105"
 
 
 if __name__ == "__main__":

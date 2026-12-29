@@ -12,16 +12,19 @@ namespace sly3::quality {
 inline Mode requested = Mode::Custom;
 inline Mode active = Mode::Custom;
 inline Policy limits = policy(Mode::Custom);
+inline Policy customPolicy = policy(Mode::Custom);
 inline Availability resources;
+inline bool trialRunning = false;
 inline bool selectionChanged = false;
 
 inline void select(Mode mode) {
     requested = mode;
     active = resolve(mode, resources);
-    limits = policy(active);
+    limits = bounded(active == Mode::Custom ? customPolicy : policy(active), resources);
 }
 
 inline void start(const cane::settings::Sly3Settings& settings) {
+    readLimits(settings.unknown, section, customPolicy);
     select(read(settings));
     selectionChanged = false;
     // A caller can still set an explicit ceiling in Custom. The same process
@@ -30,7 +33,7 @@ inline void start(const cane::settings::Sly3Settings& settings) {
         const auto* value = std::getenv("SLY3_MESH_QUALITY");
         return value && value[0] >= '0' && value[0] <= '4' && !value[1] ? std::string(value) : std::string("2");
     }();
-    const auto value = active == Mode::Custom ? original : std::to_string(limits.mesh);
+    const auto value = active == Mode::Custom && !customPolicy.meshExplicit ? original : std::to_string(limits.mesh);
 #ifdef _WIN32
     _putenv_s("SLY3_MESH_QUALITY", value.c_str());
 #else
