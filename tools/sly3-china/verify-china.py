@@ -1,4 +1,4 @@
-"""Replay a PAL China mission from its original checkpoint using controller inputs."""
+"""Replay PAL China missions, or either edition of Webcam, ThiefNet and the dragon."""
 
 import argparse
 import hashlib
@@ -6,10 +6,15 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tempfile
 
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent / "sly3-pal"))
+from hack_regions import board_event, fire_targets, object_id
+from replay import check_inputs
+
 APARTMENT = (
     "flow: world 23 c_ext loaded ",
     "task3: state 3632 -> 1 (state 0)",
@@ -437,6 +442,13 @@ THIEFNET = (
     "task3: state 3594 -> 2 (state -1)",
     "task3: state 3596 -> 1 (state -1)",
     "exec 3597 [1] ",
+    # Wait through the exterior handoff. The hint follows the new task's first call.
+    "exec 3597 [73] 1E chkptasks",
+    "task3: state 3596 -> 2 (state 1)",
+    "task3: state 3598 -> 1 (state 0)",
+    "exec 3599 [3] 15 vcall15",
+    "exec 3597 [116] 60 hint",
+    "route: player 24 current ",
 )
 WEBCAM = (
     "flow: world 28 c_hall_a loaded ",
@@ -496,7 +508,7 @@ SCENARIOS = {
     "treetops": ("26:1809", 21000, TREETOPS),
     "grapple": ("28:3562", 6900, GRAPPLE),
     "heist": ("23:3713", 4940, HEIST),
-    "thiefnet": ("23:3585", 8000, THIEFNET),
+    "thiefnet": ("23:3585", 12700, THIEFNET),
     "webcam": ("28:3578", 7500, WEBCAM),
     "vases": ("29:3766", 6200, VASES),
     "trapdoor": ("30:3758", 5100, TRAPDOOR),
@@ -508,20 +520,42 @@ SCENARIOS = {
 }
 
 
-def verify(lines, expected):
+def dragon_route(tape, usa):
+    """The dragon and its head are direct chase targets, not fire= arguments."""
+    check_inputs(tape)
+
+    def target(match):
+        return match[1] + str(object_id(int(match[2]), usa))
+
+    # Chase uses the raw instance id. Leave the class, frame budgets, stick
+    # coordinates, buttons and waittask ids unmodified in both editions.
+    return re.sub(r"(?m)^([ \t]*chase[ \t]+0x2F[ \t]+)(\d+)(?=[ \t])", target, tape)
+
+
+def verify(lines, expected, *, usa=False):
+    # Compute this before translating the tuple. The health callbacks themselves
+    # use common option numbers and the same task and HUD ids in both editions.
+    hits = 40 if expected is DRAGON else 9 if expected is DRAGON_BOARD else 0
+    receiver = f"task3: broadcast 0x1D object {object_id(74254, usa)} "
+    if usa:
+        if not hits and expected not in (THIEFNET, WEBCAM):
+            raise ValueError("This mission requires the PAL recording")
+        expected = tuple(board_event(e, True) for e in expected)
     # For the dragon, input ends during the job handoff. Require the subsequent movie and menu load.
     complete = "route: completed at frame "
     trailer = () if complete in expected else (complete,)
-    pending = iter(("disc: Europe v1.00 (SCES-53409)", "save: none", *expected, *trailer))
+    disc = () if usa else ("disc: Europe v1.00 (SCES-53409)",)
+    pending = iter((*disc, "save: none", *expected, *trailer))
     goal = next(pending)
     # The HUD initializes once. Each accepted strike then needs its own
     # update, with no doubled damage or extra hits hidden between milestones.
-    hits = 40 if expected is DRAGON else 9 if expected is DRAGON_BOARD else 0
     health = iter((DRAGON_HIT[1],) + DRAGON_HIT * hits) if hits else None
     unlocked = set()
     entered = False
     first_jump = True
     for line in lines:
+        if usa and line.startswith("disc: ") and not line.startswith("disc: USA (SCUS-97464)"):
+            raise ValueError(f"Unexpected disc: {line.strip()}")
         if line.startswith("route:") and re.search(r"fail|timeout|unknown|invalid|bad line", line):
             raise ValueError(line.strip())
         # Only the expected post-commit transition may reset the world in place.
@@ -529,6 +563,7 @@ def verify(lines, expected):
                 goal and line.startswith(goal)):
             raise ValueError(line.strip())
         event = re.sub(r"^scpt3: frame \d+ ", "", line)
+        event = re.sub(r"^route: step \d+'s player (\d+) current ", r"route: player \1 current ", event)
         if health is not None and event.startswith(DRAGON_HIT):
             callback = next(health, None)
             if not callback or not event.startswith(callback):
@@ -543,11 +578,12 @@ def verify(lines, expected):
             elif not goal or not goal.startswith("jump: ") or not event.startswith(goal):
                 raise ValueError(f"Unexpected takeoff or boost: {event.strip()}")
         if goal and event.startswith(goal):
-            if goal == "task3: broadcast 0x1D object 74254 ":
+            if goal == receiver:
                 match = re.match(r"(?:0x)?([0-9a-fA-F]+) ", event[len(goal):])
-                if not match or int(match[1], 16) in unlocked:
+                address = int(match[1], 16) if match else 0
+                if not address or address in unlocked:
                     raise ValueError(f"Missing or repeated key receiver: {event.strip()}")
-                unlocked.add(int(match[1], 16))
+                unlocked.add(address)
             entered |= goal.startswith("flow: world ")
             goal = next(pending, None)
         elif line.startswith("flow: world ") or (entered and line.startswith("flow: transition to world ")):
@@ -566,13 +602,26 @@ def main():
     args = parser.parse_args()
     exe = args.exe.resolve(strict=True)
     data = args.data.resolve(strict=True)
-    if not (data / "SCES_534.09").is_file():
+    usa = (data / "SCUS_974.64").is_file()
+    if usa:
+        if args.scenario not in ("thiefnet", "webcam", "dragon", "dragon-board") or (data / "SCES_534.09").is_file():
+            parser.error("Use a separate USA installation for ThiefNet, Webcam or the dragon")
+        if hashlib.sha1((data / "SCUS_974.64").read_bytes()).hexdigest() != "5941b7877e6bf5dfb8acb2d04a3c5059367f385b":
+            parser.error("Expected the retail Sly 3 USA boot file")
+    elif not (data / "SCES_534.09").is_file():
         parser.error("Expected an extracted Sly 3 Europe installation")
+    region = "USA" if usa else "PAL"
     checkpoint, frames, expected = SCENARIOS[args.scenario]
-    print(f"PAL {checkpoint}, SHA256 {hashlib.sha256(exe.read_bytes()).hexdigest()}", flush=True)
+    print(f"{region} {checkpoint}, SHA256 {hashlib.sha256(exe.read_bytes()).hexdigest()}", flush=True)
     with tempfile.TemporaryDirectory(prefix="sly3-china-") as directory:
         root = Path(directory)
         route = HERE / ("jump.route" if args.scenario == "boost" else f"{args.scenario}.route")
+        if usa or args.scenario in ("dragon", "dragon-board"):
+            tape = route.read_text(encoding="ascii")
+            targets = (dragon_route(tape, usa) if args.scenario in ("dragon", "dragon-board")
+                       else fire_targets(tape, usa))
+            route = root / route.name
+            route.write_text(targets, encoding="ascii")
         env = {k: v for k, v in os.environ.items() if not k.startswith(("SLY", "SAFEHOUSE_"))}
         env.update(HOME=directory, XDG_CONFIG_HOME=directory, XDG_DATA_HOME=directory, XDG_CACHE_HOME=directory)
         env.update(LOCALAPPDATA=directory, APPDATA=directory, SDL_AUDIODRIVER="dummy",
@@ -596,7 +645,8 @@ def main():
         elif args.scenario in ("dragon", "dragon-board"):
             env.update(SLY3_BCASTPRINT="1", SLY2N_OPTWATCH="2297,1152")
         elif args.scenario in ("webcam", "thiefnet"):
-            env.update(SLY3_BCASTPRINT="1", SLY2N_OPTWATCH="2309,2310,2311")
+            env.update(SLY3_BCASTPRINT="1", SLY2N_OPTWATCH="2309,2310,2311",
+                       SLY2_LANGUAGE="english" if usa else "dutch")
         elif args.scenario in ("door", "heist", "maze", "burst"):
             env.update(SLY3_PATHPRINT="1", SLY3_RCPRINT="1")
         elif args.scenario == "vases":
@@ -610,13 +660,13 @@ def main():
         with subprocess.Popen(command, cwd=root, env=env, stdout=subprocess.PIPE,
                               stderr=subprocess.STDOUT, text=True, errors="replace") as game:
             try:
-                verify(game.stdout, expected)
+                verify(game.stdout, expected, usa=usa)
             except BaseException:
                 game.kill()
                 raise
             if game.wait():
                 raise SystemExit(f"Game exited with code {game.returncode}")
-    print(f"Passed PAL {args.scenario} from {checkpoint}")
+    print(f"Passed {region} {args.scenario} from {checkpoint}")
 
 
 if __name__ == "__main__":
