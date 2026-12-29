@@ -217,9 +217,22 @@ bool FHackHp3(LO* plo, bool fMax, int* pn)
 // 0x19B668 (the hit points to the maximum, 0x1F43D0(p, 0x1F43F0(p))). The loader's 937 (0x1F43F8) only clamps the hit
 // points to the new maximum: e.g. the webcam's rings (937 = 5 then 25) kept 5 until this filled them to 25 as the
 // reference's at the load's end; natively a ring broke at one shot (3 in the reference)
-void StartHackSo3(LO* plo)
+void StartHackSo3(LO* plo, bool restart)
 {
     if (!FHackSo(plo)) return;
+    // Post-load already initializes each subtype on a fresh board. A retry
+    // releases the ship, enemies and dock in place, without another load.
+    // Restore the subtype before the script handles its attach event. In
+    // particular, controller assignment ignores a ship still in state -1.
+    if (restart)
+    {
+        using Reset = void (*)(LO*, LO*);
+        if (auto reset = reinterpret_cast<Reset>(PvNativeVt(plo, 26)))  // slot 31
+        {
+            reset(plo, nullptr);
+            return;
+        }
+    }
     HACKSO& h = Hack(plo);
     h.cHp = h.cHpMax;
 }

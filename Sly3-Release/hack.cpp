@@ -1303,6 +1303,10 @@ void ResetDock(LO* plo)
     RunDockRsmgs(plo, h, 0);
 }
 
+// The dock start and the explicit board reset share the same operation.
+void ResetDockSlot31_3(LO* plo, LO*) { ResetDock(plo); }
+NATIVEFN3(0x19DFE0, ResetDockSlot31_3);
+
 // orig: 0x00181440 (post-load: the base's (0x1F36A8, slot 83 0x181598: reset, state 0; TODO: 0x20FF70 its marker
 // +0x200 / +0x204), the segments) / 0x00181408 (init: 3 segments at +0x1D0)
 void PostLoadDock(LO* plo)
@@ -1482,6 +1486,10 @@ void ResetSwarm(LO* plo)
         ResetSwarmEnt(plo, e);
     }
 }
+
+// Restore spent particles before a board's scripts restart the fight.
+void ResetSwarmSlot31_3(LO* plo, LO*) { ResetSwarm(plo); }
+NATIVEFN3(0x19E438, ResetSwarmSlot31_3);
 
 // orig: 0x00181CB0 (each particle's target distance: the ship's distance through its k2 range into its k1 range,
 // kept from overlapping the others (radius r))

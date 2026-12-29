@@ -24,6 +24,8 @@ def checkpoints():
         yield name, [HERE / (script + ".py"), *args]
     for name in ("venice-sign", "venice-pole", "venice-lamp"):
         yield name, [HERE / "venice_sign.py", name]
+    for name in ("windmill-four-retry", "webcam-retry"):
+        yield name, [HERE / "check_hack_retry.py", name]
     for name in ("hotel-helmet", "hotel-roster"):
         yield name, [HERE.parent / "sly3-holland/check-hotel.py", name]
     for name in ("hotel", "muggshot", "airships", "rc-defense", "wolf-only",
