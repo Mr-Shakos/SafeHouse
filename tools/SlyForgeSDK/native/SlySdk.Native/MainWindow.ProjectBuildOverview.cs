@@ -11,7 +11,7 @@ public partial class MainWindow
         "files/assets/mod · " + string.Join(" · ", paths.GroupBy(p => Path.GetExtension(p).TrimStart('.').ToUpperInvariant())
             .OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => $"{g.Count()} {g.Key}"));
 
-    private ProjectBuildOverview DescribeProjectBuild(ProjectArchive archive, string regions)
+    private ProjectBuildOverview DescribeProjectBuild(ProjectArchive archive, string regions, GuestLevelBudget? savedBudget = null)
     {
         if (GuestWorkspace.IsGuest(archive))
         {
@@ -36,7 +36,7 @@ public partial class MainWindow
                 var assets = GuestLibrary.ReadAssets(doc);
                 if (assets.Length > 0) payloadLabel += "\n" + GuestAssetSummary(assets);
                 var levelFiles = archive.Entries.Keys.Where(GuestLevelObjectPath).ToArray();
-                var budget = GuestLevelBudget.Read(archive);
+                var budget = savedBudget ?? GuestLevelBudget.Read(archive);
                 if (budget.Count > 0) payloadLabel += "\n" + LevelBudgetSummary(budget);
                 if (!budget.Fits)
                     return new(".sly3mod · wasm32 · " + T("Controleer limieten", "Check limits"), payloadLabel, null,

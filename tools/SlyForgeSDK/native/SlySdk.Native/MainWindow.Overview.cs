@@ -90,8 +90,9 @@ public partial class MainWindow
             UpdateExportControl();
             var target = archive.Game == "sly3" ? "Sly 3 · SafeHouse" : archive.Game;
             var regions = string.Join(" / ", archive.Regions.Select(region => region == "Europe" ? "PAL" : region));
-            var nativeEdits = installedGames.Sum(game => SafeHouseNativeWorldProject.Count(archive, game));
-            var build = DescribeProjectBuild(archive, regions);
+            var nativeEdits = SafeHouseNativeWorldProject.CountSavedWorlds(archive);
+            var budget = GuestWorkspace.IsGuest(archive) ? GuestLevelBudget.Read(archive) : null;
+            var build = DescribeProjectBuild(archive, regions, budget);
             var playtest = DescribePlaytestAction();
             var waiting = T("Wacht tot de lopende bouw of export klaar is.", "Wait for the current build or export to finish.");
             var exportIssue = build.ExportIssue ?? (ExportActionButton.IsEnabled ? null : waiting);
@@ -119,7 +120,7 @@ public partial class MainWindow
                     : playtest.Original ? T("Je test nu het originele spel. Alleen gekoppelde wijzigingen zijn in het spel zichtbaar.",
                         "This tests the original game. Only linked changes appear in the game.") : null
             };
-            info = info with { NextStep = DescribeOverviewStep(info) };
+            info = info with { NextStep = DescribeOverviewStep(info, budget, build.ExportIssue) };
         }
         OverviewPane.ShowProject(info, settings.Language == "en", ShortcutKey("playtest"));
         ShowDevelopmentStrip();

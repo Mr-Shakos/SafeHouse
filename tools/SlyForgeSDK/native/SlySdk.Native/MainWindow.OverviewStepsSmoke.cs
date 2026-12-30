@@ -85,11 +85,15 @@ public partial class MainWindow
                         const string groups = GuestLevelParts.Root+"Europe/003/files/Worlds/v_ext/World/Groups.bin";
                         try
                         {
+                            items.Add(GuestLevelParts.Root+"Europe/003/mod.json",[123,125]);
+                            items.Add(GuestLevelParts.Root+"USA/003/mod.json",[123,125]);
                             items.Add(pal,new byte[9*1024*1024]);
                             items.Add(usa,items[pal]);
                             RefreshProjectOverview();
                             await Check("level-budget", action);
-                            Require(panel.BuildPayload.Text.Contains($"2/{GuestLevelParts.MaxCount}") &&
+                            Require(SafeHouseNativeWorldProject.CountSavedWorlds(project!)==2 &&
+                                panel.NextDetail.Text.Contains("PAL 1 · USA 1") &&
+                                panel.BuildPayload.Text.Contains($"2/{GuestLevelParts.MaxCount}") &&
                                 panel.BuildPayload.Text.Contains("PAL 1 · USA 1") &&
                                 panel.BuildPayload.Text.Contains($"18/{GuestLevelParts.MaxTotalMiB} MiB") &&
                                 panel.ExportAction.IsEnabled,"Saved C++ level totals or export state are incorrect.");
@@ -97,10 +101,13 @@ public partial class MainWindow
                             RefreshProjectOverview();
                             await Check("level-budget-error", action);
                             Require(!panel.ExportAction.IsEnabled && panel.BuildIssue.IsVisible &&
-                                panel.BuildIssue.Text.Contains("Groups.bin"),"Group table issue needs a visible reason.");
+                                panel.BuildIssue.Text.Contains("Groups.bin") && panel.NextDetail.Text.StartsWith("Groups.bin") &&
+                                panel.NextDetail.Text.Contains(256.01.ToString("0.##")+"/256"),"Group table issue needs a visible reason.");
                         }
                         finally
                         {
+                            items.Remove(GuestLevelParts.Root+"Europe/003/mod.json");
+                            items.Remove(GuestLevelParts.Root+"USA/003/mod.json");
                             items.Remove(groups);
                             items.Remove(usa);
                             items.Remove(pal);
@@ -133,6 +140,11 @@ public partial class MainWindow
                             edge.Y <= panel.BuildActions.ActualHeight + 1, "Clipped action " + button.Tag);
                     }
                     report.Add($"{language} · {name} · {panel.NextHeading.Text} · {string.Join(", ", links)}");
+                    if (name.StartsWith("level-budget",StringComparison.Ordinal))
+                    {
+                        var edge=panel.NextDetail.TranslatePoint(new Point(0,panel.NextDetail.ActualHeight),panel.OverviewScroll);
+                        Require(edge.Y <= panel.OverviewScroll.ActualHeight+1,"Level summary is below the fold.");
+                    }
                     await Capture(Path.Combine(output, $"steps-{language}-{name}.png"));
                 }
             }

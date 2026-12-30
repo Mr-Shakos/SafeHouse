@@ -6,7 +6,7 @@ public partial class MainWindow
 {
     // Use the same commands as the workbench, including its confirmation,
     // permission checks and the user's configured playtest shortcut.
-    private OverviewStep DescribeOverviewStep(ProjectOverviewInfo state)
+    private OverviewStep DescribeOverviewStep(ProjectOverviewInfo state, GuestLevelBudget? budget, string? exportIssue)
     {
         var key = ShortcutKey("playtest");
         var import = ("import", T("GLB importeren…", "Import GLB…"));
@@ -26,6 +26,11 @@ public partial class MainWindow
             return new(T("Test in uitvoering", "Playtest running"),
                 T("Controleer het resultaat in het spel. Sluit het testvenster om opnieuw te testen.",
                     "Inspect the result in the game. Close the test window before starting another test."));
+        if (state.Guest && budget is { Count: > 0 } && (!budget.Fits || budget.MissingEditions))
+            return new(T("Controleer je levelbestanden", "Check your level files"),
+                (exportIssue ?? LevelBudgetAdvice(budget)) + "\n" + LevelBudgetSummary(budget),
+                activeInstallation == null ? game : worlds,
+                ("guestMain", T("Code openen", "Edit source")));
         if (state.Shader)
             return new(T("Pas het beeld aan", "Tune the image"),
                 T($"Open de GLSL-code en wijzig één effect. Vergelijk bij dezelfde camera met {key}. Bewaar je bron naast het pakket.",
@@ -34,6 +39,11 @@ public partial class MainWindow
         if (state.Guest)
         {
             var code = ("guestMain", T("Code openen", "Edit source") + " · " + state.GuestMain);
+            if (budget is { Count: > 0 })
+                return new(T("Controleer je levelwijzigingen", "Review your level edits"),
+                    LevelBudgetSummary(budget) + "\n" + T($"Test de bewerking met {key} voor je exporteert.",
+                        $"Test your edit with {key} before exporting."),
+                    activeInstallation == null ? game : worlds, code);
             if (ObjectSamples.Of(project) is { } sample)
                 return new(T("Stel je object af", "Tune your object"),
                     T($"Volg de invoer in {state.GuestMain}. Wijzig de beweging van de {sample.PartNl} in src/object_control.cpp en test met {key}.",
