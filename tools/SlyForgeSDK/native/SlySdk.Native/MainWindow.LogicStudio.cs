@@ -38,7 +38,7 @@ public partial class MainWindow
             RecentProjects.ItemsSource = settings.Recent.ToArray();
         };
         if (requested != null) view.LoadFile(requested);
-        view.ShowDialog();
+        MainWindow.WithAssistant(view);
         if (view.VehicleProject is { } vehicle) OpenLogicVehicle(vehicle);
     }
 
@@ -48,7 +48,8 @@ public partial class MainWindow
         var edition = game == null || !File.Exists(game.RuntimePath) ? null : game.Region == "Europe" ? "PAL" : game.Region;
         LogicStudioWindow? view = null;
         view = new LogicStudioWindow(this, nl, edition,
-            (doc, path, report) => RunVisualProject(view!, game, new(doc.Name, nl ? "Mod geëxporteerd" : "Mod exported",
+            (doc, path, report, review) => review ? ReviewLogicPackage(view!, doc, nl, game?.Region, report) :
+                RunVisualProject(view!, game, new(doc.Name, nl ? "Mod geëxporteerd" : "Mod exported",
                 true, (temp, _, log, token) => LogicProject.Build(temp, doc, nl, log, token),
                 smoke == null ? null : GuestWorkspace.Hash(doc.Encode())), path, report, smoke),
             () => BuildLogicModel(view!, nl), file =>
@@ -58,6 +59,44 @@ public partial class MainWindow
                         "This project is also open in Studio. Save a copy."));
             });
         return view;
+    }
+
+    private async Task<string> ReviewLogicPackage(LogicStudioWindow owner, LogicDocument doc, bool dutch,
+        string? region, Action<string> report)
+    {
+        string Translate(string nl, string en) => dutch ? nl : en;
+        if (playtestRunning || guestCancellation != null)
+            throw new InvalidOperationException(Translate("Er is al een test of build actief.", "A playtest or build is already active."));
+        var temp = Directory.CreateTempSubdirectory("slyforge-logic-review-");
+        try
+        {
+            GuestBuild.Result build;
+            using (var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3)))
+                build = await Task.Run(() => LogicProject.Build(temp, doc, dutch,
+                    line => Dispatcher.InvokeAsync(() => LogBuild(line)), timeout.Token));
+
+            var smoke = IsSmokeTest();
+            var folder = smoke ? temp.CreateSubdirectory("Mods").FullName : guestModsFolder;
+            var sources = smoke ? null : new ModLibrarySources(activeInstallation, installedGames, settings.GameManifest,
+                settings.GameExecutable, Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                SafeHouseInstallations.PairedRoot);
+            report(Translate("Controleer het pakket en de rechten in SafeHouse.", "Review the package and permissions in SafeHouse."));
+            var dialog = new GuestLibraryWindow(owner, Translate, region ?? activeInstallation?.Region, folder,
+                canLaunch: false, build: build, sources: sources);
+            // The library owns this decision. Keep the verified package alive throughout the modal review.
+            dialog.ShowDialog();
+            if (!smoke) guestModsFolder = dialog.ManualFolder;
+            if (dialog.ReviewResult == 1)
+                throw new InvalidDataException(Translate("De modbibliotheek kon de controle niet afronden.",
+                    "The mod library could not finish the review."));
+            return Translate("Modbibliotheek gesloten.", "Mod library closed.");
+        }
+        finally
+        {
+            try { temp.Delete(true); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            { LogBuild(ex.Message, OutputLevel.Warning); }
+        }
     }
 
     private (string Name, byte[] Glb)? BuildLogicModel(Window owner, bool nl)
@@ -71,7 +110,7 @@ public partial class MainWindow
         window.PlaceInScene.Visibility = Visibility.Collapsed;
         window.SaveModel.Content = nl ? "Toevoegen aan Logica" : "Add to Logic";
         window.SaveModel.ToolTip = nl ? "Plaats het model als een nieuw object." : "Place the model as a new object.";
-        if (window.ShowDialog() != true || window.SavedGlb is not { } glb || window.SavedDocument is not { } model)
+        if (MainWindow.WithAssistant(window) != true || window.SavedGlb is not { } glb || window.SavedDocument is not { } model)
             return null;
         return (model.Name, glb);
     }

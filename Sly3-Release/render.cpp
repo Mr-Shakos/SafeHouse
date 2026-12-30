@@ -5764,7 +5764,7 @@ void RenderPass(const SCENE& scene, const PASSVIEW& pv, const RENDEROPTS& native
                     // A second CLUT or blend pass must not emit duplicate triangles.
                     if (captureWater && (s_astate[base.istate].colorMask & 1)) {
                         waterMask.capture(geom, sub, *rec.pmat, pv.matWorldToClip, pv.pos,
-                                          s_astate[base.istate].depthMask != 0);
+                                          s_astate[base.istate].depthMask != 0, s_astate[base.istate].fCull != 0);
                         captureWater = false;
                     }
 #endif

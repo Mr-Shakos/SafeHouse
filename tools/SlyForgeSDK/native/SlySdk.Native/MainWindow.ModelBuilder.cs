@@ -65,7 +65,7 @@ public partial class MainWindow
         if (surface is int part) window.ShowSurface(part);
         if (fromScene && existingAsset is null) window.PlaceInScene.IsChecked = true;
         using var recovery = recoveryFolder == null ? null : new ModelDraft(this, window, recoveredModel);
-        if (window.ShowDialog() != true || window.SavedGlb is not { } glb || window.SavedDocument is not { } document)
+        if (MainWindow.WithAssistant(window) != true || window.SavedGlb is not { } glb || window.SavedDocument is not { } document)
         {
             recovery?.ClosedWithoutSaving();
             return;

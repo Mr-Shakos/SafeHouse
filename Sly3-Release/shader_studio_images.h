@@ -43,7 +43,7 @@ vec2 sfWaterUV(vec2 p) {
     vec4 mask=texelFetch(caneA,clamp(ivec2(clamp(p,0.,1.)*vec2(size)),ivec2(0),size-1),0);
     vec4 farPoint=clipToWorld*vec4(p*2.-1.,0.,1.);
     vec3 ray=farPoint.xyz-camera.xyz*farPoint.w;
-    if(mask.g>0. && ray.z < -1e-8)
+    if(mask.g>0. && abs(ray.z)>1e-8 && (mask.a-camera.z)*ray.z>0.)
         return (camera.xy+ray.xy*((mask.a-camera.z)/ray.z))*.0025;
     return sfWorld(p).xy*.0025;
 }

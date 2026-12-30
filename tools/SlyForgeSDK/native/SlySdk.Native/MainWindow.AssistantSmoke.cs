@@ -60,7 +60,8 @@ public partial class MainWindow
             enc.Save(file);
             Check(wnd.BodyScroll.ScrollableWidth < 1 && wnd.BodyScroll.ViewportHeight > 30, "layout "+label);
             foreach (var b in new[]{wnd.Connect, wnd.Apply,wnd.Discard,wnd.RunExample,wnd.ContextButton,wnd.Revert,
-                wnd.CopyConfig,wnd.Prev,wnd.Play,wnd.Next,wnd.Bridge,wnd.UsePrompt})
+                wnd.CopyConfig,wnd.Prev,wnd.Play,wnd.Next,wnd.Bridge,wnd.UsePrompt,
+                wnd.SaveWork,wnd.TestWork,wnd.ExportWork,wnd.InstallWork})
                 Check(!b.IsVisible || b.ActualWidth >= b.DesiredSize.Width - b.Margin.Left - b.Margin.Right - 1,"control "+label+" "+b.Name);
         }
         static string Ask(StudioAiRequest c,string actions) =>
@@ -98,6 +99,35 @@ public partial class MainWindow
             Check(!wnd.Composer.IsVisible && wnd.Connect.IsVisible, "no account");
             await Photo(wnd,id+"home");
             var original=CaptureProject();
+            foreach (var target in new[]{AiTarget.Level,AiTarget.Shader,AiTarget.Model})
+            {
+                wnd.Destination.SelectedIndex=(int)target;
+                var start=AssistantContext(target);
+                Check(!start.Context.Contains(output,StringComparison.OrdinalIgnoreCase) &&
+                    !start.Context.Contains("private-source") && start.Walkthrough!=null, "new project context "+target);
+                Refused(()=>start.Preview(Ask(start,"[{\"op\":\"scene.duplicate\"}]")));
+                Refused(()=>start.Preview(Ask(start,"[{\"op\":\"install\",\"path\":\"not-allowed\"}]")));
+                var preview=start.Preview(start.Walkthrough!);
+                var approved=preview.Steps[^1].Frame;
+                var chosen=Path.Combine(output,id+"new-"+target+".slyn");
+                var path=AiNewPath(chosen);
+                Check(!File.Exists(path) && SameWorkingCopy(original,CaptureProject()),"no mutation on preview "+target);
+                WriteAiStarter(target,approved,path);
+                var saved=ProjectArchive.Load(path);
+                Check(target switch {
+                    AiTarget.Shader=>GuestWorkspace.IsGuest(saved) && GuestShaders.Present(saved) &&
+                        File.Exists(Path.Combine(Path.GetDirectoryName(path)!,GuestWorkspace.Marker)),
+                    AiTarget.Model=>ReadProjectScene(saved).Count>0,
+                    _=>LevelDesign.Read(saved.Entries[LevelDesign.Entry],language=="nl",playable:true).Npcs.Count==1
+                },"new project round trip "+target);
+                Refused(()=>AiNewPath(chosen));
+                Check(SameWorkingCopy(original,CaptureProject()),"original unchanged "+target);
+                await Pump();
+                if (target==AiTarget.Shader) await Photo(wnd,id+"new-shader");
+            }
+            wnd.Destination.SelectedIndex=0;
+            await Pump();
+            Check(wnd.SaveWork.IsVisible && !wnd.InstallWork.IsVisible,"level package route");
             var c=AssistantContext();
             Check(!c.Context.Contains(output,StringComparison.OrdinalIgnoreCase) && !c.Context.Contains("private-source"),
                 "no filenames");
@@ -106,6 +136,28 @@ public partial class MainWindow
             Refused(()=>c.Preview(Ask(c,"[{\"op\":\"level.npc\",\"kind\":\"ecto\",\"x\":9,\"y\":9}]")));
             Refused(()=>c.Preview(Ask(c,"[{\"op\":\"level.generate\",\"layout\":\"canals\",\"seed\":42,\"guards\":17,\"crates\":1}]")));
             Check(SameWorkingCopy(original,CaptureProject()), "invalid proposals atomic");
+            int retries=0;
+            var bad=Ask(c,"[{\"op\":\"level.generate\",\"layout\":\"canals\",\"seed\":42,\"guards\":17,\"crates\":1}]");
+            var fixedPlan=await StudioPlanRepair.ValidateAsync(c,bad,hint=>{
+                Check(!hint.Contains(output,StringComparison.OrdinalIgnoreCase),"no path in repair request");
+                retries++;
+                return Task.FromResult(c.Walkthrough!);
+            },_=>{},CancellationToken.None);
+            Check(retries==1 && fixedPlan.Steps.Count==3 && SameWorkingCopy(original,CaptureProject()), "repair validated and pending");
+            try {
+                await StudioPlanRepair.ValidateAsync(c,bad,_=>{retries++;return Task.FromResult(bad);},_=>{},CancellationToken.None);
+                throw new InvalidDataException("repair exceeded bounds");
+            } catch(StudioAiException) { Check(retries==2,"failed repair stops"); }
+            try {
+                await StudioPlanRepair.ValidateAsync(c,bad.Replace(c.Revision,"expired"),_=>throw new InvalidDataException(),_=>{},CancellationToken.None);
+                throw new InvalidDataException("stale repair");
+            } catch(StudioAiException issue) { Check(issue.Stale,"no retry on stale revision"); }
+            using(var stop=new CancellationTokenSource()) {
+                try {
+                    await StudioPlanRepair.ValidateAsync(c,bad,_=>{stop.Cancel();return Task.FromResult(c.Walkthrough!);},_=>{},stop.Token);
+                    throw new InvalidDataException("cancelled repair");
+                } catch(OperationCanceledException) { Check(SameWorkingCopy(original,CaptureProject()),"cancellation leaves original"); }
+            }
             var plan=c.Preview(c.Walkthrough!);
             Check(plan.Steps.Count==3 && SameWorkingCopy(original,CaptureProject()),"three real frames");
             Press(wnd.OpenExample);
@@ -177,6 +229,12 @@ public partial class MainWindow
             Step("open shader fragment");
             OpenText(GuestShaders.Fragment);
             await Pump();
+            Check(wnd.TestWork.IsVisible && wnd.ExportWork.IsVisible && wnd.InstallWork.IsVisible,"shader package route");
+            wnd.Width=354;
+            wnd.Height=506;
+            await Photo(wnd,id+"shader-actions");
+            wnd.Width=496;
+            wnd.Height=745;
             Check(ShaderEditing && HasPipeline(project) && sourcePath == GuestShaders.Fragment &&
                 !CodeEditor.IsReadOnly, "editable Cinematic v2 fragment");
             Step("review shader actions");
@@ -187,6 +245,11 @@ public partial class MainWindow
             Refused(()=>req.Preview(Ask(req,"[{\"op\":\"shader.pipeline\",\"passes\":[\"water\",\"water\"]}]")));
             Refused(()=>req.Preview(Ask(req,"[{\"op\":\"shader.point\",\"row\":[1,4,0,0,0,6,255,255,255,50]}]")));
             Refused(()=>req.Preview(Ask(req,"[{\"op\":\"shader.look\",\"values\":{\"intensity\":0.61}}]")));
+            var snapped=await StudioPlanRepair.ValidateAsync(req,Ask(req,"[{\"op\":\"shader.look\",\"values\":{\"intensity\":0.61}}]"),
+                _=>throw new InvalidDataException("unneeded retry"),local=>Check(local,"local repair"),CancellationToken.None);
+            var expectedLook=req.Preview(Ask(req,"[{\"op\":\"shader.look\",\"values\":{\"intensity\":0.60}}]"));
+            Check(SameWorkingCopy(expectedLook.Steps[0].Frame,snapped.Steps[0].Frame) &&
+                  SameWorkingCopy(prior,CaptureProject()),"local shader snap pending");
             var edits=req.Preview(Ask(req,"[{\"op\":\"shader.look\",\"values\":{\"intensity\":0.60}},{\"op\":\"shader.point\",\"row\":[214,4,0,0,0,80,255,202,144,50]}]"));
             edits.Apply();
             Check(SameWorkingCopy(edits.Steps[^1].Frame,CaptureProject()),"look and point");
@@ -205,6 +268,116 @@ public partial class MainWindow
             await Pump();
             await Photo(wnd,id+"apps");
             if (language=="nl") await SmokeAssistantBridge(wnd,output,Step);
+            Step("review SDK entries and reject untrusted commands");
+            Check(StudioKnowledge.Search("sly_camera_get_state",1).Contains("api:guest:sly_camera_get_state") &&
+                StudioKnowledge.Read("api:guest:sly_camera_get_state").Contains("camera.read") &&
+                StudioKnowledge.Read("node:EnterRadius").Contains("object:Object") &&
+                StudioKnowledge.Read("shader:param:waterRain").Contains("waterRain"),"grounded SDK");
+            Press(wnd.CollapseChat);
+            await Pump();
+            Check(wnd.CompactPanel.IsVisible && !wnd.FullPanel.IsVisible,"mini chat");
+            Press(wnd.ExpandChat);
+            wnd.Destination.SelectedIndex=(int)AiTarget.Studio;
+            wnd.DemoTab.IsChecked=true;
+            await Pump();
+            var control=StudioContext();
+            Refused(()=>control.Preview(Ask(control,"[{\"op\":\"studio.open\",\"editor\":\"shell\"}]")));
+            Refused(()=>control.Preview(Ask(control,"[{\"op\":\"ui.press\",\"id\":\"not-displayed\"}]")));
+            Refused(()=>control.Preview(Ask(control,"[{\"op\":\"studio.open\",\"editor\":\"logic-studio\"},{\"op\":\"logic.connect\",\"from\":\"a\",\"to\":\"b\"}]")));
+            Check(control.Walkthrough!=null && control.Preview(control.Walkthrough).Walk!=null,"real action list");
+            Press(wnd.RunExample);
+            await Pump();
+            Check(wnd.Apply.IsEnabled && wnd.Steps.Children.Count==12,"beacon review");
+            await Photo(wnd,id+"steps");
+            Press(wnd.Apply);
+            async Task WaitFor(Func<bool> ready,string label,int seconds=35)
+            {
+                var since=Stopwatch.StartNew();
+                while(!ready() && since.Elapsed.TotalSeconds<seconds) await Task.Delay(50);
+                if(!ready()) Step("timeout "+label+" "+wnd.Notice.Text);
+                Check(ready(),label);
+            }
+            await WaitFor(()=>AssistantScope is LogicStudioWindow && wnd.IsVisible,"opened logic editor");
+            var logic=(LogicStudioWindow)AssistantScope;
+            Press(wnd.MiniPause);
+            await Pump();
+            Check(wnd.MiniPause.IsVisible && wnd.MiniStop.IsVisible && wnd.ExpandChat.IsVisible &&
+                wnd.MiniStop.ActualWidth>=wnd.MiniStop.DesiredSize.Width-1,"compact progress controls");
+            await PhotoMini();
+            async Task PhotoMini()
+            {
+                await Pump();
+                var view=wnd.CompactPanel;
+                view.UpdateLayout();
+                var shot=new RenderTargetBitmap((int)Math.Ceiling(view.ActualWidth),(int)Math.Ceiling(view.ActualHeight),
+                    96,96,PixelFormats.Pbgra32);
+                shot.Render(view);
+                var encoder=new PngBitmapEncoder();
+                encoder.Frames.Add(BitmapFrame.Create(shot));
+                using var file=new FileStream(Path.Combine(output,id+"compact.png"),FileMode.CreateNew);
+                encoder.Save(file);
+            }
+            Press(wnd.MiniPause);
+            await WaitFor(()=>wnd.AfterApply.IsVisible,"walk completed");
+            Step("walk "+wnd.Notice.Text);
+            Check(logic.Document.Objects.Count==1 && logic.Document.Nodes.Count==3 &&
+                logic.Document.Wires.Count==2 && logic.Document.Hud!=null &&
+                !logic.Document.Problems(language=="nl").Any(),"visible model, graph, score and HUD");
+            string logicFile=Path.Combine(output,id+"ai.slyn");
+            var expected=logic.Document.Encode();
+            logic.SaveTo(logicFile);
+            logic.LoadFile(logicFile);
+            Check(logic.Document.Encode().SequenceEqual(expected),"logic saved and reopened");
+            Press(wnd.ClearReview);
+            await Pump();
+            var graph=StudioContext();
+            using(var ui=JsonDocument.Parse(graph.Context))
+            {
+                string key=ui.RootElement.GetProperty("ui").GetProperty("controls").EnumerateArray()
+                    .First(v=>v.GetProperty("name").GetString()=="TopTab").GetProperty("id").GetString()!;
+                var change=graph.Preview(Ask(graph,JsonSerializer.Serialize(new[]{new{op="ui.press",id=key}})));
+                change.Walk!.Start();
+                var item=change.Walk.Prepare(0);
+                Check(item.Focus==logic.TopTab,"scoped control matches editor");
+                item.Run();
+                await Pump();
+                Check(logic.TopTab.IsVisible && logic.Document.Encode().SequenceEqual(expected),"viewport switched without edits");
+            }
+            if(language=="nl")
+            {
+                var install=StudioContext();
+                var route=install.Preview(Ask(install,"[{\"op\":\"logic.run\",\"command\":\"install\"}]"));
+                route.Walk!.Start();
+                route.Walk.Prepare(0).Run();
+                GuestLibraryWindow? Review()=>Application.Current.Windows.OfType<GuestLibraryWindow>()
+                    .SingleOrDefault(w=>w.Owner==logic && w.IsVisible);
+                await WaitFor(()=>Review() is { Install.IsVisible:true,Install.IsEnabled:true },"package review",100);
+                var library=Review()!;
+                Check(library.Rights.Text.Contains("ui.draw") && library.Installed.Items.Count==0,"no implicit install");
+                library.Close();
+                await WaitFor(()=>logic.HostPanel.IsEnabled,"library closed");
+            }
+            logic.Close();
+            await WaitFor(()=>AssistantScope==this && wnd.IsVisible,"return to editor");
+            Check(SameWorkingCopy(prior,CaptureProject()),"shader unchanged after another editor");
+            var sample=RigWorkshopSample.Build();
+            var rigEditor=new RigWorkshop(sample,"Pose",false,language=="en",CreateSurfaceBrush) {
+                Owner=this,ShowInTaskbar=false,Width=1100,Height=690 };
+            rigEditor.Show();
+            await Pump();
+            var pose=JsonSerializer.Deserialize<JsonElement[]>("""
+                [{"op":"rig.select","joint":2,"track":"rotation"},
+                 {"op":"rig.key","joint":2,"track":"rotation","time":0.5,"x":0,"y":0,"z":24,"interpolation":"linear"},
+                 {"op":"rig.seek","time":0.25}]
+                """)!;
+            var first=rigEditor.Data.ToArray();
+            StudioRigTools.Validate(rigEditor,pose);
+            Check(first.SequenceEqual(rigEditor.Data),"rig validation is read only");
+            foreach(var action in pose) StudioRigTools.Prepare(rigEditor,action)();
+            Check(Math.Abs(RigWorkshopDocument.Degrees(rigEditor.Timeline.Tracks[1]!.At(.25)).Z-12)<.01,"rig interpolation");
+            Press(rigEditor.Undo);
+            Check(first.SequenceEqual(rigEditor.Data),"rig undo");
+            rigEditor.Close();
             Step("close assistant");
             wnd.Close();
             await Pump();
@@ -280,9 +453,21 @@ public partial class MainWindow
             var granted=Call(2,"get_context",new{});
             await Approval(true);
             var context=(await granted).GetProperty("context");
+            var refs=await Call(20,"search_sdk",new {query="sly_camera_get_state",limit=1});
+            if(!refs.GetProperty("sources").GetString()!.Contains("api:guest:sly_camera_get_state"))
+                throw new InvalidDataException("MCP search");
+            var help=await Call(21,"read_sdk",new {id="node:EnterRadius"});
+            if(!help.GetProperty("page").GetString()!.Contains("object:Object"))
+                throw new InvalidDataException("MCP read");
             var snapshot=CaptureProject();
             var proposal=new {revision=context.GetProperty("revision").GetString(),summary="Offline",
                 actions=new[]{new {op="shader.look",values=new{intensity=0.40}}}};
+            var invalid=await Call(22,"validate_plan",new {plan=new {revision=proposal.revision,summary="Invalid",
+                actions=new[]{new {op="shader.look",values=new{intensity=0.61}}}}});
+            var valid=await Call(23,"validate_plan",new{plan=proposal});
+            if(invalid.GetProperty("valid").GetBoolean() || !invalid.GetProperty("hint").GetString()!.Contains("0.05") ||
+                !valid.GetProperty("valid").GetBoolean() || valid.GetProperty("applied").GetBoolean() ||
+                wnd.Apply.IsVisible || !SameWorkingCopy(snapshot,CaptureProject())) throw new InvalidDataException("MCP validation");
             var review=await Call(3,"plan_changes",new{plan=proposal});
             var proposalId=review.GetProperty("id").GetString();
             if (review.GetProperty("status").GetString()!="pending" || !wnd.Apply.IsVisible ||

@@ -149,7 +149,7 @@ vec3 sfWorld(vec2 uv) {
         if(pipeline.has("occlusion") || pipeline.has("reflection")) add("SCREEN",studioScreen);
         if(pipeline.has("atmosphere") || images.sky) add("AIR",studioAir);
         if(pipeline.has("water") || images.water) { fs+=canalGLSL; fs+=studioWaterLayersGLSL; fs+="\n#define CANE_HAS_CANAL\n"; }
-        if(images.any()) fs+="\n#define CANE_STUDIO_IMAGES\n";
+        if(images.any() || pipeline.has("water")) fs+="\n#define CANE_STUDIO_IMAGES\n";
         if(pipeline.has("world")) add("WORLD",bvh::glsl);
         if(pipeline.has("water")) add("WATER",studioWater);
         if(pipeline.has("atmosphere")) add("WEATHER",studioWeather);

@@ -23,7 +23,7 @@ internal sealed partial class StudioAssistant
         }
         else
         {
-            _ = host.AssistantContext();
+            _ = host.AssistantContext(Target);
             int generation = ++linkEpoch;
             bridge = new StudioMcpSession(
                 (peer, token) => ApproveAccess(generation,peer,token),
@@ -70,6 +70,7 @@ internal sealed partial class StudioAssistant
         bridge=null;
         shared=null;
         proposals.Clear();
+        progress.Clear();
         currentProposal=null;
         if (Config != null) Config.Clear();
     }
@@ -84,14 +85,15 @@ internal sealed partial class StudioAssistant
             if (token.IsCancellationRequested || closed || generation!=linkEpoch || pendingApproval!=null ||
                 bridge == null || AppsTab.IsChecked != true || Busy)
             { answer.TrySetResult(false); return; }
+            SetCompact(false);
             pendingApproval=answer;
             JoinText.Text=T(
                 $"Appnaam (niet geverifieerd)  {peer.ClientName} · PID {peer.BridgePid}\n",
                 $"App name (unverified)  {peer.ClientName} · PID {peer.BridgePid}\n") +
                 (peer.SingleRequest
                     ? T($"Eenmalige aanvraag voor {peer.Tool}.", $"One request for {peer.Tool}.")
-                    : T("Dit programma kan tijdens deze verbinding context lezen, wijzigingen voorstellen en hun status opvragen.",
-                        "While connected this program can read context, propose changes and ask about their status.")) +
+                    : T("Dit programma kan context en SDK-uitleg lezen, stappen voorstellen en hun voortgang opvragen.",
+                        "While connected this program can read context and SDK help, propose steps and check progress.")) +
                 T(" Sta dit alleen toe als je de app net zelf hebt gestart.",
                   " Only allow this if you started the app yourself.");
             JoinNotice.Visibility=Visibility.Visible;
@@ -126,25 +128,71 @@ internal sealed partial class StudioAssistant
             string id = args.GetProperty("id").GetString()!;
             return JsonSerializer.SerializeToElement(new {status=proposals.GetValueOrDefault(id,"unknown")});
         }
+        if (name=="get_activity")
+        {
+            string key=args.GetProperty("id").GetString()!;
+            return JsonSerializer.SerializeToElement(new {status=proposals.GetValueOrDefault(key,"unknown"),
+                stepsDispatched=progress.GetValueOrDefault(key)});
+        }
+        static int Number(JsonElement obj,string key,int fallback)=>
+            obj.TryGetProperty(key,out var v) ? v.GetInt32() : fallback;
+        static string Arg(JsonElement obj,string key)=>StudioMcpWire.Field(obj,key) ?? "";
+        if(name=="search_sdk") return JsonSerializer.SerializeToElement(new {sources=StudioKnowledge.Search(
+            Arg(args,"query"),Number(args,"limit",6))});
+        if(name=="read_sdk") return JsonSerializer.SerializeToElement(new {page=StudioKnowledge.Read(
+            Arg(args,"id"),Number(args,"offset",0),Number(args,"limit",6000))});
         if (Busy || Reviewing) throw new StudioMcpToolException("A proposal is being reviewed in Studio. Wait for the creator.");
         try
         {
+            if(name=="list_editors") return JsonSerializer.SerializeToElement(new {mode=Target.ToString(),
+                instructions=ControlsStudio?MainWindow.StudioGuide:host.AssistantContext(Target).Instructions});
+            if(name is "list_controls" or "get_logic" or "get_rig" or "propose_steps")
+            {
+                if(!ControlsStudio) throw new StudioMcpToolException("The creator needs to select Control Studio before connecting.");
+                if(shared?.Controls==null) throw new StudioMcpToolException("First call get_context for a new view.");
+                shared.CheckCurrent();
+                if(name=="get_rig") return JsonSerializer.SerializeToElement(new {
+                    rig=StudioRigTools.Context(host.AssistantScope),schema=StudioRigTools.Instructions});
+                if(name=="list_controls") return JsonSerializer.SerializeToElement(
+                    shared.Controls.List(Arg(args,"query"),Number(args,"offset",0)));
+                if(name=="get_logic") return JsonSerializer.SerializeToElement(new {
+                    graph=StudioLogicTools.Context(host.AssistantScope),schema=StudioLogicTools.Instructions});
+            }
             if (name == "get_context")
             {
-                shared = host.AssistantContext();
+                shared = host.AssistantContext(Target);
                 Tell(T("Deelbare projectcontext opgevraagd.","The app requested project context."));
                 return JsonSerializer.SerializeToElement(new {instructions=shared.Instructions,
                     context=JsonSerializer.Deserialize<JsonElement>(shared.Context)});
             }
-            if (name == "plan_changes" && shared != null)
+            if (name=="validate_plan" && shared!=null)
             {
-                var preview = shared.Preview(args.GetProperty("plan").GetRawText());
+                try
+                {
+                    var checkedPlan=shared.Preview(args.GetProperty("plan").GetRawText());
+                    token.ThrowIfCancellationRequested();
+                    return JsonSerializer.SerializeToElement(new {valid=true,steps=checkedPlan.Steps.Count,applied=false});
+                }
+                catch (StudioAiException issue)
+                {
+                    if(issue.Stale) shared=null;
+                    return JsonSerializer.SerializeToElement(new {valid=false,stale=issue.Stale,
+                        hint=issue.Guidance,applied=false});
+                }
+            }
+            if (name is ("plan_changes" or "propose_steps") && shared != null)
+            {
+                string plan=name=="plan_changes" ? args.GetProperty("plan").GetRawText() :
+                    JsonSerializer.Serialize(new{revision=Arg(args,"revision"),summary=Arg(args,"summary"),
+                        actions=args.GetProperty("steps")});
+                var preview = shared.Preview(plan);
                 token.ThrowIfCancellationRequested();
                 shared=null;
+                SetCompact(false);
                 Present(preview,"",T("Gekoppelde app","Linked app"));
                 string id=Guid.NewGuid().ToString("N");
                 currentProposal=id;
-                if (proposals.Count >= 48) proposals.Remove(proposals.Keys.First());
+                if (proposals.Count >= 48) {var old=proposals.Keys.First(); proposals.Remove(old); progress.Remove(old);}
                 string status=Reviewing ? "pending" : "answered";
                 proposals[id]=status;
                 return JsonSerializer.SerializeToElement(new {id,status});
@@ -154,7 +202,8 @@ internal sealed partial class StudioAssistant
         catch (StudioAiException issue)
         {
             Tell(issue.Message,true);
-            throw new StudioMcpToolException("The proposal is invalid or stale. Request fresh context before retrying.");
+            if(issue.Stale) shared=null;
+            throw new StudioMcpToolException(issue.Guidance);
         }
     }
 }

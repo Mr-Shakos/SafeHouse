@@ -57,7 +57,10 @@
                             Style="{StaticResource Tool}" Content="C++…" Loaded="CodeToolLoaded" Click="CodeToolClick"/>
                     <Button Name="Check" Style="{StaticResource Tool}" Click="CheckClick"/>
                     <Button Name="Play" Style="{StaticResource Tool}" Background="#123D39" BorderBrush="#2C8C7A" Click="ExecuteClick"/>
-                    <Button Name="Export" Style="{StaticResource Primary}" Margin="0,1,0,2" MinHeight="29" Click="ExecuteClick"/>
+                    <StackPanel Orientation="Horizontal">
+                        <Button Name="Export" Style="{StaticResource Primary}" Margin="0,1,5,2" MinHeight="29" Click="ExecuteClick"/>
+                        <Button Name="ToLibrary" Style="{StaticResource Tool}" Margin="0,1,0,2" Click="ExecuteClick"/>
+                    </StackPanel>
                 </WrapPanel>
             </Grid>
         </Border>

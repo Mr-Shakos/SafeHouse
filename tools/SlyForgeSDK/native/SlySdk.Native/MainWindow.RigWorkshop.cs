@@ -128,7 +128,7 @@ public partial class MainWindow
             CatalogChoice = (window, game) => OpenAnimationCatalog(window, game) is { } result
                 ? new Choice(CharacterRigItem([result.Actor]), game, result.Actor, result.Offset) : null
         };
-        if (picker.ShowDialog() != true || picker.Editor is not { } editor || picker.Result is not { } selectedModel) return null;
+        if (MainWindow.WithAssistant(picker) != true || picker.Editor is not { } editor || picker.Result is not { } selectedModel) return null;
         var asset = selectedModel.Model.Source == SourceGroup.Project
             ? new BrowserItem(selectedModel.Model.Label, selectedModel.Model.Key, FromProject:true) : null;
         return new(editor, selectedModel, asset, picker.OpenedFiles);
@@ -299,7 +299,7 @@ public partial class MainWindow
                 if (await workshop.ResolveCatalogClip(token => PrepareRigSession(choice, token)) is { } next)
                     SwitchTo(new(next, choice, null, session.LocalFiles));
             };
-            if (workshop.ShowDialog() == true && !workshop.IsGameMotion)
+            if (MainWindow.WithAssistant(workshop) == true && !workshop.IsGameMotion)
             {
                 StoreWorkshop(workshop, session.Asset);
                 if (workshop.SaveWholeProject) Save(false);

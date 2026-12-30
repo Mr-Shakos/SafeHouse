@@ -55,13 +55,14 @@ float caneDrawnPoint(vec2 uv, out vec3 p) {
     if(center.w<=0. || h.w<=0.) return 0.;
     float level=center.z/center.w;
     vec3 ray=h.xyz/h.w-camera.xyz;
-    if(ray.z>=-.00001 || level>=camera.z) return 0.;
+    float side=sign(camera.z-level);
+    if(side*ray.z>=-.00001) return 0.;
     p=camera.xyz+ray*((level-camera.z)/ray.z);
     float solid=sfDepth(uv);
     bool translucent=(bits&0x80000000u)!=0u;
     if(solid<=.000001) return translucent?1.:0.;
     vec4 q=clipToWorld*vec4(uv*2.-1.,solid,1.);
-    float dz=q.z/max(q.w,1e-12)-level;
+    float dz=side*(q.z/max(q.w,1e-12)-level);
     float footprint=length(ray)*pixel.y;
     float tolerance=.19+min(2.4,footprint*(canePassData[103].w>1.? .72:.29));
     // Reject foreground characters, stone and banks. Opaque samples must
@@ -70,8 +71,15 @@ float caneDrawnPoint(vec2 uv, out vec3 p) {
     return 1.-smoothstep(tolerance*.58,tolerance,diff);
 }
 
+bool caneDrawnLayer() {
+    return int(canePassData[0].x)==27 && canePassData[103].x>.5;
+}
+vec4 caneWaterPixel(vec2 uv) {
+    ivec2 size=textureSize(sceneTexture,0);
+    return texelFetch(sceneTexture,clamp(ivec2(uv*vec2(size)),ivec2(0),size-1),0);
+}
 bool caneWaterAvailable() {
-    return surface.w>0. || canePassData[66].w>0. || canePassData[67].w>0.;
+    return caneDrawnLayer() || surface.w>0. || canePassData[66].w>0. || canePassData[67].w>0.;
 }
 vec2 caneRingVertex(int k) {
     uint bits=floatBitsToUint(canePassData[68+k/4][k%4])-0x20000000u;
@@ -117,6 +125,7 @@ float caneSurfaceCoverage(vec2 uv,vec3 p,out float z,out int layer) {
     return 0.;
 }
 float caneLayerMask(vec2 uv,int layer) {
+    if(caneDrawnLayer()) return caneWaterPixel(uv).g;
     if(surface.w>0.) return sfCanalMask(uv);
     if(!caneWaterAvailable() || sfDepth(uv)<=.000001) return 0.;
     vec3 p=sfWorld(uv);

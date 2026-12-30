@@ -18,7 +18,7 @@ public partial class MainWindow
 
         var picker = new MobilityWindow(this, T, file == null ? QuickStartWindow.ProjectParent(settings.Recent)
             : Directory.GetParent(file)!.Parent!.FullName, ShortcutKey("playtest"), Path.GetFileNameWithoutExtension(file));
-        if (picker.ShowDialog() != true) return;
+        if (MainWindow.WithAssistant(picker) != true) return;
 
         // Validate and prepare before asking the user to close the current document.
         // A missing guest kit or a rejected GLB must not replace the active project.

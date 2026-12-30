@@ -78,80 +78,8 @@ internal sealed partial class ChatGptPlanClient
             .ConfigureAwait(false);
         if (response.StatusCode != HttpStatusCode.OK)
             throw await HttpProblemAsync(response, ct).ConfigureAwait(false);
-        if (!string.Equals(response.Content.Headers.ContentType?.MediaType, "text/event-stream",
-            StringComparison.OrdinalIgnoreCase)) throw Incomplete();
-        using var body = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
-        using var reader = new StreamReader(body, new UTF8Encoding(false, true));
-        var answer = new StringBuilder();
-        var data = new StringBuilder();
-        var line = new StringBuilder();
-        char[] buffer = new char[8192];
-        int total = 0;
-        bool afterCr = false;
-        while (true)
-        {
-            int read = await reader.ReadAsync(buffer.AsMemory(), ct).ConfigureAwait(false);
-            if (read == 0) throw Incomplete();
-            total += read;
-            if (total > 16 * 1024 * 1024) throw Incomplete();
-            for (int i = 0; i < read; i++)
-            {
-                char c = buffer[i];
-                bool skip = afterCr && c == '\n';
-                afterCr = c == '\r';
-                if (skip) continue;
-                if (c is not ('\r' or '\n'))
-                {
-                    if (line.Length + data.Length > 2 * 1024 * 1024) throw Incomplete();
-                    line.Append(c);
-                    continue;
-                }
-                if (line.Length != 0)
-                {
-                    string field = line.ToString();
-                    line.Clear();
-                    if (field.StartsWith("data:", StringComparison.Ordinal))
-                        data.Append(field[5..].TrimStart(' ')).Append('\n');
-                    continue;
-                }
-                if (data.Length == 0) continue;
-                string message = data.ToString();
-                data.Clear();
-                if (message.Trim() == "[DONE]") throw Incomplete();
-                using var item = JsonDocument.Parse(message);
-                var evt = item.RootElement;
-                switch (Text(evt, "type"))
-                {
-                    case "response.output_text.delta":
-                        answer.Append(Text(evt, "delta") ?? throw Incomplete());
-                        if (answer.Length > 524288) throw Incomplete();
-                        break;
-                    case "response.output_text.done":
-                        if (answer.Length == 0) answer.Append(Text(evt, "text"));
-                        break;
-                    case "response.failed":
-                    case "error":
-                        throw ApiProblem(response, evt.TryGetProperty("response", out var failed) ? failed : evt);
-                    case "response.incomplete":
-                    case "response.cancelled":
-                    case "response.refusal.delta":
-                    case "response.refusal.done":
-                        throw Incomplete();
-                    case "response.completed":
-                        ct.ThrowIfCancellationRequested();
-                        if (evt.TryGetProperty("response", out var result) &&
-                            Text(result, "status") is string status && status != "completed")
-                            throw Incomplete();
-                        if (answer.Length is 0 or > 524288) throw Incomplete();
-                        return answer.ToString();
-                }
-            }
-        }
+        return await ReadCompletionAsync(response, ct).ConfigureAwait(false);
     }
-
-    private ChatGptPlanException Incomplete() => Problem(
-        "ChatGPT gaf geen volledig tekstantwoord. Er is niets toegepast.",
-        "ChatGPT did not return a complete text response. No changes were applied.");
 
     private async Task<ChatGptPlanException> HttpProblemAsync(HttpResponseMessage response, CancellationToken ct)
     {

@@ -254,6 +254,10 @@ struct StudioGraph {
     Pipeline plan;
     bool vk{},customIrradiance{};
     bool skyModule{},waterModule{};
+    bool wantsWater() const { return waterModule || (plan.technique!="raster" && plan.has("water")); }
+    bool waterEnabled() const {
+        return waterModule || (wantsWater() && (plan.debug=="waterMask" || sly3::quality::studioLimits().water));
+    }
     ImagePixels imagePixels;
     std::unique_ptr<Pool> pool;
     GLuint operations{},ubo{};
@@ -431,11 +435,11 @@ struct StudioGraph {
         require(w>0 && h>0 && output,"No active scene target");
         auto fresh=std::make_unique<Pool>();
 #ifdef CANE_VULKAN
-        if(vk && flags.wide) require(CaneVk::PostEffectFloatSupported(),"No RGBA16F support for this graph. Choose a colour-only version or a v1 look.");
+        if(vk && (flags.wide || wantsWater())) require(CaneVk::PostEffectFloatSupported(),"No RGBA16F support for this graph. Choose a colour-only version or a v1 look.");
 #endif
         fresh->init(w,h,flags,vk,skyModule);
-        if(skyModule || waterModule) {
-            fresh->masks.create(w,h,waterModule?GL_RGBA16F:GL_RGBA8,vk);
+        if(skyModule || wantsWater()) {
+            fresh->masks.create(w,h,wantsWater()?GL_RGBA16F:GL_RGBA8,vk);
             uploadImages(imagePixels,fresh->pictures);
         }
         uploadLut(plan,fresh->cube);
@@ -444,6 +448,7 @@ struct StudioGraph {
             require(CaneVk::PreflightPostEffectV2(operations,output) &&
                     CaneVk::PreflightPostEffectV2(operations,fresh->colour[0].buffer) &&
                     (!fresh->wide || CaneVk::PreflightPostEffectV2(operations,fresh->wide->buffer)) &&
+                    (!wantsWater() || fresh->wide || CaneVk::PreflightPostEffectV2(operations,fresh->masks.buffer)) &&
                     (!plan.has("look") || CaneVk::PreflightPostEffectV2(look,fresh->colour[0].buffer)),
                     "Vulkan refused a Shader Studio target format");
             checkRayTargets(output,*fresh);
@@ -872,7 +877,10 @@ struct StudioGraph {
             // Reuse its input slot, keeping the GL/Vulkan descriptor count.
             const GLuint depthInput=op==Operation::SkyTransmission ? pool->skyMask.image :
                 op==Operation::SkyMask && block.pass[100].y>.5f ? pool->skyMix.image : in.depth;
-            const GLuint inputs[]={in.colour,depthInput,a.image,b.image};
+            // The water pass reads the current scene from A. Reuse its original
+            // colour slot for coverage, leaving B free for world reflections.
+            const GLuint sceneInput=op==Operation::Water && block.pass[103].x>.5f ? pool->masks.image : in.colour;
+            const GLuint inputs[]={sceneInput,depthInput,a.image,b.image};
             const char* names[]={"sceneTexture","depthTexture","caneA","caneB"};
             const bool multi=host || skyModule || waterModule;
             for(int i=0;i<(multi?4:2);++i) {
@@ -1000,9 +1008,9 @@ struct StudioGraph {
         block.pass[98]={flareReady ? plan.param("airCorona")*plan.param("airSky"):0.f,plan.param("cloudRim"),
                         rainReady ? plan.param("airRain"):0.f,plan.param("airRainSpeed")};
         if(flareReady) issue(operations,Operation::Aperture,pool->solar,source,pool->skyMask);
-        if(skyModule || waterModule) {
+        if(skyModule || waterEnabled()) {
             const bool useSky=skyModule && maskReady;
-            const bool useWater=waterModule && in.scene && !in.fixture && !in.room &&
+            const bool useWater=waterEnabled() && in.scene && !in.fixture && !in.room &&
                                 (in.levelWater || canalHeight>0.f);
             block.pass[102]={imagePixels.sky?1.f:0.f,imagePixels.water?1.f:0.f,
                              useSky?1.f:0.f,useWater?1.f:0.f};
@@ -1072,7 +1080,7 @@ struct StudioGraph {
                     {"worldToClip",matrix(in.worldToClip)},{"clipToWorld",matrix(in.clipToWorld)},
                     {"colours",std::move(colours)},{"colourSha256",capture(Operation::Scene,"-colour.png")},
                     {"depthSha256",capture(Operation::DepthBytes,"-depth.png")}};
-                if(waterModule)
+                if(waterEnabled())
                     row["drawnWater"]={{"enabled",block.pass[103].x>0.f},{"draws",water::frame.draws},
                                        {"width",water::frame.width},{"height",water::frame.height}};
                 if(pool->masks.image)
@@ -1241,7 +1249,7 @@ struct StudioGraph {
                     option=debug=="waterMask"?1.f:0.f;
                     if(option) return run(Operation::Water,output,*current);
                     if(!studioLimits.water) continue;
-                    if(!(in.surface.w>0.f || block.pass[66].w>0.f || block.pass[67].w>0.f)) continue;
+                    if(!(block.pass[103].x>0.f || in.surface.w>0.f || block.pass[66].w>0.f || block.pass[67].w>0.f)) continue;
                     if(sceneReady && block.pass[65].x>0.f)
                         issue(operations,Operation::Water,next,*current,q.atlas);
                     else run(Operation::Water,next,*current);

@@ -21,7 +21,7 @@ internal partial class LogicStudioWindow
             dialog.MinHeight = Math.Min(dialog.MinHeight, area.Height * .96);
             dialog.Width = Math.Min(dialog.Width, area.Width * .96);
             dialog.Height = Math.Min(dialog.Height, area.Height * .94);
-            if (dialog.ShowDialog() != true) return;
+            if (MainWindow.WithAssistant(dialog) != true) return;
             var next = LogicHud.Encode(dialog.Layout, nl);
             if (next == Document.Hud) return;
             Edit(() => Document.Hud = next);

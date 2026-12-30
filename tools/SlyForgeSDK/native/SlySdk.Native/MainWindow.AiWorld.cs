@@ -186,7 +186,8 @@ public partial class MainWindow
 
     private string AiWorldLevel(ProjectArchive draft,JsonElement action,string op)
     {
-        AiWorldRequire(HasDesignedLevel, "Open een eigen level in Levelontwerp.", "Open a custom Level Design project.");
+        AiWorldRequire(!GuestWorkspace.IsGuest(draft) && draft.Category=="world" && draft.Entries.ContainsKey(LevelDesign.Entry),
+            "Open een eigen level in Levelontwerp.", "Open a custom Level Design project.");
         bool nl = settings.Language != "en";
         var level = LevelDesign.Read(draft.Entries[LevelDesign.Entry], nl);
         int Number(string name, int min, int max) => AiWorldInteger(action.GetProperty(name), min,max);
@@ -308,7 +309,7 @@ public partial class MainWindow
     {
         AiWorldKeys(action,"op","values");
         var values = action.GetProperty("values");
-        bool generated = HasDesignedLevel;
+        bool generated = !GuestWorkspace.IsGuest(draft) && draft.Category=="world" && draft.Entries.ContainsKey(LevelDesign.Entry);
         AiWorldRequire(generated || AiWorldOriginal,
             "Kies een eigen ontwerp of selecteer een origineel level in de juiste spelregio zonder live 3D-sessie.",
             "Choose a custom design or select an original level in the matching game region without a live 3D session.");
@@ -432,7 +433,7 @@ public partial class MainWindow
         if (op == "model.create")
         {
             AiWorldKeys(action,"op","parts","x","y","z","rotation","scale");
-            AiWorldRequire(!IsGuestProject,"Maak het model in een klassiek Studio-project.",
+            AiWorldRequire(!GuestWorkspace.IsGuest(draft),"Maak het model in een klassiek Studio-project.",
                 "Create the model in a classic Studio project.");
             var model = AiWorldModel(draft,action.GetProperty("parts"),out string details);
             model.Place = AiWorldPlacement(action,initial);
@@ -479,6 +480,13 @@ public partial class MainWindow
     {
         AiWorldRequire(parts.GetArrayLength() is >= 1 and <= 24,"Kies 1 tot 24 onderdelen voor het model.",
             "Choose 1 to 24 parts for the model.");
+        var geometry = AiParts(parts,out review);
+        return AiSceneModel(draft,geometry);
+    }
+
+    private ModelBuilderPart[] AiParts(JsonElement parts,out string review)
+    {
+        if(parts.GetArrayLength() is <1 or >24) throw AiInvalid();
         static ModelBuilderPoint Vector(JsonElement values,double min,double max)
         {
             if (values.GetArrayLength() != 3) throw new JsonException();
@@ -507,6 +515,12 @@ public partial class MainWindow
             summary.Add($"{label} · {hex} · {XYZ(position)} · ×{XYZ(size)} · {XYZ(rotation)}°");
         }
 
+        review = string.Join("\n",summary);
+        return geometry.ToArray();
+    }
+
+    private SceneItem AiSceneModel(ProjectArchive draft, ModelBuilderPart[] geometry)
+    {
         // Reserve both keys as a pair, including existing sources whose GLB is missing.
         var occupied = draft.Entries.Keys.ToHashSet(StringComparer.OrdinalIgnoreCase);
         int n = 0;
@@ -518,7 +532,6 @@ public partial class MainWindow
         var source = (model with { ArtifactSha256=ArtifactHash(glb) }).Encode();
         draft.Entries.Add(asset,glb);
         draft.Entries.Add(ModelBuilderSourcePath(asset),source);
-        review = string.Join("\n",summary);
         return new SceneItem(Guid.NewGuid().ToString("N"),model.Name,asset,new Placement(0,0,0,0,1));
     }
 

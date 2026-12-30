@@ -78,7 +78,7 @@ class Mask {
     static_assert(std::endian::native == std::endian::little);
     static_assert(sizeof(float) == sizeof(uint32_t));
 
-    void raster(const glm::vec4& a, const glm::vec4& b, const glm::vec4& c, bool solid) {
+    void raster(const glm::vec4& a, const glm::vec4& b, const glm::vec4& c, bool solid, bool cull) {
         const auto project = [&](const glm::vec4& v) {
             const float r = 1.f/v.w;
             return Point{(.5f*v.x*r+.5f)*width-.5f, (.5f*v.y*r+.5f)*height-.5f, v.z*r};
@@ -86,7 +86,7 @@ class Mask {
         const Point p=project(a), q=project(b), r=project(c);
         const float ax=q.x-p.x, ay=q.y-p.y, bx=r.x-p.x, by=r.y-p.y;
         const float det=ax*by-bx*ay;
-        if (!(std::abs(det)>.001f)) return;
+        if (!(std::abs(det)>.001f) || (cull && det<0.f)) return;
         const int x0=int(std::ceil(std::max(0.f,std::min({p.x,q.x,r.x}))));
         const int x1=int(std::floor(std::min(float(width-1),std::max({p.x,q.x,r.x}))));
         const int y0=int(std::ceil(std::max(0.f,std::min({p.y,q.y,r.y}))));
@@ -94,17 +94,20 @@ class Mask {
         if (x1<x0 || y1<y0) return;
         const float ux=by/det, uy=-bx/det, vx=-ay/det, vy=ax/det;
         const float dz1=q.z-p.z, dz2=r.z-p.z;
-        if (!used) {
-            pixels.assign(size_t(width)*height,0);
-            used=true;
-        }
         for (int y=y0; y<=y1; ++y) {
             float u=(x0-p.x)*ux+(y-p.y)*uy, v=(x0-p.x)*vx+(y-p.y)*vy;
-            uint32_t* row=pixels.data()+size_t(y)*width;
+            uint32_t* row=used ? pixels.data()+size_t(y)*width : nullptr;
             for (int x=x0; x<=x1; ++x,u+=ux,v+=vx) {
                 if (u<-.00001f || v<-.00001f || u+v>1.00001f) continue;
                 const float z=p.z+dz1*u+dz2*v;
                 if (!(z>0.f && z<=1.f)) continue;
+                // A clipped triangle may have a bounding box but miss all pixel centres.
+                // Keep fallback coverage available until a real sample is written.
+                if (!row) {
+                    pixels.assign(size_t(width)*height,0);
+                    row=pixels.data()+size_t(y)*width;
+                    used=true;
+                }
                 // Reversed depth. Positive floats have the same ordering
                 // as their unsigned bits. The high bit marks colour-only water.
                 const uint32_t bits=std::bit_cast<uint32_t>(z);
@@ -114,7 +117,7 @@ class Mask {
         }
     }
 
-    void triangle(glm::vec4 a, glm::vec4 b, glm::vec4 c, bool solid) {
+    void triangle(glm::vec4 a, glm::vec4 b, glm::vec4 c, bool solid, bool cull) {
         // Homogeneous clipping is essential when the camera crosses a large
         // sea tile. Projecting a vertex behind the camera flips the triangle.
         const auto plane=[](const glm::vec4& v,int i) {
@@ -149,7 +152,7 @@ class Mask {
         }
         for(int i=2;i<n;++i)
             if (src[0].w>.0001f && src[i-1].w>.0001f && src[i].w>.0001f)
-                raster(src[0],src[i-1],src[i],solid);
+                raster(src[0],src[i-1],src[i],solid,cull);
     }
 public:
     bool used=false, active=false;
@@ -160,8 +163,8 @@ public:
         draws=0;
         active=enabled && w>0 && h>0;
         if (!active) return;
-        width=std::clamp(w/2,1,512);
-        height=std::clamp(h/2,1,384);
+        width=std::min(w,1280);
+        height=std::min(h,720);
         const int local=sly3::OidFromUsa(150970);
         if (local!=regionKey) {
             regionKey=local;
@@ -181,7 +184,7 @@ public:
         return image && (image->id==it->bitmap || image->id==it->bitmap+1);
     }
     void capture(const GLOB& mesh,const SUBGLOB& sub,const glm::mat4& model,
-                 const glm::mat4& vp,const glm::vec3& eye,bool writesDepth) {
+                 const glm::mat4& vp,const glm::vec3& eye,bool writesDepth,bool cull=false) {
         const size_t first=sub.firstIndex, count=sub.indexCount;
         if(first>mesh.aindex.size() || count>mesh.aindex.size()-first) return;
         ++draws;
@@ -191,10 +194,10 @@ public:
             if (std::max({ia,ib,ic})>=mesh.avtx.size()) continue;
             const auto a=point(ia),b=point(ib),c=point(ic);
             const auto n=glm::cross(b-a,c-a);
-            // Only the upper face reflects the world. Exclude waterfalls,
-            // foam on vertical walls, underwater backs and degenerate strips.
-            if (!(n.z*n.z>.72f*glm::dot(n,n) && glm::dot(eye-a,n)*n.z>0.f)) continue;
-            triangle(vp*glm::vec4(a,1.f),vp*glm::vec4(b,1.f),vp*glm::vec4(c,1.f),writesDepth);
+            // Keep both sides of visible water. Use the same triangle on either
+            // side of the waterline, rejecting degenerate and edge-on strips.
+            if (!(glm::dot(n,n)>0.f && std::abs(glm::dot(eye-a,n))>0.f)) continue;
+            triangle(vp*glm::vec4(a,1.f),vp*glm::vec4(b,1.f),vp*glm::vec4(c,1.f),writesDepth,cull);
         }
     }
 };

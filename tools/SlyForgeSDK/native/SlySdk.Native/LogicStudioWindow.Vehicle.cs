@@ -14,7 +14,7 @@ internal partial class LogicStudioWindow
                 model = (item.Name, glb.ToArray());
             var picker = new LogicVehicleWindow(this, nl, studio.VehicleProjectFolder, Document.Author, model,
                 studio.PlaytestShortcut, checkWrite);
-            if (picker.ShowDialog() != true || picker.CreatedFile is not { } path) return;
+            if (MainWindow.WithAssistant(picker) != true || picker.CreatedFile is not { } path) return;
 
             // Closing runs the existing unsaved-graph prompt. Only a completed close
             // can switch the owner's active project. Cancelling leaves the copy on disk.

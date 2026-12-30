@@ -67,7 +67,7 @@ internal partial class LogicStudioWindow
                 return true;
             }
             var editor = new LogicCodeWindow(this,nl,Document,caption,target != null,span,generated,existing,protectedFile,Accept);
-            editor.ShowDialog();
+            MainWindow.WithAssistant(editor);
         }
         catch (InvalidDataException issue)
         {

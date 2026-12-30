@@ -4,6 +4,12 @@ using SlySdk.Native;
 
 // Standalone fixture only. No project, WPF, editor files or credentials.
 if (args.Length != 0 && args[0] == "--studio-mcp") return StudioMcpStdio.Run(args);
+if (args is ["--responses"])
+{
+    await ChatGptPlanClient.VerifyResponsesAsync();
+    Console.WriteLine("PASS simulated assistant response transport");
+    return 0;
+}
 if (args is ["auth",var clean])
 {
     if (!Path.IsPathFullyQualified(clean) || Directory.Exists(clean) || File.Exists(clean)) return 3;

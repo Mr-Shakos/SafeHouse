@@ -46,7 +46,7 @@ internal static partial class GuestLibrary
     [DllImport("kernel32.dll",SetLastError=true)]
     private static extern bool GetFileInformationByHandle(SafeFileHandle file,out FileInfoByHandle info);
 
-    private static byte[] ReadFile(string path,int limit)
+    private static byte[] ReadFile(string path,int limit,string? entry=null)
     {
         Attributes(path);
         using var file=File.OpenRead(path);
@@ -55,6 +55,7 @@ internal static partial class GuestLibrary
         else
 #endif
         Check(GetFileInformationByHandle(file.SafeFileHandle,out var info) && info.Links==1,"Invalid or linked file: "+path);
+        if(entry!=null) GuestLevelParts.CheckLength(entry,file.Length,limit);
         Check(file.Length>0 && file.Length<=limit,"Invalid file size: "+path);
         byte[] bytes=new byte[file.Length];
         file.ReadExactly(bytes);
@@ -171,7 +172,7 @@ internal static partial class GuestLibrary
                     Walk(item,name+"/");
                 } else {
                     Check(required.Contains(name,StringComparer.Ordinal),"Unexpected guest file: "+name);
-                    var body=name=="mod.json" && manifest!=null?manifest:ReadFile(item,Limit(name,remaining,required,privateRemaining));
+                    var body=name=="mod.json" && manifest!=null?manifest:ReadFile(item,Limit(name,remaining,privateRemaining),name);
                     if(GuestLevelParts.IsLevelFile(name)) remaining-=body.Length;
                     if(AssetName(name)) privateRemaining-=body.Length;
                     files.Add(name,body);

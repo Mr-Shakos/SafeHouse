@@ -190,9 +190,11 @@ struct Effect {
         }
         live::start(strength,roughness,metallic,light);
     }
+    // RenderScene closes capture before the post passes. begin() clears used on every frame.
+    bool hasDrawnWater() const { return water::frame.used; }
     void beginSurfaces(bool allowed) {
         water::frame.begin(allowed && program && strength>0 && studio &&
-                           studio->waterModule && !g_fMultiviewPass,g_gl.renderWidth,g_gl.renderHeight);
+                           studio->waterEnabled() && !g_fMultiviewPass,g_gl.renderWidth,g_gl.renderHeight);
     }
     void release(){
         water::frame={};

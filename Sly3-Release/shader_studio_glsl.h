@@ -393,6 +393,9 @@ vec3 caneProcess(int op,vec2 uv,vec3 initial){
 }
 void main(){
     vec4 original=texture(sceneTexture,vertexUV);
+#ifdef CANE_STUDIO_WATER
+    if(caneDrawnLayer()) original=texture(caneA,vertexUV);
+#endif
 #ifdef CANE_STUDIO_AIR
     if(int(canePassData[0].x)==108) {
         ivec2 c=ivec2(gl_FragCoord.xy);

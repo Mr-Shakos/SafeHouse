@@ -34,6 +34,7 @@ internal sealed partial class StudioAssistant : Window
         dutch = isDutch;
         client = account ?? new ChatGptPlanClient(dutch);
         InitializeComponent();
+        InitCompact();
         Owner = owner;
         var area = SystemParameters.WorkArea;
         MaxHeight = Math.Max(414, area.Height-10);
@@ -91,6 +92,16 @@ internal sealed partial class StudioAssistant : Window
         Next.ToolTip = T("Volgende stap","Next step");
         AutomationProperties.SetName(Prev,Prev.ToolTip.ToString());
         AutomationProperties.SetName(Next,Next.ToolTip.ToString());
+        WorkflowLabel.Text=T("Waar wil je aan werken?","What are you working on?");
+        Destination.ItemsSource=new[]{T("Geopend project","Current project"),T("Nieuw level","New level"),
+            T("Nieuw shaderproject","New shader project"),T("Nieuw model","New model"),
+            T("Studio bedienen · editors en knoppen","Control Studio · editors and controls")};
+        Destination.SelectedIndex=host.AiHasProject ? 0 : (int)AiTarget.Studio;
+        AutomationProperties.SetName(Destination,WorkflowLabel.Text);
+        SaveWork.Content=T("Opslaan","Save");
+        TestWork.Content=T("Testen · ","Test · ")+host.PlaytestShortcut;
+        ExportWork.Content=T("Exporteren…","Export…");
+        InstallWork.Content=T("Naar SafeHouse…","To SafeHouse…");
         playback.Tick += (_,_) => ShowFrame(frame+1);
         ChatTab.IsChecked = true;
         ready = true;
@@ -107,13 +118,55 @@ internal sealed partial class StudioAssistant : Window
         };
     }
 
+    private AiTarget Target => (AiTarget)Math.Max(0,Destination.SelectedIndex);
+    private bool switching;
+    private void DestinationChanged(object sender,SelectionChangedEventArgs args)
+    {
+        if (!ready || switching || closed) return;
+        EndBridge();
+        conversation.Clear();
+        ClearPlan();
+        RefreshContext();
+        Render();
+        Tell("");
+    }
+
+    private void RenderWorkflow()
+    {
+        Workflow.Visibility=V(!Reviewing && !Busy && pendingApproval==null);
+        Destination.IsEnabled=bridge==null && !Busy && !Reviewing && host.AssistantScope==host;
+        bool current=Target==AiTarget.Current;
+        var caps=host.AiDelivery();
+        DeliveryButtons.Visibility=V(current && caps.Hint.Length!=0);
+        TestWork.Visibility=V(caps.Test);
+        ExportWork.Visibility=V(caps.Package);
+        InstallWork.Visibility=V(caps.Install);
+        WorkflowHint.Text=ControlsStudio ? T(
+            "Open editors, bouw logica en volg de stappen live. Je kunt pauzeren of stoppen.",
+            "Open editors, build logic and follow each step live. Pause or stop at any time.") : current ? caps.Hint : T(
+            "Beschrijf je idee. Na de preview kies je de naam en de locatie van een nieuwe map.",
+            "Describe your idea. After previewing, choose a name and location for a new folder.");
+        WorkflowHint.Visibility=V(WorkflowHint.Text.Length>0);
+        Apply.Content=ControlsStudio ? T("Uitvoeren in Studio","Run in Studio") : current ? T("Alles toepassen","Apply changes") : T("Project maken…","Create project…");
+    }
+
+    private void Deliver(object sender,RoutedEventArgs args) => Safe(() =>
+    {
+        if (Busy || Reviewing || Target!=AiTarget.Current || pendingApproval!=null ||
+            sender is not Button { Tag:string action }) return;
+        host.AssistantDeliver(action);
+        RefreshContext();
+        Render();
+    });
+
     private void RefreshContext()
     {
         if (closed) return;
         try
         {
-            var ctx = host.AssistantContext();
-            ProjectLabel.Text = T("Geopend project  ·  privé","Open project  ·  private");
+            var ctx = host.AssistantContext(Target);
+            ProjectLabel.Text = Target==AiTarget.Current ? T("Geopend project  ·  privé","Open project  ·  private")
+                : Destination.SelectedItem?.ToString() ?? "";
             Example.Text = ctx.ExamplePrompt;
             RunExample.IsEnabled = ctx.Walkthrough != null;
             OpenExample.Visibility = V(RunExample.IsEnabled && DemoTab.IsChecked != true);
@@ -133,8 +186,12 @@ internal sealed partial class StudioAssistant : Window
     internal void ClearProject()
     {
         ++projectEpoch;
+        switching=true;
+        Destination.SelectedIndex=host.AiHasProject ? 0 : (int)AiTarget.Studio;
+        switching=false;
         CancelOperation();
         EndBridge();
+        if(!closed) SetCompact(false);
         conversation.Clear();
         Message.Clear();
         ClearPlan();
@@ -149,6 +206,10 @@ internal sealed partial class StudioAssistant : Window
     private void Render()
     {
         if (!ready || closed) return;
+        RenderWorkflow();
+        RememberChat();
+        AutoCompact.Visibility=V(displayed?.Walk!=null);
+        if (compact) MiniState();
         var chat = ChatTab.IsChecked == true;
         bool linked = client.IsConnected, authorized = client.CanUsePlan;
         var demo = DemoTab.IsChecked == true;
@@ -180,15 +241,17 @@ internal sealed partial class StudioAssistant : Window
             StartOver.IsEnabled = !Busy;
         Message.IsReadOnly = Busy;
         Disclosure.Text = chat ? T(
-            "Je opdracht, de laatste drie gespreksbeurten en de getoonde projectcontext gaan naar OpenAI wanneer je een voorstel vraagt. Controleer ‘Gedeelde info’ voor details.",
-            "When you send, OpenAI receives your request, the last three exchanges and the displayed project context. Check Shared data for details.")
+            "OpenAI krijgt je opdracht, de laatste drie beurten en de getoonde context met SDK-fragmenten. Bij een ongeldig voorstel kan Studio één correctie vragen. Bekijk Gedeelde info.",
+            "OpenAI receives your request, the last three exchanges and the displayed context with SDK excerpts. Studio may request one correction for an invalid proposal. See Shared data.")
             : demo ? T("De demo draait lokaal. Er wordt niets verzonden.",
                 "The demo runs locally. No data is sent.")
             : T("Na toestemming kan de gekoppelde app de projectcontext opvragen. Het gebruik valt onder de voorwaarden van die app.",
                 "An approved app can request the project context. Your app’s usage terms apply.");
         Stop.Visibility = V(active != null);
-        ReviewActions.Visibility = V(Reviewing);
+        ReviewActions.Visibility = V(Reviewing && !walking);
+        Revert.Visibility = V(displayed?.Walk==null);
         AfterApply.Visibility = V(applied);
+        Discard.IsEnabled=!Busy;
         Apply.IsEnabled = Reviewing && !Busy;
         Thread.Visibility = V(displayed != null);
         LinkTools.Visibility = V(bridge != null);
@@ -212,6 +275,7 @@ internal sealed partial class StudioAssistant : Window
         Notice.Foreground = (Brush)FindResource(warn ? "Warning" : "Muted");
         Notice.Text = text;
         Notice.ToolTip = text;
+        if(compact) MiniState();
     }
     private string Problem(Exception error) => error switch
     {
@@ -337,7 +401,7 @@ internal sealed partial class StudioAssistant : Window
 
     private void ViewContext(object sender,RoutedEventArgs e) => Safe(() =>
     {
-        var ctx = host.AssistantContext();
+        var ctx = host.AssistantContext(Target);
         bool chat = ChatTab.IsChecked == true;
         var view = new Window { Owner=this, Title=T("Gedeelde info","Shared data"), Icon=Icon, Background=Background,
             Foreground=Foreground, WindowStartupLocation=WindowStartupLocation.CenterOwner,
@@ -362,6 +426,7 @@ internal sealed partial class StudioAssistant : Window
     private string UserInput(StudioAiRequest ctx,string prompt) => JsonSerializer.Serialize(new {
         editor = JsonSerializer.Deserialize<JsonElement>(ctx.Context),
         prior = conversation.TakeLast(3).Select(pair=>new {request=pair.Request, explanation=pair.Reply}),
+        sdkReferences=ReferencesFor(prompt),
         request=prompt
     });
 
@@ -401,13 +466,19 @@ internal sealed partial class StudioAssistant : Window
         }
         return RunRequest(async ct =>
         {
-            var ctx = host.AssistantContext();
+            var ctx = host.AssistantContext(Target);
             ClearPlan();
             Tell(T("ChatGPT werkt aan een voorstel…","ChatGPT is preparing a proposal…"));
-            var response = await client.GenerateAsync(ctx.Instructions,UserInput(ctx,prompt),ct);
+            var input=UserInput(ctx,prompt);
+            var response=await client.GenerateAsync(ctx.Instructions,input,ct);
             ct.ThrowIfCancellationRequested();
             if (closed) return;
-            var plan = ctx.Preview(response);
+            var plan=await StudioPlanRepair.ValidateAsync(ctx,response,
+                feedback=>client.GenerateAsync(ctx.Instructions,JsonSerializer.Serialize(new {
+                    original=JsonSerializer.Deserialize<JsonElement>(input),repair=JsonSerializer.Deserialize<JsonElement>(feedback)}),ct),
+                local=>Tell(local ? T("Sterkte afgerond. Controleer het voorstel.","Intensity rounded. Review the proposal.") :
+                    T("Ik laat het voorstel één keer corrigeren en controleer het opnieuw…","Requesting one correction and validating it again…")),ct);
+            if (closed) return;
             conversation.Add((prompt,plan.Summary));
             if (conversation.Count > 3) conversation.RemoveAt(0);
             Message.Clear();
@@ -419,7 +490,7 @@ internal sealed partial class StudioAssistant : Window
     {
         if (Reviewing || Busy) return;
         DemoTab.IsChecked = true;
-        var ctx = host.AssistantContext();
+        var ctx = host.AssistantContext(Target);
         if (ctx.Walkthrough == null) throw new StudioAiException(T("Open een eigen level, een scène of een shaderproject.",
             "Open a custom level, scene or shader project."));
         Present(ctx.Preview(ctx.Walkthrough),"",T("Lokaal voorbeeld","Built-in example"));
@@ -437,8 +508,8 @@ internal sealed partial class StudioAssistant : Window
         Timeline.Visibility=V(hasSteps);
         if (hasSteps)
         {
-            preview = new StudioAiCanvas(dutch) { Height=224 };
-            Stage.Content = preview;
+            Stage.Visibility=V(plan.Walk==null);
+            if(plan.Walk==null) { preview = new StudioAiCanvas(dutch) { Height=224 }; Stage.Content = preview; }
             for (int i=0;i<plan.Steps.Count;i++)
             {
                 var step = plan.Steps[i];
@@ -452,11 +523,12 @@ internal sealed partial class StudioAssistant : Window
                 Steps.Children.Add(row);
             }
             ShowFrame(0);
-            if (SystemParameters.ClientAreaAnimation) { playback.Start(); PlayLabel(); }
-            else ShowFrame(plan.Steps.Count);
+            if(plan.Walk==null && SystemParameters.ClientAreaAnimation) { playback.Start(); PlayLabel(); }
+            else if (plan.Walk==null) ShowFrame(plan.Steps.Count);
         }
         Render();
-        Tell(hasSteps ? T("Voorbeeld op een kopie. Je project is nog niet gewijzigd.",
+        Tell(hasSteps && plan.Walk!=null ? T("Bekijk de stappen. Na je akkoord worden ze in de editor uitgevoerd.",
+            "Review these steps. They will run in the editor after approval.") : hasSteps ? T("Voorbeeld op een kopie. Je project is nog niet gewijzigd.",
             "Preview on a copy. Your project is unchanged.") : "");
         Dispatcher.InvokeAsync(() => { if (!closed && displayed==plan) {
             if (hasSteps) Timeline.BringIntoView(new Rect(0,0,1,Math.Min(290,BodyScroll.ViewportHeight)));
@@ -467,6 +539,7 @@ internal sealed partial class StudioAssistant : Window
     private void Navigate(object sender,RoutedEventArgs e)
     {
         if (displayed is not { Steps.Count: >0 } plan) return;
+        if(walking) return;
         if (sender==Play && !playback.IsEnabled)
         {
             if (frame==plan.Steps.Count) ShowFrame(0);
@@ -509,11 +582,24 @@ internal sealed partial class StudioAssistant : Window
     {
         if (displayed == null || !Reviewing || Busy) return;
         playback.Stop();
+        if(displayed.Walk is { } walk) { _=WalkVisible(displayed,walk); return; }
         ShowFrame(displayed.Steps.Count);
+        bool creating=Target!=AiTarget.Current;
         displayed.Apply();
+        if (creating)
+        {
+            ClearPlan();
+            RefreshContext();
+            Render();
+            BodyScroll.ScrollToHome();
+            Tell(T("Project gemaakt. De volgende opdracht bewerkt je nieuwe project.",
+                "Project created. Your next request edits the new project."));
+            return;
+        }
         applied = true;
         SetStatus("applied");
         Render();
+        Workflow.BringIntoView();
         Tell(T("Toegepast in Studio. Sla op wanneer je klaar bent.",
             "Applied in Studio. Save when you are ready."));
         Disclosure.Text = T($"Je kunt het resultaat bewerken en in Studio met {host.PlaytestShortcut} testen.",
@@ -521,7 +607,7 @@ internal sealed partial class StudioAssistant : Window
     });
     private void RevertClick(object sender,RoutedEventArgs e) => Safe(() =>
     {
-        if (!applied || Busy) return;
+        if (!applied || Busy || displayed?.Walk!=null) return;
         host.UndoAssistantChange();
         SetStatus("undone");
         ClearPlan();
@@ -544,6 +630,7 @@ internal sealed partial class StudioAssistant : Window
     }
     private void DiscardClick(object sender,RoutedEventArgs e)
     {
+        if(Busy) return;
         ClearPlan();
         RefreshContext();
         Render();

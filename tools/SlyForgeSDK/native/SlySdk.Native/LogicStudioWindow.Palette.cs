@@ -250,6 +250,12 @@ internal partial class LogicStudioWindow
         _ => throw new ArgumentOutOfRangeException(nameof(kind))
     };
 
+    internal static string PlanTitle(LogicKind kind,bool dutch)
+    {
+        var item=NodeDescription(kind);
+        return dutch ? item.Dutch : item.English;
+    }
+
     private string KindName(LogicKind kind)
     {
         var item = NodeDescription(kind);

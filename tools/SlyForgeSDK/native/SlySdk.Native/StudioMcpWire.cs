@@ -129,16 +129,32 @@ internal static class StudioMcpWire
     internal static bool Only(JsonElement obj, params string[] keys)
         => obj.ValueKind == JsonValueKind.Object && obj.EnumerateObject().All(entry => keys.Contains(entry.Name));
 
-    internal static bool ValidTool(string? name) => name is "get_context" or "plan_changes" or "proposal_status";
+    private static bool TextArg(JsonElement args,string field,int max) =>
+        Field(args,field) is {Length:>0} value && value.Length<=max && !value.Any(char.IsControl);
+    private static bool IntArg(JsonElement args,string field,int min,int max) =>
+        !args.TryGetProperty(field,out var v) || (v.ValueKind==JsonValueKind.Number &&
+        v.TryGetInt32(out int n) && n>=min && n<=max);
+
+    internal static bool ValidTool(string? name) => name is "get_context" or "plan_changes" or "proposal_status" or
+        "search_sdk" or "read_sdk" or "list_editors" or "list_controls" or "get_logic" or "get_rig" or "validate_plan" or "propose_steps" or "get_activity";
 
     // Match the static MCP schemas at both trust boundaries. Studio performs
     // the semantic validation against the approved, current project snapshot.
     internal static bool ValidArgs(string name, JsonElement args) => name switch
     {
-        "get_context" => Only(args),
-        "plan_changes" => Only(args, "plan") && Has(args, "plan", JsonValueKind.Object, out var plan)
+        "get_context" or "list_editors" or "get_logic" or "get_rig" => Only(args),
+        "list_controls" => Only(args,"query","offset") && IntArg(args,"offset",0,4096) &&
+            (!args.TryGetProperty("query",out _) || Field(args,"query") == "" || TextArg(args,"query",120)),
+        "search_sdk" => Only(args,"query","limit") && TextArg(args,"query",180) && IntArg(args,"limit",1,12),
+        "read_sdk" => Only(args,"id","offset","limit") && TextArg(args,"id",180) &&
+            IntArg(args,"offset",0,2000000) && IntArg(args,"limit",1,12000),
+        "propose_steps" => Only(args,"revision","summary","steps") && TextArg(args,"revision",96) &&
+            TextArg(args,"summary",1500) && Has(args,"steps",JsonValueKind.Array,out var steps) &&
+            steps.GetArrayLength() is >=1 and <=48 && steps.EnumerateArray().All(x=>x.ValueKind==JsonValueKind.Object)
+            && Encoding.UTF8.GetByteCount(steps.GetRawText())<=45000,
+        "plan_changes" or "validate_plan" => Only(args, "plan") && Has(args, "plan", JsonValueKind.Object, out var plan)
             && plan.EnumerateObject().Any() && Encoding.UTF8.GetByteCount(plan.GetRawText()) <= 192 * 1024,
-        "proposal_status" => Only(args, "id") && Field(args, "id") is { Length: > 0 and <= 96 } id
+        "proposal_status" or "get_activity" => Only(args, "id") && Field(args, "id") is { Length: > 0 and <= 96 } id
             && id.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-' or ':'),
         _ => false
     };

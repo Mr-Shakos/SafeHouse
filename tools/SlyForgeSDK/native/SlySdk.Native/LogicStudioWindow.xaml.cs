@@ -11,7 +11,7 @@ namespace SlySdk.Native;
 
 internal partial class LogicStudioWindow : Window
 {
-    internal delegate Task<string> Runner(LogicDocument document, string? export, Action<string> status);
+    internal delegate Task<string> Runner(LogicDocument document, string? export, Action<string> status, bool review);
     internal LogicDocument Document { get; private set; } = new();
     internal LogicProject? CurrentFile { get; private set; }
     internal Action<string>? Saved;
@@ -105,6 +105,9 @@ internal partial class LogicStudioWindow : Window
             T("Probeer in een tijdelijke wereld. Je profiel blijft ongewijzigd.", "Use a temporary world. Your profile stays unchanged.");
         ToolTipService.SetShowOnDisabled(Play, true);
         Export.Content = T("Exporteer .sly3mod", "Export .sly3mod");
+        ToLibrary.Content = T("Naar SafeHouse…", "To SafeHouse…");
+        ToLibrary.ToolTip = T("Bouw dit pakket en controleer het in de modbibliotheek. Je kiest zelf of je het installeert en activeert.",
+            "Build this package and review it in the mod library. You decide whether to install and enable it.");
         ProjectInfo.Content = T("Projectinstellingen", "Project settings");
         TopTab.Content = T("Van boven", "Top view");
         Preview.Content = "3D";
@@ -446,16 +449,16 @@ internal partial class LogicStudioWindow : Window
     }
 
     internal Task ExecuteOutput(string file) => Execute(false, file);
-    private async void ExecuteClick(object sender, RoutedEventArgs e) => await Execute(sender == Play);
-    private async Task Execute(bool play, string? file = null)
+    private async void ExecuteClick(object sender, RoutedEventArgs e) => await Execute(sender == Play, review: sender == ToLibrary);
+    private async Task Execute(bool play, string? file = null, bool review = false)
     {
-        if (busy || !Valid()) return;
+        if (busy || refreshing || drag != null || !Valid()) return;
         if (play && edition == null)
         {
             SetNotice(T("Koppel je spelgegevens in Start → Gamegegevens.", "Connect your files under Start → Game data."), true);
             return;
         }
-        if (!play && file == null)
+        if (!play && !review && file == null)
         {
             var dialog = new SaveFileDialog { Filter = "SafeHouse|*.sly3mod", DefaultExt = ".sly3mod",
                 CreateTestFile = false, AddExtension = true, FileName = Document.PackageId + ".sly3mod", OverwritePrompt = true };
@@ -468,7 +471,7 @@ internal partial class LogicStudioWindow : Window
             busy = true;
             HostPanel.IsEnabled = false;
             SetNotice(T("Pakket samenstellen…", "Building package…"));
-            SetNotice(await run(Document.Clone(), file, s => SetNotice(s)));
+            SetNotice(await run(Document.Clone(), file, s => SetNotice(s), review));
         }
         catch (Exception ex) { SetNotice(ex.Message, true); }
         finally { HostPanel.IsEnabled = true; busy = false; }

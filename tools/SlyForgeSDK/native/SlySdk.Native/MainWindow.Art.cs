@@ -114,7 +114,7 @@ public partial class MainWindow
 
         var editor = new BlenderStudioWindow(this,settings.Language == "en",start,existing,
             CreateSurfaceBrush,Place,SaveDesign,previous == null || existing ? null : StoreAsset);
-        if (editor.ShowDialog() != true) return;
+        if (MainWindow.WithAssistant(editor) != true) return;
         if (added != null) ShowEditedMesh(added,false);
         if (editor.PlaytestRequested)
             Dispatcher.BeginInvoke(new Action(() => StartPlaytest(testWorld:true)));

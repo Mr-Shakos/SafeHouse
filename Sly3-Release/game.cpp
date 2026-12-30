@@ -3232,15 +3232,13 @@ int RunGame(const GAMEOPTS& go)
 #endif
 #if defined(_WIN32) && defined(SLY_RUNTIME_BEHAVIOR)
                     shaderPacks.prepare();
-                    // Free roam draws the hub's actual streets and water. Test
-                    // worlds, vehicle previews and authored atmospheres own theirs.
+                    // Track submitted water independently of sky/atmosphere overrides.
+                    // Vehicle and synthetic previews have no disc-world surfaces.
                     const int surfaceRecord = g_transition.iwrecCur;
                     const bool worldSurfaces = !go.fModTestWorld && !go.fVehicleAppearancePlaytest &&
-                        !go.fVehicleSpawnPlaytest && (!go.fModFreeRoam || surfaceRecord==3);
+                        !go.fVehicleSpawnPlaytest;
                     shaderPacks.beginSurfaces(worldSurfaces && !g_transition.fPending &&
-                        g_transition.fWorldDataLoaded && surfaceRecord>0 && surfaceRecord<sly3::CWORLD &&
-                        !profiles.specified[surfaceRecord] && surfaceRecord!=previewRecord &&
-                        !guestProfile && !(effect && effect->enabled()) && psw);
+                        g_transition.fWorldDataLoaded && surfaceRecord>0 && surfaceRecord<sly3::CWORLD && psw);
                     shaderPacks.armView(cam,!g_transition.fPending);
                     // Use the same placement indices and SKY class as PlaceSkiesAtCamera.
                     if(auto& v=slyforge::packs::projection::mainView; v.sky.target) {
@@ -3287,8 +3285,9 @@ int RunGame(const GAMEOPTS& go)
                             (record<0 || record>=sly3::CWORLD || !profiles.specified[record]) &&
                             previewRecord!=g_transition.iwrecCur;
                         const int live=g_transition.iwrecCur;
-                        const bool levelWater=freeAir && worldSurfaces && g_transition.fWorldDataLoaded &&
-                            live>0 && live<sly3::CWORLD && !profiles.specified[live] && psw;
+                        const bool levelWater=worldSurfaces && g_transition.fWorldDataLoaded &&
+                            live>0 && live<sly3::CWORLD && psw &&
+                            (shaderPacks.hasDrawnWater() || (freeAir && !profiles.specified[live]));
                         shaderPacks.draw(cam,g_clock.t,canal ? &scene : nullptr,psw ? psw->serial : 0,
                                          nullptr,0,&scene,live,freeAir,levelWater);
                     }

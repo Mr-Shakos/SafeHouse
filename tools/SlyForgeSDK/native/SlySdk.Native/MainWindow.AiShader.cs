@@ -72,7 +72,7 @@ public partial class MainWindow
                     if (next is < 0 or > 1 || !double.IsFinite(next) ||
                         Math.Abs(next * 20 - Math.Round(next * 20)) > 1e-6)
                         throw new StudioAiException(T("Gebruik voor sterkte stappen van 5%, van 0% tot 100%.",
-                            "Use intensity steps of 5% from 0% to 100%."));
+                            "Use intensity steps of 5% from 0% to 100%."), "shader.look intensity must be a multiple of 0.05 from 0 to 1.");
                     manifest = s.Set(manifest, next);
                     review.Add(T("Sterkte", "Strength") + "  " + F(s.Value * 100) + "% → " + F(next * 100) + "%");
                 }

@@ -55,7 +55,8 @@
             </Setter>
         </Style>
     </Window.Resources>
-    <Grid Margin="14">
+    <Grid>
+    <Grid x:Name="FullPanel" Margin="14">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
@@ -66,6 +67,8 @@
                     <Path Width="21" Height="21" Stretch="Uniform" Fill="{StaticResource Warning}"
                           Data="M8 3 Q9 10 16 11 Q9 12 8 19 Q7 12 0 11 Q7 10 8 3 M16 0 Q16.5 3.5 20 4 Q16.5 4.5 16 8 Q15.5 4.5 12 4 Q16.5 3.5 16 0"/>
                 </Border>
+                <Button x:Name="CollapseChat" DockPanel.Dock="Right" Click="ToggleCompact" Padding="6,1"
+                        Margin="4,0,0,0" MinWidth="29" Content="▁" FontSize="13"/>
                 <Button x:Name="ContextButton" Style="{StaticResource Quiet}" DockPanel.Dock="Right" Click="ViewContext"/>
                 <StackPanel VerticalAlignment="Center">
                     <TextBlock x:Name="Heading" FontWeight="SemiBold" FontSize="17" TextWrapping="Wrap"/>
@@ -83,6 +86,19 @@
         </StackPanel>
         <ScrollViewer Grid.Row="1" x:Name="BodyScroll" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" Margin="0,11,0,8">
             <StackPanel>
+                <Border x:Name="Workflow" Style="{StaticResource Card}" Margin="0,0,0,10" Padding="10">
+                    <StackPanel>
+                        <TextBlock x:Name="WorkflowLabel" FontWeight="SemiBold" TextWrapping="Wrap" Margin="1,0,0,5"/>
+                        <ComboBox x:Name="Destination" SelectionChanged="DestinationChanged"/>
+                        <WrapPanel x:Name="DeliveryButtons" Margin="0,6,0,0">
+                            <Button x:Name="SaveWork" Click="Deliver" Tag="save"/>
+                            <Button x:Name="TestWork" Click="Deliver" Tag="test"/>
+                            <Button x:Name="ExportWork" Click="Deliver" Tag="export"/>
+                            <Button x:Name="InstallWork" Click="Deliver" Tag="install"/>
+                        </WrapPanel>
+                        <TextBlock x:Name="WorkflowHint" Style="{StaticResource Hint}" Margin="1,5,0,0"/>
+                    </StackPanel>
+                </Border>
                 <Border x:Name="ConnectCard" Style="{StaticResource Card}">
                     <StackPanel>
                         <TextBlock x:Name="ConnectTitle" Style="{StaticResource Title}"/>
@@ -143,6 +159,9 @@
                         </WrapPanel>
                     </StackPanel>
                 </Border>
+                <Expander x:Name="PreviousChat" Visibility="Collapsed" Margin="1,8,2,2">
+                    <StackPanel x:Name="ChatHistory"/>
+                </Expander>
                 <StackPanel x:Name="Thread" Visibility="Collapsed" Margin="0,10,0,0">
                     <Border Background="#1B2B4D" CornerRadius="8,8,2,8" Padding="12,10" HorizontalAlignment="Right" x:Name="RequestBubble">
                         <TextBlock x:Name="Question" TextWrapping="Wrap" LineHeight="20"/>
@@ -170,9 +189,14 @@
             </StackPanel>
         </ScrollViewer>
         <StackPanel Grid.Row="2">
+            <WrapPanel x:Name="LiveActions" Visibility="Collapsed" Margin="0,3,0,6">
+                <Button x:Name="PauseSteps" Click="PauseClicked"/>
+                <TextBlock x:Name="LiveProgress" VerticalAlignment="Center" Margin="8,0,0,0" TextWrapping="Wrap"/>
+            </WrapPanel>
             <WrapPanel x:Name="ReviewActions" Visibility="Collapsed">
                 <Button x:Name="Discard" Click="DiscardClick"/>
                 <Button x:Name="Apply" Click="ApplyClick" Style="{StaticResource Primary}"/>
+                <CheckBox x:Name="AutoCompact" IsChecked="True" Margin="6,4,0,4" VerticalAlignment="Center"/>
             </WrapPanel>
             <WrapPanel x:Name="AfterApply" Visibility="Collapsed">
                 <Button x:Name="Revert" Click="RevertClick"/>
@@ -196,5 +220,26 @@
                            AutomationProperties.LiveSetting="Polite"/>
             </DockPanel>
         </StackPanel>
+    </Grid>
+    <Border Name="CompactPanel" Visibility="Collapsed" BorderThickness="1" BorderBrush="#4C536C"
+            Background="#101A2D" Padding="12,9" MouseLeftButtonDown="MoveOverlay">
+        <StackPanel>
+            <DockPanel>
+                <TextBlock Name="MiniCount" DockPanel.Dock="Right" FontSize="12" Foreground="{StaticResource Muted}" Margin="8,0,0,0"/>
+                <TextBlock Name="MiniTitle" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource Warning}" TextTrimming="CharacterEllipsis"/>
+            </DockPanel>
+            <TextBlock Name="MiniStep" Margin="0,6,0,8" LineHeight="19" TextWrapping="Wrap" FontWeight="SemiBold"/>
+            <Border Height="3" Background="#263655" CornerRadius="2" Margin="0,0,0,9">
+                <Border Name="MiniProgress" Background="#55E5CA" CornerRadius="2" RenderTransformOrigin="0,0">
+                    <Border.RenderTransform><ScaleTransform x:Name="ProgressScale" ScaleX="0"/></Border.RenderTransform>
+                </Border>
+            </Border>
+            <WrapPanel>
+                <Button Name="ExpandChat" Click="ToggleCompact" Padding="10,4" Style="{StaticResource Primary}" Margin="0,0,6,0"/>
+                <Button Name="MiniPause" Click="PauseClicked" Padding="10,4" Margin="0,0,6,0"/>
+                <Button Name="MiniStop" Click="CancelClick" Padding="10,4" Margin="0" Foreground="#FFB995"/>
+            </WrapPanel>
+        </StackPanel>
+    </Border>
     </Grid>
 </Window>

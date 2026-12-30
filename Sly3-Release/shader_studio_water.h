@@ -6,6 +6,8 @@ namespace slyforge::packs {
 inline constexpr auto studioWater = R"GLSL(
 #ifndef CANE_STUDIO_WATER_LAYERS
 // Standalone Venice-mask fixtures use only the original v_canal helpers.
+bool caneDrawnLayer() { return false; }
+vec4 caneWaterPixel(vec2 uv) { return vec4(0.); }
 bool caneWaterAvailable() { return surface.w>0.; }
 float caneLayerMask(vec2 uv,int layer) { return sfCanalMask(uv); }
 float caneSurfaceCoverage(vec2 uv,vec3 p,out float z,out int layer) {
@@ -65,16 +67,25 @@ vec3 caneWaveSlope(vec2 p,vec2 du,vec2 dv,float t,vec3 amounts) {
     return surfaceWave;
 }
 
+vec3 caneWaterScene(vec2 uv) {
+    return caneDrawnLayer()?textureLod(caneA,uv,0.).rgb:sfSample(uv);
+}
+float caneSameLayer(vec2 uv,int layer,float height) {
+    if(!caneDrawnLayer()) return caneLayerMask(uv,layer);
+    vec4 m=caneWaterPixel(uv);
+    // Account for the half-float storage precision without crossing locks.
+    return abs(m.a-height)<=max(2.,abs(height)*.001)?m.g:0.;
+}
 // Depth contains only the topmost surface. Distort existing water colour,
 // never infer a riverbed. Validate every bilinear tap to keep a foreground
 // silhouette or dry bank out of the filtered result.
-vec3 caneWaterDistort(vec2 uv,vec2 shift,vec3 base,int layer) {
+vec3 caneWaterDistort(vec2 uv,vec2 shift,vec3 base,int layer,float height) {
     if(dot(shift,shift)<1.e-6) return base;
     vec2 target=uv+shift*pixel;
     if(!caneWaterInside(target)) return base;
     if(dot(shift,shift)>4.) {
         vec2 mid=(floor(mix(uv,target,.5)/pixel)+.5)*pixel;
-        if(caneLayerMask(mid,layer)<.5) return base;
+        if(caneSameLayer(mid,layer,height)<.5) return base;
     }
     vec2 texel=target/pixel-.5, f=fract(texel);
     vec3 result=base;
@@ -84,7 +95,7 @@ vec3 caneWaterDistort(vec2 uv,vec2 shift,vec3 base,int layer) {
         vec2 at=(floor(texel)+.5+corner)*pixel;
         float weight=w.x*w.y;
         if(weight<1.e-5 || !caneWaterInside(at)) continue;
-        float cover=caneLayerMask(at,layer);
+        float cover=caneSameLayer(at,layer,height);
         if(cover>0.) result+=weight*cover*(caneDecode(textureLod(caneA,at,0.).rgb)-base);
     }
     return result;
@@ -136,7 +147,7 @@ vec4 caneWaterRay(mat4 vp,vec3 origin,vec3 dir,float unit,float rough) {
             vec2 border=min(centre,1.-centre);
             trust*=smoothstep(.006,.055,min(border.x,border.y));
             if(!(trust>0.)) break;
-            vec3 centreRgb=caneDecode(sfSample(centre));
+            vec3 centreRgb=caneDecode(caneWaterScene(centre));
             vec3 sharp=centreRgb;
             vec2 subpixel=(st-centre)/pixel;
             vec3 sum=vec3(0.);
@@ -147,7 +158,7 @@ vec4 caneWaterRay(mat4 vp,vec3 origin,vec3 dir,float unit,float rough) {
                 vec3 other=sfWorld(at);
                 if(other.z<=origin.z+1.) continue;
                 float weight=1.-smoothstep(reach,2.*reach,length(other-hit));
-                vec3 rgb=caneDecode(sfSample(at));
+                vec3 rgb=caneDecode(caneWaterScene(at));
                 // Subpixel interpolation uses only the depth-matched
                 // neighbours. A direct linear fetch could pull in a post.
                 sharp+=weight*max(0.,dot(subpixel,caneWaterAxis(k)))*(rgb-centreRgb);
@@ -244,35 +255,48 @@ vec3 caneWater(vec2 uv,vec3 current) {
     // [10] reflection, waves, ripples, rain. [11] displacement (px),
     // edge foam, reflection softness, and animation speed.
     vec4 a=canePassData[10], b=canePassData[11];
-    if(!caneWaterAvailable() || sfDepth(uv)<=.000001 ||
+    if(!caneWaterAvailable() || (!caneDrawnLayer() && sfDepth(uv)<=.000001) ||
        (all(lessThanEqual(a,vec4(0.))) && b.y<=0. &&
         canePassData[65].y<=0. && canePassData[65].w<=0. && canePassData[97].z<=0.)) return current;
-    vec3 p=sfWorld(uv);
-    int layer;
-    float z;
-    float cover=caneSurfaceCoverage(uv,p,z,layer);
-    if(!(cover>0.)) return current;
-    p.z=z;
+    vec3 p;
+    int layer=-1;
+    float z,cover;
+    if(caneDrawnLayer()) {
+        vec4 mask=caneWaterPixel(uv);
+        if(!(mask.g>0.)) return current;
+        vec4 farPoint=clipToWorld*vec4(uv*2.-1.,0.,1.);
+        vec3 ray=farPoint.xyz-camera.xyz*farPoint.w;
+        z=mask.a;
+        if(abs(ray.z)<1e-8 || (z-camera.z)*ray.z<=0.) return current;
+        p=camera.xyz+ray*((z-camera.z)/ray.z);
+        cover=mask.g;
+    } else {
+        p=sfWorld(uv);
+        cover=caneSurfaceCoverage(uv,p,z,layer);
+        if(!(cover>0.)) return current;
+        p.z=z;
+    }
     mat4 vp=mat4(canePassData[4],canePassData[5],canePassData[6],canePassData[7]);
     float w=(vp*vec4(p,1.)).w;
     if(!(w>.001)) return current;
     vec3 view=normalize(camera.xyz-p);
+    float side=view.z<0.?-1.:1.;
     vec3 right=clipToWorld[0].xyz, up=clipToWorld[1].xyz;
-    vec2 dx=2.*pixel.x*w*(right.xy-view.xy*right.z/max(view.z,.001));
-    vec2 dy=2.*pixel.y*w*(up.xy-view.xy*up.z/max(view.z,.001));
+    vec2 dx=2.*pixel.x*w*(right.xy-view.xy*right.z/(side*max(abs(view.z),.001)));
+    vec2 dy=2.*pixel.y*w*(up.xy-view.xy*up.z/(side*max(abs(view.z),.001)));
     float unit=2.*pixel.y*w*length(up);
     vec3 wave=caneWaveSlope(p.xy,dx,dy,time*b.w,a.yzw);
     vec2 slope=wave.xy;
-    vec3 n=normalize(vec3(-slope,1.));
+    vec3 n=side*normalize(vec3(-slope,1.));
     vec3 original=caneDecode(current), body=original;
     if(b.x>0.) {
         vec2 shift=16.*vec2(dot(normalize(right).xy,slope),dot(normalize(up).xy,slope));
-        body=caneWaterDistort(uv,shift*(b.x/max(1.,length(shift))),body,layer);
+        body=caneWaterDistort(uv,shift*(b.x/max(1.,length(shift))),body,layer,z);
     }
     float facing=clamp(dot(view,n),0.,1.);
-    body*=1.+clamp(.85*(facing-view.z),-.08,.08);
+    body*=1.+clamp(.85*(facing-abs(view.z)),-.08,.08);
     body=caneWaterColumn(body,p,facing,time*b.w,unit);
-    if(a.x>0.) {
+    if(a.x>0. && side>0.) {
         vec3 ray=reflect(-view,n);
         vec4 r=caneWaterRay(vp,p+vec3(0.,0.,.5),ray,unit,b.z);
 #ifdef CANE_STUDIO_WORLD
