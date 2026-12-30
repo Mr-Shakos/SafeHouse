@@ -242,13 +242,9 @@ public partial class MainWindow
         }
         else if (world["canCreateModel"]?.GetValue<bool>() == true)
         {
-            example = T("Bouw een houten kist met metalen banden als bewerkbaar model.",
-                "Build an editable wooden crate with metal bands.");
-            object Part(double x,double w,double h,double d,string c) =>
-                new{shape="box",position=new[]{x,0.5,0.0},size=new[]{w,h,d},color=c};
-            demo=JsonSerializer.Serialize(new{revision,summary=example,actions=new[]{new{op="model.create",parts=new[]{
-                Part(0,1.35,0.9,0.9,"#A76737"),Part(-0.49,0.09,0.97,0.97,"#42526B"),
-                Part(0.49,0.09,0.97,0.97,"#42526B")}}}});
+            example = T("Bouw een gedetailleerde houten kist met metalen banden en bijpassende texturen.",
+                "Build a detailed wooden crate with metal bands and matching textures.");
+            demo=JsonSerializer.Serialize(new{revision,summary=example,actions=new[]{new{op="model.create",design="crate",textured=true}}});
         }
         else example=T("Welke bewerkingen zijn beschikbaar?", "What edits are available?");
         StudioAiPlan Guard(string source)

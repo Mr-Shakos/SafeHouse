@@ -36,7 +36,7 @@ internal sealed class LogicNode
 
 internal sealed record LogicWire(string From, string Output, string To, string Input);
 
-internal sealed class LogicDocument
+internal sealed partial class LogicDocument
 {
     internal const string Entry = "editor/logic.json";
     internal const int MaxObjects = 16, MaxNodes = 128, MaxWires = 384, MaxMessage = 48;
@@ -70,6 +70,7 @@ internal sealed class LogicDocument
         foreach (var (path, data) in Assets.OrderBy(row => row.Key, StringComparer.Ordinal))
             hashes[path] = GuestWorkspace.Hash(data);
         root["AssetHashes"] = hashes;
+        WriteModelIndex(root);
         var encoded = JsonSerializer.SerializeToUtf8Bytes(root, Options);
         if (encoded.Length > 262144) throw new InvalidDataException("Logic project exceeds 256 KiB.");
         return encoded;
@@ -83,6 +84,7 @@ internal sealed class LogicDocument
         Nodes = Nodes.Select(n => new LogicNode
             { Id = n.Id, Kind = n.Kind, Target = n.Target, Text = n.Text, Value = n.Value, B = n.B, C = n.C, Duration = n.Duration, FixedArea = n.FixedArea, X = n.X, Y = n.Y }).ToList(),
         Wires = [.. Wires],
+        modelSources = new(modelSources, StringComparer.Ordinal),
         Assets = Assets.ToDictionary(row => row.Key, row => row.Value.ToArray(), StringComparer.Ordinal)
     };
 
@@ -95,6 +97,8 @@ internal sealed class LogicDocument
             if (root["AssetHashes"] is not JsonObject hashes || hashes.Count > GuestLibrary.MaxPrivateAssets)
                 throw new JsonException();
             root.Remove("AssetHashes");
+            var sourceIndex = root["ModelSources"];
+            root.Remove("ModelSources");
             var document = root.Deserialize<LogicDocument>(Options) ?? throw new JsonException();
             foreach (var (key, digest) in hashes)
             {
@@ -104,6 +108,7 @@ internal sealed class LogicDocument
                         : "A private model is missing or has changed outside this project.");
                 document.Assets.Add(key, glb.ToArray());
             }
+            document.ReadModelIndex(sourceIndex, entries, nl);
             document.CheckStructure(nl);
             return document;
         }

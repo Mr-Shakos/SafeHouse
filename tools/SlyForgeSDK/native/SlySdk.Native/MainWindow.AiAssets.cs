@@ -314,7 +314,7 @@ public partial class MainWindow
         var details = new List<string> { T("Variant van ","Variant of ") + AiAssetReviewLabel(model.Label) };
         foreach (var edit in edits.EnumerateArray())
         {
-            AiWorldKeys(edit,"part","position","rotation","size","color");
+            AiWorldKeys(edit,"part","position","rotation","size","color","material");
             int index=AiWorldInteger(edit.GetProperty("part"),1,doc.Parts.Length)-1;
             if (!seen.Add(index)) throw new JsonException();
             var original=doc.Parts[index];
@@ -343,6 +343,12 @@ public partial class MainWindow
                 Scale=Read("size",T("Afmetingen","Size"),original.Scale,.001,1000),
                 Rotation=Read("rotation",T("Draaiing","Rotation"),original.Rotation,-3600,3600)
             };
+            if (edit.TryGetProperty("material",out var requested))
+            {
+                if (requested.GetString() is not { } material || !AiPartMaterials.Supports(material)) throw new JsonException();
+                doc.Parts[index] = AiPartMaterials.Apply(doc.Parts[index], material, index);
+                changes.Add(T("Textuur","Texture")+" · "+material);
+            }
             if (changes.Count == 0) throw new JsonException();
             details.Add($"#{index+1} · {string.Join(" · ",changes)}");
         }

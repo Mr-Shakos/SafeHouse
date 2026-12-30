@@ -34,10 +34,15 @@ public partial class MainWindow
         Query is a short name supplied by the creator or a tag, no paths. Tags are hints from catalog names.
         Unavailable game poses require preparing them in Game meshes first. Place game models only when explicitly asked.
         A game placement copies the model into this local Studio project. Do not distribute game assets.
-        model.create requires canCreateModel, parts array of 1..24 objects with shape box|wedge|cylinder|plane,
-        position [x,y,z], size [x,y,z] positive, color "#RRGGBB", optional rotation [x,y,z] degrees. Y is up.
+        model.create requires canCreateModel. Use 1..96 parts with shape box|wedge|cylinder|plane,
+        position [x,y,z] base centre, size [x,y,z] positive, color "#RRGGBB", optional rotation [x,y,z] degrees,
+        name (short, unique), material (wood|steel|brass|rubber|leather|painted-metal|fabric|stone). Y is up.
+        Design detailed, well-proportioned objects by default. Separate structural, inset, trim and functional
+        details into meaningful editable parts. Assign fitting materials when asked for textures. No placeholder boxes.
+        Root detail is "high" by default. Set "low" only on request. For a detailed banded wooden crate use
+        design:"crate" INSTEAD of parts, optional textured:true (default) or false.
         model.variant creates and places a separate editable copy of a project asset with builderSource.
-        Give asset (or query) and edits [{part:1,color:"#RRGGBB",position:[x,y,z],size:[x,y,z],rotation:[x,y,z]}].
+        Give asset (or query) and edits [{part:1,color:"#RRGGBB",material:"wood",position:[x,y,z],size:[x,y,z],rotation:[x,y,z]}].
         Use 1..24 edits, one per part. Part numbers start at 1. Only give changed fields. Parts preview is in order.
         Part position -10000..10000, size 0.001..1000, rotation -3600..3600 degrees. Do not guess missing parts.
         Model and scene actions accept optional absolute x,y,z (-10000..10000), rotation (yaw degrees -3600..3600),
@@ -479,8 +484,8 @@ public partial class MainWindow
                 model = AiModelVariant(draft,action,out details);
             else
             {
-                AiWorldKeys(action,"op","parts","x","y","z","rotation","scale");
-                model = AiWorldModel(draft,action.GetProperty("parts"),out details);
+                AiWorldKeys(action,"op","parts","x","y","z","rotation","scale","detail","design","textured");
+                model = AiSceneModel(draft,AiParts(action,out details));
             }
             model.Place = AiWorldPlacement(action,initial);
             items.Add(model);
@@ -526,17 +531,21 @@ public partial class MainWindow
         return review;
     }
 
-    private SceneItem AiWorldModel(ProjectArchive draft,JsonElement parts,out string review)
+    private ModelBuilderPart[] AiParts(JsonElement action,out string review)
     {
-        AiWorldRequire(parts.GetArrayLength() is >= 1 and <= 24,"Kies 1 tot 24 onderdelen voor het model.",
-            "Choose 1 to 24 parts for the model.");
-        var geometry = AiParts(parts,out review);
-        return AiSceneModel(draft,geometry);
-    }
-
-    private ModelBuilderPart[] AiParts(JsonElement parts,out string review)
-    {
-        if(parts.GetArrayLength() is <1 or >24) throw AiInvalid();
+        bool high = AiModelDetail.High(action);
+        if (action.TryGetProperty("design",out var design))
+        {
+            if (design.GetString()!="crate" || !high || action.TryGetProperty("parts",out _)) throw AiInvalid();
+            bool textured = !action.TryGetProperty("textured",out var t) || t.GetBoolean();
+            var crate = AiCrate.Build(textured);
+            review = T("Losse planken, staalbanden, grepen en sluiting", "Individual planks, steel bands, handles and latch")
+                + (textured ? "\n"+T("Texturen · hout, staal en messing","Textures · wood, steel and brass") : "");
+            return crate;
+        }
+        if (action.TryGetProperty("textured",out _) || !action.TryGetProperty("parts",out var parts) ||
+            parts.ValueKind != JsonValueKind.Array || parts.GetArrayLength() is <1 or >96) throw AiInvalid();
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         static ModelBuilderPoint Vector(JsonElement values,double min,double max)
         {
             if (values.GetArrayLength() != 3) throw new JsonException();
@@ -547,7 +556,7 @@ public partial class MainWindow
         var summary = new List<string>();
         foreach (var part in parts.EnumerateArray())
         {
-            AiWorldKeys(part,"shape","position","size","rotation","color");
+            AiWorldKeys(part,"shape","position","size","rotation","color","name","material");
             var (shape,name) = part.GetProperty("shape").GetString() switch {
                 "box" => (ModelBuilderShape.Box,T("Blok","Box")), "wedge" => (ModelBuilderShape.Wedge,T("Wig","Wedge")),
                 "cylinder" => (ModelBuilderShape.Cylinder,T("Cilinder","Cylinder")),
@@ -558,11 +567,13 @@ public partial class MainWindow
             var rotation = part.TryGetProperty("rotation",out var angles) ? Vector(angles,-3600,3600) : default;
             string hex = part.GetProperty("color").GetString() ?? throw new JsonException();
             if (hex.Length != 7 || hex[0] != '#' || !hex.Skip(1).All(char.IsAsciiHexDigit)) throw new JsonException();
-            string label = $"{name} {geometry.Count+1}";
-            geometry.Add(ModelBuilderDocument.Primitive(shape,label,0) with {
+            string label = part.TryGetProperty("name",out var custom) ? custom.GetString() ?? "" : $"{name} {geometry.Count+1}";
+            if (string.IsNullOrWhiteSpace(label) || label.Length>48 || label.Any(c=>!char.IsLetterOrDigit(c) &&
+                c is not ('_' or ' ' or '-')) || !names.Add(label)) throw AiInvalid();
+            geometry.Add(AiModelDetail.Finish(ModelBuilderDocument.Primitive(shape,label,0) with {
                 Translation=position, Scale=size, Rotation=rotation, Hex=hex.ToUpperInvariant()
-            });
-            summary.Add($"{label} · {hex} · {XYZ(position)} · ×{XYZ(size)} · {XYZ(rotation)}°");
+            },part,geometry.Count,high,out var finish));
+            summary.Add($"{label}{finish} · {hex} · {XYZ(position)} · ×{XYZ(size)} · {XYZ(rotation)}°");
         }
 
         review = string.Join("\n",summary);

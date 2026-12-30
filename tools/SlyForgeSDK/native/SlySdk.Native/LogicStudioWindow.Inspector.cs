@@ -186,10 +186,21 @@ internal partial class LogicStudioWindow
         AddDrag(Btn(Shelf, T("+  Blok", "+  Box"), () => AddShape("box")), "shape:box");
         AddDrag(Btn(Shelf, T("+  Cilinder", "+  Cylinder"), () => AddShape("cylinder")), "shape:cylinder");
         AddDrag(Btn(Shelf, T("+  Baken", "+  Beacon"), () => AddShape("beacon")), "shape:beacon");
+        if (Owner is MainWindow studio)
+        {
+            var catalog = Btn(Shelf, T("Spelobject…", "Game object…"), () => ChooseGameModel(studio),
+                T("Kies een lokaal spelmodel en koppel je eigen logica.",
+                    "Choose a local game model and add your own logic."), true);
+            AutomationProperties.SetAutomationId(catalog, "logic-game-model");
+            var donor = Btn(Shelf, T("Spelvoertuig…", "Game vehicle…"), () => studio.OpenLogicDonor(this),
+                T("Maak een aparte voertuigvariant met SDK-besturing.",
+                    "Create a separate vehicle variant with SDK controls."));
+            AutomationProperties.SetAutomationId(donor, "logic-donor-open");
+        }
         Btn(Shelf, T("Eigen GLB…", "Import GLB…"), ImportModel);
         Btn(Shelf, T("Model bouwen…", "Model Builder…"), () =>
         {
-            if (builder() is { } model) AddAsset(model.Name, model.Glb);
+            if (NumbersReady() && builder() is { } model) AddAuthoredModel(model.Source, model.Glb, false, Reaction.None);
         });
         if (Document.Assets.Count > 0)
         {
@@ -239,6 +250,15 @@ internal partial class LogicStudioWindow
         {
             InspectorTitle.Text = T("Plaatsing", "Placement");
             Input(T("Naam", "Name"), item.Name, v=>item.Name=v, 38);
+            if (Document.Assets.ContainsKey(item.Asset))
+            {
+                var button = Btn(Inspector, T("Model bewerken…", "Edit model…"), () => EditPlacement(item),
+                    T("Pas alleen deze plaatsing aan. Kopieën blijven behouden.",
+                      "Edit this placement only. Copies stay unchanged."));
+                AutomationProperties.SetAutomationId(button, "logic-edit-model");
+                if (Document.FromGame(item.Asset))
+                    Label(Inspector, T("Privékopie · eigen logica", "Private copy · custom logic"));
+            }
             if (!advanced) RenderReaction(item);
             Label(Inspector, Document.Nodes.Any(n => n.Kind is LogicKind.EnterRadius or LogicKind.LeaveRadius && ResolveObject(n) == item.Id)
                 ? T("Positie in cm vanaf de start. De cirkel toont het bereik op starthoogte.",
@@ -577,7 +597,7 @@ internal partial class LogicStudioWindow
         else if (page != Page.Network && Thing is { } obj) Edit(()=>
         {
             Document.Objects.Remove(obj);
-            if (!Document.Objects.Any(other=>other.Asset==obj.Asset)) Document.Assets.Remove(obj.Asset);
+            Document.DiscardModel(obj.Asset);
             selected=null;
             bool lost = false;
             foreach (var affected in Document.Nodes.Where(n=>n.Target==obj.Id)) { affected.Target=""; lost=true; }

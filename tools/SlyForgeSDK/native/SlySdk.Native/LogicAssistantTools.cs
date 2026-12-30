@@ -13,7 +13,9 @@ internal static class StudioLogicTools
         logic.project: optional name, author, version (major.minor.patch).
         logic.object: id, shape (box/cylinder/beacon) OR copy (existing object id). Optional name, x,y,z in cm
         from spawn (-5000..5000), yaw in degrees (-360..360). Area nodes need a target or an object wire.
-        logic.model: id, optional name,x,y,z,yaw as above, parts array of 1..24 custom coloured parts.
+        logic.model: id, optional name,x,y,z,yaw as above, parts array of 1..96 custom coloured parts.
+        Use detailed separate components and fittings. Root detail:"high" is default, "low" on request.
+        For textures set per-part material: wood|steel|brass|rubber|leather|painted-metal|fabric|stone.
         Supply replace:true ONLY to redesign that existing object's geometry; links and other copies survive.
         Each part has shape box|wedge|cylinder|plane, position:[x,y,z] base centre, size:[width,height,depth],
         color:"#RRGGBB", optional rotation:[x,y,z] degrees and name. Local metres, Y up, Z forward.

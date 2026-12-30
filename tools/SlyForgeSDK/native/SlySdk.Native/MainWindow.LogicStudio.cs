@@ -40,6 +40,7 @@ public partial class MainWindow
         if (requested != null) view.LoadFile(requested);
         MainWindow.WithAssistant(view);
         if (view.VehicleProject is { } vehicle) OpenLogicVehicle(vehicle);
+        else view.OpenConfirmedDonor?.Invoke();
     }
 
     private LogicStudioWindow CreateLogicStudio(SafeHouseInstallations.Installation? game, bool nl,
@@ -99,19 +100,25 @@ public partial class MainWindow
         }
     }
 
-    private (string Name, byte[] Glb)? BuildLogicModel(Window owner, bool nl)
+    internal (ModelBuilderDocument Source, byte[] Glb)? BuildLogicModel(LogicStudioWindow owner, bool nl,
+        ModelBuilderDocument? basis = null, Action<byte[]>? check = null)
     {
-        var window = new ModelBuilderWindow(ModelBuilderDocument.Blank(!nl), !nl, ReadEditPng, false)
+        var window = new ModelBuilderWindow(basis ?? ModelBuilderDocument.Blank(!nl), !nl, ReadEditPng, false)
         {
             Owner = owner, Icon = Icon, FontSize = FontSize, FontFamily = FontFamily,
             ReadLibrary = ReadModelBuilderLibrary, ReadSlyReference = LoadModelBuilderSlyReference,
-            ReadModTextures = ModPngLibrary
+            ReadModTextures = ModPngLibrary, ValidateProjectModel = check ?? (bytes => owner.CheckNewModel(bytes))
         };
         window.PlaceInScene.Visibility = Visibility.Collapsed;
         window.SaveModel.Content = nl ? "Toevoegen aan Logica" : "Add to Logic";
         window.SaveModel.ToolTip = nl ? "Plaats het model als een nieuw object." : "Place the model as a new object.";
+        if (basis != null)
+        {
+            window.SaveModel.Content = nl ? "Model toepassen" : "Apply model";
+            window.SaveModel.ToolTip = nl ? "Pas alleen deze plaatsing aan." : "Change only this placement.";
+        }
         if (MainWindow.WithAssistant(window) != true || window.SavedGlb is not { } glb || window.SavedDocument is not { } model)
             return null;
-        return (model.Name, glb);
+        return (model, glb);
     }
 }

@@ -10,7 +10,7 @@ internal sealed partial class LogicAssistantDraft
 
     private void Model()
     {
-        Fields("id", "name", "x", "y", "z", "yaw", "parts", "replace");
+        Fields("id", "name", "x", "y", "z", "yaw", "parts", "replace", "detail");
         Id = Text("id");
         var obj = Document.Objects.Find(o => o.Id == Id);
         if (!LogicDocument.ValidId(Id) || (obj != null) != Has("replace") ||
@@ -39,7 +39,8 @@ internal sealed partial class LogicAssistantDraft
     {
         static StudioAiException Error(string key) => new($"logic.model · {key}");
         if (!action.TryGetProperty("parts", out var array) || array.ValueKind != JsonValueKind.Array ||
-            array.GetArrayLength() is < 1 or > 24) throw Error("parts 1…24");
+            array.GetArrayLength() is < 1 or > 96) throw Error("parts 1…96");
+        bool high = AiModelDetail.High(action);
         static double Scalar(JsonElement n, double lo, double hi)
         {
             if (n.ValueKind != JsonValueKind.Number || !n.TryGetDouble(out var v) || !double.IsFinite(v) || v < lo || v > hi)
@@ -63,7 +64,7 @@ internal sealed partial class LogicAssistantDraft
             string shape = s.GetString()!;
             var keys = new HashSet<string>(StringComparer.Ordinal);
             foreach (var f in item.EnumerateObject())
-                if (!keys.Add(f.Name) || f.Name is not ("name" or "shape" or "position" or "rotation" or "color")
+                if (!keys.Add(f.Name) || f.Name is not ("name" or "shape" or "position" or "rotation" or "color" or "material")
                     && f.Name != (shape == "loft" ? "sections" : "size")) throw Error("fields");
             var color = item.TryGetProperty("color", out var c) && c.ValueKind == JsonValueKind.String ? c.GetString() : null;
             if (color is not { Length: 7 } || color[0] != '#' || !color.Skip(1).All(char.IsAsciiHexDigit))
@@ -120,8 +121,8 @@ internal sealed partial class LogicAssistantDraft
                 part=part with { Scale=size };
                 detail="×"+XYZ(size);
             }
-            parts.Add(part);
-            report.Add($"{name} · {shape} · {part.Hex} · {XYZ(pos)} m · {detail} · {XYZ(rotation)}°");
+            parts.Add(AiModelDetail.Finish(part,item,parts.Count,high,out var finish));
+            report.Add($"{name} · {shape}{finish} · {part.Hex} · {XYZ(pos)} m · {detail} · {XYZ(rotation)}°");
         }
         summary=string.Join("\n",report);
         return [..parts];

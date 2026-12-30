@@ -17,7 +17,7 @@ internal partial class LogicStudioWindow : Window
     internal Action<string>? Saved;
     private readonly Runner run;
     private readonly Action<string> checkWrite;
-    private readonly Func<(string Name, byte[] Glb)?> builder;
+    private readonly Func<(ModelBuilderDocument Source, byte[] Glb)?> builder;
     private readonly bool nl;
     private readonly string? edition;
     private string? selected, node;
@@ -38,7 +38,7 @@ internal partial class LogicStudioWindow : Window
     private static string Revision(LogicDocument doc) => GuestWorkspace.Hash(doc.Encode());
 
     internal LogicStudioWindow(MainWindow owner, bool dutch, string? region, Runner execute,
-        Func<(string Name, byte[] Glb)?> createModel, Action<string> guard)
+        Func<(ModelBuilderDocument Source, byte[] Glb)?> createModel, Action<string> guard)
     {
         nl = dutch;
         edition = region;
@@ -183,10 +183,10 @@ internal partial class LogicStudioWindow : Window
     private void Remember(LogicDocument original)
     {
         history.Add(original);
-        long total = history.Sum(d => d.Assets.Values.Sum(a => (long)a.Length));
+        long total = history.Sum(d => d.Assets.Values.Sum(a => (long)a.Length) + d.ModelSourceBytes);
         while (history.Count > 1 && (history.Count > 90 || total > 48L * 1024 * 1024))
         {
-            total -= history[0].Assets.Values.Sum(a => (long)a.Length);
+            total -= history[0].Assets.Values.Sum(a => (long)a.Length) + history[0].ModelSourceBytes;
             history.RemoveAt(0);
         }
         future.Clear();
@@ -197,6 +197,7 @@ internal partial class LogicStudioWindow : Window
     {
         if (busy || refreshing) return;
         var before = Document.Clone();
+        var focus = (selected, node, page);
         try
         {
             mutate();
@@ -206,6 +207,7 @@ internal partial class LogicStudioWindow : Window
         catch (Exception issue)
         {
             Document = before;
+            (selected, node, page) = focus;
             Refresh();
             SetNotice(issue.Message, true);
         }
@@ -458,6 +460,11 @@ internal partial class LogicStudioWindow : Window
             SetNotice(T("Koppel je spelgegevens in Start → Gamegegevens.", "Connect your files under Start → Game data."), true);
             return;
         }
+        if (!play && Document.HasGameModels && MessageBox.Show(this,
+            T("Deze mod bevat een lokale kopie van spelmodellen. Bewaar het pakket voor privégebruik. Doorgaan?",
+              "This mod contains a local copy of game models. Keep the package private. Continue?"),
+            T("Lokale spelmodellen", "Local game models"), MessageBoxButton.YesNo, MessageBoxImage.Warning,
+            MessageBoxResult.No) != MessageBoxResult.Yes) return;
         if (!play && !review && file == null)
         {
             var dialog = new SaveFileDialog { Filter = "SafeHouse|*.sly3mod", DefaultExt = ".sly3mod",

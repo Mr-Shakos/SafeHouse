@@ -43,6 +43,7 @@ internal static partial class LogicSource
         project.Manifest["projectGuid"] = Guid.NewGuid().ToString("D");
         project.Entries[LogicDocument.Entry] = doc.Encode();
         foreach (var (name, data) in doc.Assets) project.Entries[name] = data.ToArray();
+        doc.SaveModelSources(project);
         var manifest = new JsonObject
         {
             ["id"] = doc.PackageId, ["version"] = version,

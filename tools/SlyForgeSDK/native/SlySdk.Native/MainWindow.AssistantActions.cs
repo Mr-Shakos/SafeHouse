@@ -23,8 +23,10 @@ public partial class MainWindow
         Use op=studio.open with editor set to one of the available routes in MainWindow. Use one editor per
         request. To build a mod from scratch use {"op":"studio.open","editor":"logic-studio"} FIRST and then
         all logic.* edits in the same list. Do not send studio.open when LogicStudioWindow is already open.
-        In empty Blender Studio use blender.create with parts: 1..24 {shape:box|cylinder|wedge|plane,
-        position:[x,y,z],size:[x,y,z],rotation?:[x,y,z] degrees,color:"#RRGGBB"}. No replacement of loaded files.
+        In empty Blender Studio use blender.create with parts: 1..96 {shape:box|cylinder|wedge|plane,
+        position:[x,y,z],size:[x,y,z],rotation?:[x,y,z] degrees,color:"#RRGGBB",name?,material?:wood|steel|brass|rubber|leather|painted-metal|fabric|stone}.
+        Include detailed separate components by default. Assign materials for requested textures. Root detail: high|low.
+        Alternatively use design:"crate", textured:true without parts. No replacement of loaded files.
         For C++ projects levelBudget covers saved level files only. Save pending edits and refresh before
         reporting limits. Re-save truncated files in the map editor. If a single Objects.bin or Groups.bin
         exceeds its limit check the original group and reduce new placements. For total size or part count
@@ -271,8 +273,8 @@ public partial class MainWindow
                 else if (op=="blender.create")
                 {
                     if(!last || !(opening=="blender-studio" || (opening==null && view is BlenderStudioWindow {AssistantEmpty:true}))) throw AiInvalid();
-                    AiProperties(step,"op","parts");
-                    var parts=AiParts(step.GetProperty("parts"),out var description);
+                    AiProperties(step,"op","parts","detail","design","textured");
+                    var parts=AiParts(step,out var description);
                     var model=new ModelBuilderDocument("Studio model",parts,PreservePartPivots:true);
                     _=model.BuildGlb();
                     Append(op,"Blender · "+description,()=> (null,()=>{

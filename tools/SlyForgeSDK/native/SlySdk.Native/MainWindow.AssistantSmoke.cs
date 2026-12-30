@@ -213,6 +213,11 @@ public partial class MainWindow
             Press(wnd.Apply);
             Check(selected!=null && selected.Asset.EndsWith(".glb",StringComparison.OrdinalIgnoreCase)
                 && project!.Entries.ContainsKey(selected.Asset), "new GLB");
+            var built = ModelBuilderDocument.Read(project!.Entries[ModelBuilderSourcePath(selected!.Asset)]);
+            var crateView = AiPreviewScene(project,true);
+            Check(built.Parts.Length >= 50 && built.Parts.Any(p=>p.Png is {Length:>100}) &&
+                crateView is { Triangles:>2000 } && built.BuildGlb().SequenceEqual(project.Entries[selected.Asset]),
+                "editable detailed crate · textured GLB round trip");
             SmokeAiAssets(Check);
             if (language=="nl")
             {

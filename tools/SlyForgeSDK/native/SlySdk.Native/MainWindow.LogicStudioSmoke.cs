@@ -134,6 +134,8 @@ public partial class MainWindow
                     (dialog, name) => CaptureValueForm(dialog, output, tag+"-hud-"+name+".png"));
                 if (!game) view.CheckAuthoringGuards(output, (ok, label) => Require(ok, tag+" · "+label));
                 if (!game) await view.CheckVisualGraph(output, (ok, label) => Require(ok, tag+" · "+label), Shot);
+                if (!game) await view.CheckCatalog(output, (ok, label) => Require(ok, tag+" · "+label),
+                    (dialog, name) => CaptureValueForm(dialog, output, tag+"-"+name+".png"));
                 if (!game && Environment.GetCommandLineArgs().Contains("--logic-own-export"))
                     await view.CheckPrivateLift(output, (ok,label) => Require(ok,tag+" · "+label), Shot);
                 Click(view.AddFirst);
@@ -317,6 +319,110 @@ internal partial class LogicStudioWindow
         Snap.IsChecked=sn;
         Refresh(true);
         require(Revision(Document)==untouched,"3D editing round trip");
+    }
+
+    internal async Task CheckCatalog(string output, Action<bool,string> require, Action<Window,string> capture)
+    {
+        var path = Path.Combine(output, (nl ? "nl" : "en") + "-model.slyn");
+        static IEnumerable<DependencyObject> Controls(DependencyObject root)
+        {
+            yield return root;
+            foreach (var child in LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>())
+                foreach (var nested in Controls(child)) yield return nested;
+        }
+        static bool HasId(DependencyObject control, string id) => AutomationProperties.GetAutomationId(control) == id;
+        async Task Drive()
+        {
+            var dialog = OwnedWindows.OfType<Window>().Single(w => HasId(w, "logic-catalog"));
+            try
+            {
+                var controls = Controls(dialog).ToArray();
+                var filter = controls.OfType<TextBox>().Single(x => HasId(x, "logic-catalog-search"));
+                var rows = controls.OfType<ListBox>().Single(x => HasId(x, "logic-catalog-list"));
+                var rule = controls.OfType<ComboBox>().Single(x => HasId(x, "logic-catalog-reaction"));
+                var add = controls.OfType<Button>().Single(x => HasId(x, "logic-catalog-add"));
+                filter.Text = "no-such-object";
+                require(!add.IsEnabled && rows.Items.Count == 0, "empty search cannot apply stale model");
+                filter.Text = "v_canal lighthouse";
+                rule.SelectedIndex = 2;
+                var timer = Stopwatch.StartNew();
+                while (!add.IsEnabled && timer.Elapsed < TimeSpan.FromSeconds(15)) await Task.Delay(35);
+                require(rows.Items.Count == 1 && add.IsEnabled && add.IsVisible, "filtered static preview accepts a private copy");
+                dialog.UpdateLayout();
+                capture(dialog, "catalog");
+                add.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            }
+            finally { if (dialog.IsVisible) dialog.Close(); }
+        }
+        try
+        {
+            require(Shelf.Children.OfType<Button>().Any(b => HasId(b, "logic-game-model")) &&
+                Shelf.Children.OfType<Button>().Any(b => HasId(b, "logic-donor-open")), "separate object and vehicle shelf actions");
+            Task? driven = null;
+            OpenCatalog(_ =>
+            {
+                driven = Dispatcher.InvokeAsync(Drive, DispatcherPriority.ApplicationIdle).Task.Unwrap();
+                return Task.FromResult<LogicCatalogItem[]>([
+                    new("Block", "v_ext", _ => GltfModels.Read(Shape("box"))),
+                    new("Lighthouse", "v_canal", _ => GltfModels.Read(Shape("beacon")))]);
+            });
+            await (driven ?? throw new InvalidOperationException("Catalog did not open."));
+            var id = Document.Objects.Single().Id;
+            var asset = Document.Objects.Single().Asset;
+            string revision = Revision(Document);
+            require(Document.HasGameModels && Document.Nodes.Count == 4 && Document.Wires.Count == 3 &&
+                Document.Nodes[0].Target == id && Document.Nodes[1].Kind == LogicKind.MoveUp &&
+                Document.Validate(nl).Length == 0 && Models.Content is { Bounds.IsEmpty:false },
+                "import creates mesh and a working lift graph");
+            Restore(false);
+            require(Document.Objects.Count == 0 && Document.Assets.Count == 0 && Document.Nodes.Count == 0 &&
+                Document.Wires.Count == 0 && !Document.HasGameModels, "one undo removes the entire import");
+            Restore(true);
+            require(revision == Revision(Document), "redo restores source and graph");
+            SelectObject(id);
+            Duplicate();
+            var second = Thing!;
+            var original = Document.Assets[asset].ToArray();
+            var edit = Inspector.Children.OfType<Button>().Single(b => HasId(b, "logic-edit-model"));
+            var editOperation = Dispatcher.InvokeAsync(() =>
+            {
+                var builderWindow = OwnedWindows.OfType<ModelBuilderWindow>().Single(w => w.IsVisible);
+                try
+                {
+                    require(builderWindow.PartList.Items.Count == 7 && builderWindow.PartList.SelectedIndex == 0,
+                        "Model Builder opens the selected placement with all seven parts");
+                    builderWindow.ColorHex.Text = "#129843";
+                    builderWindow.SaveModel.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    require(!builderWindow.IsVisible, "Model Builder applies changes to Logic");
+                }
+                finally { if (builderWindow.IsVisible) builderWindow.Close(); }
+            }, DispatcherPriority.ApplicationIdle);
+            edit.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await editOperation.Task;
+            var draft = Document.EditableModel(second, nl);
+            require(Document.Objects[0].Asset == asset && Document.Assets[asset].AsSpan().SequenceEqual(original) &&
+                draft.Parts[0].Hex == "#129843" && second.Asset != asset && Document.Nodes[0].Target == id &&
+                Inspector.Children.OfType<Button>().Any(b => HasId(b, "logic-edit-model")), "editing a copy retains original and links");
+            var current = Revision(Document);
+            capture(this, "catalog-edited");
+            ReplacePlacement(second, draft, new byte[1024*1024+1]);
+            require(current == Revision(Document), "oversized replacement rolls back");
+            var stored = LogicProject.Save(path, Document, nl);
+            var again = LogicProject.Read(path, nl);
+            var source = LogicCodeBridge.Generate(again.Document, nl);
+            require(stored.CanReplace && again.CanReplace && Revision(again.Document) == current &&
+                again.Document.EditableModel(again.Document.Objects[1], nl).Parts[0].Hex == "#129843" &&
+                LogicCodeBridge.TryConvert(again.Document, source, out var clone, out _, nl) &&
+                Revision(clone) == current && LogicSource.Models(clone).Length == 2,
+                "editable sources survive save, reopen and code bridge");
+            var tamper = again.Archive.Entries.First(pair => pair.Key.StartsWith("editor/logic-models/", StringComparison.Ordinal));
+            tamper.Value[^1] ^= 1;
+            bool rejected = false;
+            try { LogicDocument.Read(again.Document.Encode(), again.Archive.Entries, nl); }
+            catch (InvalidDataException) { rejected = true; }
+            require(rejected, "mismatched model source rejected");
+        }
+        finally { advanced = false; Reset(NewDocument(), null); }
     }
 
     // Opt in with --smoke-logic-studio <fresh-folder> --logic-own-export.
