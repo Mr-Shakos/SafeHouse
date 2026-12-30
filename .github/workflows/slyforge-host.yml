@@ -54,7 +54,7 @@ jobs:
       workbench_run: ${{ inputs.workbench_run }}
 
   ffmpeg:
-    if: github.repository == 'Mr-Shakos/SafeHouse' && !inputs.host_run && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/slyforge-studio-update')
+    if: github.repository == 'Mr-Shakos/SafeHouse' && !inputs.host_run && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/slyforge-studio-update' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feature/sly3-display-controls-check'))
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -96,7 +96,7 @@ jobs:
 
   host:
     needs: ffmpeg
-    if: github.repository == 'Mr-Shakos/SafeHouse' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/slyforge-studio-update')
+    if: github.repository == 'Mr-Shakos/SafeHouse' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/slyforge-studio-update' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feature/sly3-display-controls-check'))
     runs-on: windows-2022
     timeout-minutes: 100
     env:
@@ -369,6 +369,30 @@ jobs:
               for file in files:
                   digest = hashlib.sha256(file.read_bytes()).hexdigest()
                   checks.write(f'{digest}  {file.relative_to(output).as_posix()}\n')
+
+      - name: Exercise the handheld mod page and approval reader on the Windows host
+        shell: pwsh
+        run: |
+          $bin = Join-Path $env:CANE_MINGW_ROOT 'bin'
+          $env:PATH = "$bin;$env:PATH"
+          @'
+
+          if(NOT TARGET sly3-library-mobile-tests)
+            include(cmake/sly3-regression.cmake)
+          endif()
+          get_target_property(launcher_defines cane-launcher COMPILE_DEFINITIONS)
+          list(REMOVE_ITEM launcher_defines CANE_LAUNCHER_EDITOR=1)
+          set_property(TARGET cane-launcher PROPERTY COMPILE_DEFINITIONS "${launcher_defines};CANE_MOBILE_GUEST=1")
+          set_target_properties(cane-launcher PROPERTIES OUTPUT_NAME safehouse-compact)
+          '@ | Add-Content -Encoding utf8 -Path CMakeLists.txt
+          cmake --build build/host --parallel 3 --target cane-launcher sly3-library-mobile-tests
+          if ($LASTEXITCODE) { throw 'Compact launcher failed to build' }
+          $env:PATH = "$env:GITHUB_WORKSPACE\preview\bin;$env:PATH"
+          python -B scripts/sly3/check_bundled.py build/host/bin/sly3-library-mobile-tests.exe
+          if ($LASTEXITCODE) { throw 'Approval and discovery differed' }
+          Copy-Item -LiteralPath 'build/host/bin/safehouse-compact.exe' -Destination 'preview/bin/safehouse-compact.exe'
+          $digest = (Get-FileHash -Algorithm SHA256 'preview/bin/safehouse-compact.exe').Hash.ToLowerInvariant()
+          Add-Content -Encoding utf8 -Path preview/SHA256SUMS.txt -Value "$digest  bin/safehouse-compact.exe"
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
