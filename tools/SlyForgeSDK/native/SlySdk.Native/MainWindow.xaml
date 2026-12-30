@@ -1861,6 +1861,8 @@
                                         </DockPanel>
                                         <DockPanel LastChildFill="True" Margin="0,6,0,0" x:Name="StageCameras">
                                             <Button x:Name="StagePicture" DockPanel.Dock="Right" Margin="7,0,0,0" Padding="10,3" Click="ToggleStageImage"/>
+                                            <Button x:Name="StageBrowse" DockPanel.Dock="Left" Visibility="Collapsed" Padding="10,3"
+                                                    Background="#113F3D" BorderBrush="#347467" Foreground="#A5FFDE" FontWeight="SemiBold"/>
                                             <ComboBox x:Name="StageShot" DisplayMemberPath="Title" SelectionChanged="ChooseStageShot"/>
                                         </DockPanel>
                                         <TextBox x:Name="StagePosition" Margin="0,6,0,0" Visibility="Collapsed" MaxLength="120" TextChanged="StagePositionChanged"

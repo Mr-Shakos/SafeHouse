@@ -81,6 +81,10 @@ internal static class LevelCatalog
         [(39, "m_boss")] = new(Kaine, LevelRole.Challenge, "Eindgevecht", "Final battle", "boss dr m finale")
     };
 
+    // For cross-edition atmosphere templates only. Never populate the game browser from this list.
+    internal static World[] EnvironmentWorlds() => Labels.Keys.OrderBy(key => key.Item1)
+        .Select(key => new World(key.Item1,key.Item2)).ToArray();
+
     internal static bool Playable(World world) => world.Record > 1 && OriginalLevelPicker.Playable(world);
 
     internal static LevelDescription Describe(World world, string region, bool nl)

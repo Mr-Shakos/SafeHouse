@@ -23,6 +23,12 @@ public partial class MainWindow
     private void InitializeShaderStage()
     {
         ShaderGame.PreviewOnly = true;
+        StageBrowse.Click += (_,_) => Try(() =>
+        {
+            if (stageLaunch || playtestRunning || !ShaderEditing) return;
+            BrowseInstallation();
+            RefreshShaderStage();
+        });
         stageUpdates.Tick += UpdateLiveStage;
         StageAuto.Checked += (_,_) => QueueStageUpdate();
         StageAuto.Unchecked += (_,_) => CancelStageUpdate();
@@ -170,12 +176,16 @@ public partial class MainWindow
         bool valid = ValidStageCamera(StageCameraValue);
         bool idle = !playtestRunning && !live && !ShaderPreview.IsCapturing && rayCheck == null;
         StageWorld.IsEnabled = StageShot.IsEnabled = StagePosition.IsEnabled = idle && location != null;
-        StageWorld.Visibility = stageImage ? Visibility.Collapsed : Visibility.Visible;
+        StageBrowse.Content = ChooseGameFilesLabel;
+        StageBrowse.ToolTip = ChooseGameFilesTip;
+        StageBrowse.IsEnabled = idle;
+        StageBrowse.Visibility = !stageImage && location == null ? Visibility.Visible : Visibility.Collapsed;
+        StageWorld.Visibility = stageImage || location == null ? Visibility.Collapsed : Visibility.Visible;
         StageCameras.Visibility = live ? Visibility.Collapsed : Visibility.Visible;
         StagePosition.Visibility = !stageImage && !live && (StageShot.SelectedItem as StageCamera)?.Custom == true ?
             Visibility.Visible : Visibility.Collapsed;
-        StageShot.Visibility = stageImage ? Visibility.Collapsed : Visibility.Visible;
-        StageStart.Visibility = stageImage ? Visibility.Collapsed : Visibility.Visible;
+        StageShot.Visibility = stageImage || location == null ? Visibility.Collapsed : Visibility.Visible;
+        StageStart.Visibility = stageImage || location == null && !live ? Visibility.Collapsed : Visibility.Visible;
         StageStart.Content = playing ? T("Stoppen","Stop") : stageLaunch ? T("Laden…","Loading…") : T("Spel starten","Start game");
         StageStart.IsEnabled = playing ? !ShaderGame.Stopping : idle && eligible && location != null && valid && !replayRequested;
         StageStart.ToolTip = playing ? T("Stop alleen dit voorbeeld","Stop just this preview") : T(

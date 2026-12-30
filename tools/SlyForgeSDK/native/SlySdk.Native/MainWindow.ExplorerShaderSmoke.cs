@@ -57,6 +57,9 @@ public partial class MainWindow
                 await Dispatcher.InvokeAsync(UpdateLayout, DispatcherPriority.ApplicationIdle);
                 CheckFocused(4, 0);
                 Step("shader files");
+                if (activeInstallation == null)
+                    Need(StageBrowse.IsVisible && StageBrowse.IsEnabled && !StageWorld.IsVisible &&
+                        !StageStart.IsVisible && !StageShot.IsVisible, "choose files instead of empty lists");
                 Need(((TextBlock)shaderExplorerSwitch.Content).Text == T("Volledig project", "Full project"),
                     "localized switch");
                 Click(ShaderPreviewButton);

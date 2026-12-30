@@ -64,6 +64,15 @@ internal partial class QuickStartWindow
                     palette.Children.Add(water);
                     Preview.Content = palette;
                     PreviewNote.Text = ShaderLabel(shader) + T(" · kleurvoorbeeld", " · colour preview");
+                    if (shader == QuickVariant.AfterglowWorlds)
+                    {
+                        PreviewNote.Text = T("v_canal · kleurvoorbeeld", "v_canal · colour preview");
+                        Next.Text = T("Kies een level en pas het licht aan. Je wijzigingen gelden voor dat level in PAL en USA.",
+                            "Pick a level and adjust its lighting. Edits apply to that level in PAL and USA.");
+                        Requirements.Text = T("38 levelprofielen. Alleen v_canal gebruikt het Venetiaanse water. Kies één sfeerprofiel per level.",
+                            "38 level profiles. Only v_canal uses Venice water. Use one environment per level.");
+                        break;
+                    }
                     Next.Text = T("Wijzig de lucht, mist, verlichting en het kanaalwater in Water en licht. Pas toe en sla je project op.",
                         "Adjust the sky, fog, lighting and canal water in Water and lighting. Apply and save your project.");
                     Requirements.Text = T("Levelprofiel voor Venetië (v_canal, 4) · PAL en USA. Werkt zonder Shader Engine.",
@@ -74,7 +83,10 @@ internal partial class QuickStartWindow
                 Preview.Content = SetupSummary("src/screen.vert", "src/common.glsl", "src/post.frag",
                     multipass ? "src/pipeline.json" : "", shader == QuickVariant.Laguna ? "src/images/sky.rgb · water.rgb" : "");
                 PreviewNote.Text = shader == QuickVariant.Neutral ? T("Neutraal beeld", "Unchanged image") : ShaderLabel(shader);
-                Next.Text = shader == QuickVariant.Laguna
+                Next.Text = shader == QuickVariant.Weather
+                    ? T("Reageert op de lucht, regen en sneeuw van het gekozen level. Pas de sterkte aan in lib/weather.glsl.",
+                        "Responds to the level’s sky, rain and snow. Adjust the strength in lib/weather.glsl.")
+                    : shader == QuickVariant.Laguna
                     ? T("Open Lucht en water. Pas de waterkleur aan of vervang de lucht door je eigen panorama.",
                         "Open Sky and water. Adjust the water tint or replace the sky with your panorama.")
                     : multipass

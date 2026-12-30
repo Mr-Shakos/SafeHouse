@@ -85,7 +85,8 @@ public partial class MainWindow
             if (ShaderEditing) { shaderView = ShaderView.Preview; LayoutShaderView(true); }
             return;
         }
-        if (activeInstallation == null && project != null && !IsGuestProject && HasPairedVeniceProfile(project))
+        if (project != null && !IsGuestProject && (activeInstallation == null && HasPairedVeniceProfile(project) ||
+            AfterglowProfiles.Worlds.Count(w => AfterglowProfiles.Paired(project,w)) > 1))
         {
             EditVeniceStarter();
             return;
@@ -124,7 +125,9 @@ public partial class MainWindow
                 StartProject(Path.GetFileNameWithoutExtension(file), author, demo:false, includeSourceExamples:false);
                 ResetWorldSelection();
                 project!.Manifest["category"] = "world";
-                SetVeniceProfile(project, profile);
+                if (picker.ShaderKind == QuickVariant.AfterglowWorlds)
+                    AfterglowProfiles.AddToNewProject(project, profile);
+                else SetVeniceProfile(project, profile);
                 if (activeInstallation?.Worlds.FirstOrDefault(w => w == VeniceCanal) is { } canal)
                 {
                     Show("worlds");
@@ -156,44 +159,46 @@ public partial class MainWindow
     // It belongs to the project, without a guest shader or a dependency on an installed package.
     internal static byte[] VeniceProfile(QuickVariant kind) => AtmosphereStore.ValidateAtmosphere(VeniceCanal, kind switch
     {
-        QuickVariant.Afterglow => """{"version":1,"world":4,"sky":true,"skyMix":1.0,"clouds":true,"cloudDensity":0.48,"cloudCover":0.52,"cloudHeight":4400,"cloudSpeed":0.47,"fog":true,"fogDensity":0.53,"fogOpacity":0.54,"fogNear":1600,"fogFar":15400,"fogBase":100,"fogHeight":1650,"fogNoise":0.42,"moon":true,"moonYaw":-82.5,"moonElevation":7.1,"moonSize":5.1,"moonLight":0.8,"water":true,"waterHalfSize":[35000,35000],"waterCenter":[0,0,9],"waterOid":0,"waterGroup":-1,"foam":0.19,"waveHeight":7,"waveLength":395,"waveSpeed":0.67,"waterOpacity":0.92,"waterReflection":0.64,"waterFlow":[-4,-28],"contrast":1.09,"saturation":1.12,"horizon":[0.94,0.45,0.26],"zenith":[0.13,0.027,0.24],"fogColor":[0.83,0.41,0.26],"moonColor":[1,0.72,0.44],"waterColor":[0.025,0.22,0.236],"warmth":0.5,"exposure":0.17}"""u8.ToArray(),
+        QuickVariant.Afterglow or QuickVariant.AfterglowWorlds => """{"version":1,"world":4,"sky":true,"skyMix":1.0,"clouds":true,"cloudDensity":0.48,"cloudCover":0.52,"cloudHeight":4400,"cloudSpeed":0.47,"fog":true,"fogDensity":0.53,"fogOpacity":0.54,"fogNear":1600,"fogFar":15400,"fogBase":100,"fogHeight":1650,"fogNoise":0.42,"moon":true,"moonYaw":-82.5,"moonElevation":7.1,"moonSize":5.1,"moonLight":0.8,"water":true,"waterHalfSize":[35000,35000],"waterCenter":[0,0,9],"waterOid":0,"waterGroup":-1,"foam":0.19,"waveHeight":7,"waveLength":395,"waveSpeed":0.67,"waterOpacity":0.92,"waterReflection":0.64,"waterFlow":[-4,-28],"contrast":1.09,"saturation":1.12,"horizon":[0.94,0.45,0.26],"zenith":[0.13,0.027,0.24],"fogColor":[0.83,0.41,0.26],"moonColor":[1,0.72,0.44],"waterColor":[0.025,0.22,0.236],"warmth":0.5,"exposure":0.17}"""u8.ToArray(),
         QuickVariant.BlueHour => """{"version":1,"world":4,"sky":true,"skyMix":1.0,"clouds":true,"cloudDensity":0.45,"cloudCover":0.435,"cloudHeight":4400,"cloudSpeed":0.33,"fog":true,"fogDensity":0.53,"fogOpacity":0.54,"fogNear":1600,"fogFar":15400,"fogBase":100,"fogHeight":1650,"fogNoise":0.42,"moon":true,"moonYaw":-90.0,"moonElevation":14.3,"moonSize":7.0,"moonLight":0.57,"water":true,"waterHalfSize":[35000,35000],"waterCenter":[0,0,9],"waterOid":0,"waterGroup":-1,"foam":0.19,"waveHeight":9,"waveLength":340,"waveSpeed":0.67,"waterOpacity":0.92,"waterReflection":0.53,"waterFlow":[-4,-28],"contrast":1.09,"saturation":1.12,"horizon":[0.38,0.26,0.57],"zenith":[0.012,0.025,0.13],"fogColor":[0.37,0.39,0.61],"moonColor":[0.81,0.9,1],"waterColor":[0.018,0.16,0.28],"warmth":0.12,"exposure":0.16}"""u8.ToArray(),
         _ => throw new ArgumentOutOfRangeException(nameof(kind))
     });
 
-    private static bool HasPairedVeniceProfile(ProjectArchive archive) =>
-        archive.Entries.TryGetValue(AtmosphereStore.AtmosphereKey("Europe", VeniceCanal), out var pal) &&
-        archive.Entries.TryGetValue(AtmosphereStore.AtmosphereKey("USA", VeniceCanal), out var usa) &&
-        pal.AsSpan().SequenceEqual(usa) && AtmosphereStore.IndependentAtmosphere(4, AtmosphereStore.ValidateAtmosphere(VeniceCanal, pal));
-
-    private static void SetVeniceProfile(ProjectArchive archive, byte[]? data)
-    {
-        if (data != null && !AtmosphereStore.IndependentAtmosphere(4, AtmosphereStore.ValidateAtmosphere(VeniceCanal, data)))
-            throw new InvalidDataException("This water selection belongs to a single game edition.");
-        foreach (var region in new[] { "Europe", "USA" })
-        {
-            var key = AtmosphereStore.AtmosphereKey(region, VeniceCanal);
-            if (data == null) archive.Entries.Remove(key);
-            else archive.Entries[key] = data.ToArray();
-        }
-    }
+    private static bool HasPairedVeniceProfile(ProjectArchive archive) => AfterglowProfiles.Paired(archive,VeniceCanal);
+    private static void SetVeniceProfile(ProjectArchive archive, byte[]? data) =>
+        AfterglowProfiles.SetPair(archive,VeniceCanal,data);
 
     private void EditVeniceStarter()
     {
-        if (project is not { } archive || !HasPairedVeniceProfile(archive)) return;
-        var key = AtmosphereStore.AtmosphereKey("Europe", VeniceCanal);
+        if (project is not { } archive) return;
+        var choices = AfterglowProfiles.Worlds.Where(w => AfterglowProfiles.Paired(archive,w)).ToArray();
+        if (choices.Length == 0) return;
+        var world = choices[0];
+        if (choices.Length > 1)
+        {
+            var picker = new OriginalLevelPicker(this,settings.Language!="en","PAL + USA",choices,activeWorld ?? VeniceCanal,true);
+            if (picker.ShowDialog()!=true || picker.SelectedWorld is not { } choice || !choices.Contains(choice)) return;
+            world = choice;
+            if (activeInstallation?.Worlds.Contains(world)==true && activeWorld!=world)
+            {
+                Show("worlds");
+                DisplayWorld(world);
+                SyncWorldBrowserSelection();
+            }
+        }
+        var key = AtmosphereStore.AtmosphereKey("Europe", world);
         var prior = archive.Entries[key];
-        var game = activeWorld == VeniceCanal ? activeInstallation : null;
-        var dialog = new LevelAtmosphereWindow(this, archive.Name + " · v_canal", settings.Language != "en",
-            VeniceCanal, prior, false, false,
-            T("Venetië · PAL en USA. Sla je project op na toepassen.", "Venice · PAL and USA. Save the project after applying."),
+        var game = activeWorld == world ? activeInstallation : null;
+        var dialog = new LevelAtmosphereWindow(this, archive.Name + " · " + world.Code, settings.Language != "en",
+            world, prior, false, false,
+            T("PAL en USA. Sla je project op na toepassen.", "PAL and USA. Save the project after applying."),
             previewGame: game, commit: next =>
             {
-                if (project != archive || !HasPairedVeniceProfile(archive) || !archive.Entries[key].AsSpan().SequenceEqual(prior))
+                if (project != archive || !AfterglowProfiles.Paired(archive,world) || !archive.Entries[key].AsSpan().SequenceEqual(prior))
                     throw new InvalidOperationException(EnvironmentConflict);
                 if (!LevelAtmosphere.Same(prior, next))
                 {
-                    SetVeniceProfile(archive, next);
+                    AfterglowProfiles.SetPair(archive, world, next);
                     modified = true;
                     UpdateWorldEditControls();
                     RefreshProjectOverview();
@@ -202,6 +207,6 @@ public partial class MainWindow
             });
         if (game == null) dialog.PlayProfile.Visibility = Visibility.Collapsed;
         if (dialog.ShowDialog() == true && dialog.PlayRequested && game != null && game == activeInstallation &&
-            activeWorld == VeniceCanal && project == archive) RunPlaytestAction();
+            activeWorld == world && project == archive) RunPlaytestAction();
     }
 }

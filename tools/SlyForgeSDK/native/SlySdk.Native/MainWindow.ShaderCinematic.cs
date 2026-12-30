@@ -29,7 +29,7 @@ public partial class MainWindow
         LunaTitle => T("Bewaar een bewerkbare kopie met een koele nachtelijke tint, warme lantaarns en instelbare gloed.",
             "Save an editable copy with a cool night palette, warm lanterns and adjustable glow."),
         "Laguna" => T("Bewerk lucht, water en de gekoppelde GLSL-modules.", "Edit the sky, water and linked GLSL modules."),
-        "Venice Weather" => T("Pas het Venetiaanse weer aan in de v2-inspector.", "Adjust Venice weather in the v2 inspector."),
+        "Venice Weather" => T("Reageert op de lucht en neerslag per level. Open lib/weather.glsl.", "Responds to sky and precipitation per level. Open lib/weather.glsl."),
         "Studio Look" or "Luna Notte" or "Venice Adaptive" =>
             T("Maak een bewerkbare v1-kopie en pas de kleur aan in post.frag.", "Create an editable v1 copy and adjust colour in post.frag."),
         _ => T("De stijl werkt op de originele modellen. Kies voor extra 3D-detail een compatibel meshpakket en de grafische kwaliteit Filmisch in SafeHouse.",

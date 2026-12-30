@@ -29,14 +29,18 @@ public partial class MainWindow
         SafeHousePlaytest.RequireBundledRuntime(runtime, "GuestRuntime");
         UseInstallation(game);
         Run(usa ? "language-en" : "language-nl");
-        var sample = GuestShaders.Starter("Shader stage", "Studio QA");
-        sample.SetText(GuestShaders.Pipeline, GuestShaderPipeline.Defaults);
+        var weather = arguments.Contains("--shader-host");
+        var sample = weather ? ReadShaderSample(ShaderSample("Venice Weather") ??
+            throw new FileNotFoundException("Venice Weather")) : GuestShaders.Starter("Shader stage", "Studio QA");
+        if (!weather) sample.SetText(GuestShaders.Pipeline, GuestShaderPipeline.Defaults);
         Open(GuestWorkspace.CreateRecovered(sample, Path.Combine(output, "project", "Stage.slyn")));
         Width = 1360;
         Height = 820;
         await Dispatcher.InvokeAsync(UpdateLayout, DispatcherPriority.ApplicationIdle);
         Check(ShaderEditing && ShaderStage.IsVisible && !ShaderPreview.IsVisible && !CodeEditor.IsVisible &&
             !ShaderGame.IsPlaying && StageIdle.IsVisible && ShaderExplorerOnly, "Visual first, no mock or automatic launch");
+        Check(!StageBrowse.IsVisible && StageWorld.IsVisible && StageShot.IsVisible, "configured camera controls");
+        CaptureValueForm(this,output,"stage-ready.png");
         var levels = StageWorld.Items.Cast<StageLocation>().ToArray();
         Check(levels.Length == game.Worlds.Count(LevelCatalog.Playable), "all playable worlds");
         StageWorld.SelectedItem = levels.Single(w => w.World.Code == "v_ext");

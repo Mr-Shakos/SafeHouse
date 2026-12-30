@@ -222,6 +222,7 @@ public partial class MainWindow
                 wnd.DemoTab.IsChecked=true;
                 await Pump();
             }
+            Check(wnd.Revert.IsVisible && wnd.Revert.IsEnabled,"undo model available after switching tabs");
             Press(wnd.Revert);
             Check(SameWorkingCopy(blank,CaptureProject()),"undo model");
             modified=false;

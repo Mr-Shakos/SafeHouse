@@ -211,6 +211,45 @@ public partial class MainWindow
                     !saved.Entries[SafeHouseNativeWorldProject.AtmosphereKey("Europe", VeniceCanal)].AsSpan().SequenceEqual(bytes),
                     "edit water " + variant);
             }
+            choices[QuickVariant.AfterglowWorlds].IsChecked = true;
+            await Layout(picker);
+            Check(picker.IsAtmosphere && picker.Requirements.Text.Contains("38") &&
+                picker.Preview.Content is Grid, "all-level environment choice");
+            var worlds = AfterglowProfiles.Worlds;
+            var multi = ProjectArchive.Create("Afterglow Worlds","SlyForge",
+                "38 level palettes with the original Venice canal water. Use one environment per level.");
+            multi.Manifest["category"] = "world";
+            var canal = VeniceProfile(QuickVariant.Afterglow);
+            AfterglowProfiles.AddToNewProject(multi,canal);
+            string environmentPath = Path.Combine(output,"Afterglow-Worlds-"+language+".slyn");
+            multi.SaveChecked(environmentPath,null);
+            var reloaded = ProjectDisk.Open(environmentPath).Archive;
+            Check(worlds.Length==38 && worlds.All(w=>AfterglowProfiles.Paired(reloaded,w)), "all paired profiles");
+            string mod = Path.Combine(output,"Afterglow-Worlds-"+language+".sly3mod");
+            var game = new SafeHouseInstallations.Installation(output,output,language=="nl"?"Europe":"USA",null,worlds);
+            await SafeHouseWorldMods.Build(game,[],reloaded.Manifest,new Dictionary<string,byte[]>(),mod,
+                assetEntries:reloaded.Entries,shareAtmosphere:true);
+            var imported = ProjectArchive.Load(mod);
+            foreach (var w in worlds)
+            {
+                string key = SafeHouseNativeWorldProject.AtmosphereKey(game.Region,w);
+                var payload = imported.Entries[key];
+                using var settings = JsonDocument.Parse(payload);
+                Check(AfterglowProfiles.Paired(imported,w) && reloaded.Entries[key].AsSpan().SequenceEqual(payload) &&
+                    (w.Record == 4 ? canal.AsSpan().SequenceEqual(payload) :
+                     !settings.RootElement.GetProperty("water").GetBoolean() &&
+                     !settings.RootElement.TryGetProperty("waterCenter",out _)), "water isolation " + w.Code);
+            }
+            if (language=="en")
+                Check(ProjectArchive.FileHash(mod)==ProjectArchive.FileHash(Path.Combine(output,"Afterglow-Worlds-nl.sly3mod")),
+                    "byte-identical regional exports");
+            var desert = worlds.Single(w=>w.Record==8);
+            var changed = JsonSerializer.SerializeToUtf8Bytes(new { version=1,world=8,exposure=.25 });
+            AfterglowProfiles.SetPair(imported,desert,changed);
+            Check(AfterglowProfiles.Paired(imported,desert) &&
+                imported.Entries[SafeHouseNativeWorldProject.AtmosphereKey("USA",desert)].AsSpan().SequenceEqual(changed) &&
+                imported.Entries[SafeHouseNativeWorldProject.AtmosphereKey("USA",VeniceCanal)].AsSpan().SequenceEqual(canal),
+                "edits scoped to selected level");
             picker.ChooseFolder.BringIntoView();
             await Layout(picker);
             var label = picker.ChooseFolderLabel;

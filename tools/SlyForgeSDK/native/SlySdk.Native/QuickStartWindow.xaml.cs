@@ -25,7 +25,7 @@ internal static class PortableProjects
 
 internal enum QuickGoal { Blank, World, Original, Model, Rig, Vehicle, Shader, Code, Hud, Campaign, Logic, Blender, Advanced }
 internal enum QuickVariant { Islands, Canals, Courtyard, Empty, Water, Hello, Bare, Neutral, Look, Cinema, StudioV2, LunaV2,
-    Laguna, LunaV1, Adaptive, Weather, Afterglow, BlueHour }
+    Laguna, LunaV1, Adaptive, Weather, Afterglow, BlueHour, AfterglowWorlds }
 
 internal partial class QuickStartWindow : Window
 {
@@ -35,7 +35,7 @@ internal partial class QuickStartWindow : Window
     private readonly Dictionary<QuickGoal, Button> buttons = [];
     private QuickVariant terrain = QuickVariant.Islands, code = QuickVariant.Bare, shader = QuickVariant.Neutral;
     internal QuickVariant ShaderKind => shader;
-    internal bool IsAtmosphere => Goal == QuickGoal.Shader && shader is QuickVariant.Afterglow or QuickVariant.BlueHour;
+    internal bool IsAtmosphere => Goal == QuickGoal.Shader && shader is QuickVariant.Afterglow or QuickVariant.BlueHour or QuickVariant.AfterglowWorlds;
     // The title is the exact bundled filename. Only the display label carries the version suffix.
     internal static readonly (QuickVariant Variant, string Title, bool V2)[] ShaderTemplates =
     [
@@ -48,8 +48,9 @@ internal partial class QuickStartWindow : Window
     {
         QuickVariant.Neutral => T("Lege GLSL", "Blank GLSL"),
         QuickVariant.Cinema => T("Filmisch v2", "Cinematic v2"),
-        QuickVariant.Afterglow => "Afterglow",
-        QuickVariant.BlueHour => "Blue Hour",
+        QuickVariant.AfterglowWorlds => T("Afterglow · alle levels","Afterglow · all levels"),
+        QuickVariant.Afterglow => "Afterglow · v_canal",
+        QuickVariant.BlueHour => "Blue Hour · v_canal",
         _ => MainWindow.ShaderTemplateLabel(ShaderTemplates.Single(x => x.Variant == kind).Title)
     };
     private readonly HashSet<string> shaderSamples;
@@ -264,7 +265,7 @@ internal partial class QuickStartWindow : Window
         Blanks.Children.Clear();
         Options.Visibility = goal is QuickGoal.World or QuickGoal.Code or QuickGoal.Shader ? Visibility.Visible : Visibility.Collapsed;
         EmptyOptions.Visibility = goal is QuickGoal.World or QuickGoal.Shader ? Visibility.Visible : Visibility.Collapsed;
-        EmptyLabel.Text = goal == QuickGoal.Shader ? T("Venetië · Water en licht", "Venice · Water and lighting")
+        EmptyLabel.Text = goal == QuickGoal.Shader ? T("Water en licht · per level", "Water and lighting · by level")
             : T("Of begin zonder land", "Or start without land");
         if (goal == QuickGoal.World)
         {
@@ -288,6 +289,7 @@ internal partial class QuickStartWindow : Window
             foreach (var template in ShaderTemplates)
                 if (shaderSamples.Contains(template.Title) || template.Variant == QuickVariant.Look)
                     Option(Variants, template.Variant, ShaderLabel(template.Variant));
+            Option(Blanks, QuickVariant.AfterglowWorlds, ShaderLabel(QuickVariant.AfterglowWorlds));
             Option(Blanks, QuickVariant.Afterglow, ShaderLabel(QuickVariant.Afterglow));
             Option(Blanks, QuickVariant.BlueHour, ShaderLabel(QuickVariant.BlueHour));
         }

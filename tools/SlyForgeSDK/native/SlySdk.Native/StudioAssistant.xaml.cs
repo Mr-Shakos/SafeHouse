@@ -264,7 +264,12 @@ internal sealed partial class StudioAssistant : Window
     {
         if (!ready || closed) return;
         if (sender != AppsTab) EndBridge();
+        // Dismiss pending requests and clear the previous chat. Switching
+        // providers must not remove Undo for an already applied project edit.
+        // The host checks both the project session and the exact working copy.
+        bool keepUndo = applied && displayed?.Walk == null;
         ClearPlan();
+        applied = keepUndo;
         RefreshContext();
         Notice.Text = "";
         Render();
