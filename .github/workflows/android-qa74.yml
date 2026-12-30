@@ -2,6 +2,7 @@ name: Android device check
 on:
   push:
     branches: [feature/sly3-android-memory-shadows]
+    paths: ['android/**', 'platform/vulkan/**', 'platform/installer/**', 'scripts/android/**']
 permissions:
   contents: read
 jobs:
