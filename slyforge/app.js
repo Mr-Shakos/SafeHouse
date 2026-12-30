@@ -167,6 +167,28 @@
     });
     pick(selected,false);
   }
+  let devAt = 0;
+  function renderDevTour() {
+    const views = $$('#dev-panel [data-dev-view]');
+    const descriptions = {
+      logic:t('Logic Studio connects Enter area, Show message and Rotate for a beacon.',
+        'Logic Studio verbindt Gebied betreden, Bericht tonen en Draaien voor een baken.'),
+      test:t('Shader Studio is ready to start the Streets of Venice level with the Bridge and moon camera.',
+        'Shader Studio staat klaar om Straten van Venetië te starten met de camera Brug en maan.'),
+      assistant:t('Local demo of the AI assistant with a three-part crate preview and the options Discard and Apply changes.',
+        'Lokale demo van de AI-assistent met een driedelige kist en de keuzes Verwerpen en Alles toepassen.')
+    };
+    tabs('#dev-tabs',['Logic Studio',t('Live test','Speltest'),t('AI assistant','AI-assistent')],devAt,'#dev-panel',i=>{
+      devAt = i;
+      views.forEach((view,index)=>view.hidden = index!==i);
+      const name = views[i].dataset.devView;
+      const path = 'media/studio-120/'+name+'-'+language+'.png';
+      const image = $('#dev-image');
+      image.alt = descriptions[name];
+      image.src = $('#dev-full').href = path;
+      $('#dev-index').textContent = String(i+1).padStart(2,'0')+' / '+String(views.length).padStart(2,'0');
+    });
+  }
   function renderGuides() {
     const quick = guideData(), tour = toolData();
     tabs('#start-tabs',quick.map(item=>item.title),guideAt,'#steps',i=>{
@@ -262,7 +284,7 @@
     }
     lookLabels();
     $$('.model-buttons button').forEach(b=>b.title=b.getAttribute('aria-label'));
-    renderGuides();renderMods();
+    renderDevTour();renderGuides();renderMods();
     if(offline){
       // The live SDK fetches a JSON index. A self-contained edition ships in the ZIP.
       $$('#nav [data-reference],#guides a[href^="sdk/"]').forEach(el=>el.href='#sdk');

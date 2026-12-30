@@ -11,9 +11,9 @@
   <link rel="canonical" href="https://mr-shakos.github.io/SafeHouse/slyforge/">
   <meta property="og:image" content="https://mr-shakos.github.io/SafeHouse/slyforge/media/astra-venice.png">
   <link rel="stylesheet" href="showcase.css?v=7efe07b">
-  <link rel="stylesheet" href="home.css?v=studio120">
+  <link rel="stylesheet" href="home.css?v=studio120-tour">
   <script defer src="release.js?v=7efe07b-1"></script>
-  <script defer src="app.js?v=studio120"></script>
+  <script defer src="app.js?v=studio120-tour"></script>
   <script defer src="model.js?v=7efe07b"></script>
   <script defer src="showcase.js?v=7efe07b"></script>
 </head>
@@ -124,15 +124,41 @@
     </ol>
     <aside id="studio-120" aria-labelledby="preview-title">
       <h2 id="preview-title" data-nl="Nieuw in Studio 1.2.0">What’s new in Studio 1.2.0</h2>
-      <p class="release-note" data-nl="De Windows-versie is nog in ontwikkeling. Je kunt de shadereditor al in je browser gebruiken.">The Windows build is still in development. You can already use the shader editor in your browser.</p>
+      <p class="release-note"><span data-nl="Deze beelden komen uit de Windows-ontwikkelversie. De stabiele download blijft">These screenshots show the Windows development build. The stable download is still</span> <a href="#start">Studio 1.1.0</a>.</p>
+      <div id="dev-tabs" class="tabs" role="tablist" aria-label="Studio 1.2.0 screenshots" data-aria-nl="Schermbeelden van Studio 1.2.0"></div>
+      <div id="dev-panel" role="tabpanel" aria-labelledby="preview-title">
+        <a id="dev-full" href="media/studio-120/logic-en.png" target="_blank" rel="noopener">
+          <span class="dev-screen">
+            <img id="dev-image" loading="lazy" decoding="async" width="1645" height="934" src="media/studio-120/logic-en.png" alt="Logic Studio connects Enter area, Show message and Rotate for a beacon.">
+          </span>
+          <span class="dev-zoom"><span data-nl="Open afbeelding in nieuw tabblad">Open full image in a new tab</span><svg aria-hidden="true"><use href="#ext"/></svg></span>
+        </a>
+        <div class="dev-copy">
+          <div class="dev-caption"><span id="dev-index">01 / 03</span> Studio 1.2.0 Dev</div>
+          <div data-dev-view="logic">
+            <h3 data-nl="Laat een baken reageren">Make a beacon respond</h3>
+            <p data-nl="Plaats een baken in Easy en verbind drie knopen in Logic Studio. Zodra de speler binnen 375 cm komt, verschijnt er een bericht en draait het baken 45 graden.">Place a beacon in Easy and connect three nodes in Logic Studio. When the player comes within 375 cm, a message appears and the beacon turns 45 degrees.</p>
+            <a class="textlink" data-site-link href="./guide/#logic"><span data-nl="Verbind je eerste knopen">Connect your first nodes</span><svg aria-hidden="true"><use href="#arrow"/></svg></a>
+          </div>
+          <div data-dev-view="test" hidden>
+            <h3 data-nl="Bereid een live speltest voor">Set up a live game test</h3>
+            <p data-nl="Kies een level en een camerastand in Shader Studio. Met Spel starten bekijk je de belichting in een apart testprofiel. Hiervoor heb je een geschikte SafeHouse-versie en je eigen speldata nodig.">Choose a level and camera angle in Shader Studio. Select Start game to check the lighting in a separate test profile. This requires a compatible SafeHouse build and your own game files.</p>
+            <a class="textlink" data-site-link href="./guide/#play"><span data-nl="Test je project met F5">Test your project with F5</span><svg aria-hidden="true"><use href="#arrow"/></svg></a>
+          </div>
+          <div data-dev-view="assistant" hidden>
+            <h3 data-nl="Bekijk het model vóór je het toevoegt">Review the model before adding it</h3>
+            <p data-nl="De lokale demo van de AI-assistent toont een houten kist met twee metalen banden. Bekijk de drie onderdelen in het voorbeeld en kies of je het voorstel toepast of verwerpt.">The AI assistant’s local demo shows a wooden crate with two metal bands. Inspect the three parts in the preview, then decide whether to apply or discard the proposal.</p>
+          </div>
+        </div>
+      </div>
       <div class="version-paths">
         <section>
           <h3 data-nl="Bouw zonder code">Build without code</h3>
-          <p data-nl="Plaats een object in Easy. Verbind in Logic Studio een gebeurtenis met een actie en toon een bericht zodra de speler in de buurt komt.">Place an object in Easy. In Logic Studio, connect an event to an action to show a message when the player approaches.</p>
+          <p data-nl="Plaats een object in Easy. Open Logic Studio om een gebeurtenis aan een actie te koppelen en je mod te controleren.">Place an object in Easy. Open Logic Studio to connect an event to an action and validate your mod.</p>
           <div class="inline"><a data-site-link href="./guide/#easy" data-nl="Begin met Easy">Start with Easy</a><a data-site-link href="./guide/#logic" data-nl="Verbind knopen">Connect nodes</a><a data-site-link href="./guide/#nodes" data-nl="Alle 127 knooptypen">All 127 node types</a></div>
         </section>
         <section>
-          <h3 data-nl="Bewerk licht en water">Edit lighting and water</h3>
+          <h3 data-nl="Bewerk licht en water in je browser">Edit lighting and water in your browser</h3>
           <p data-nl="Pas in Studio Look v2 één effect tegelijk aan. Met Laguna kun je je eigen lucht en water laden. Controleer diepte en reflecties in een geschikte spelversie.">Adjust one effect at a time in Studio Look v2. Load your own sky and water in Laguna. Check depth and reflections in a compatible game build.</p>
           <div class="inline"><a data-site-link href="lab/?preset=balanced&amp;sample=studio-v2" data-nl="Open Studio Look v2">Open Studio Look v2</a><a data-site-link href="lab/?sample=laguna" data-nl="Bewerk Laguna">Edit Laguna</a><a data-site-link href="./guide/#shaders" data-nl="Gids voor beide versies">Guide to both versions</a></div>
         </section>
