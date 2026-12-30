@@ -86,6 +86,7 @@ table{width:100%;border-spacing:0;border:1px solid var(--stroke);border-radius:8
 th,td{text-align:left;vertical-align:top;padding:11px 13px;border-bottom:1px solid var(--stroke)}
 th{font-weight:620;color:var(--white)}
 th:first-child{min-width:103px}
+.assistant-targets th[scope="row"]{overflow-wrap:normal}
 thead{background:#132236}
 tbody tr:last-child>*{border-bottom:0}
 details{border-bottom:1px solid var(--stroke);padding:4px 0}

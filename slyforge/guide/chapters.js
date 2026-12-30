@@ -23,7 +23,7 @@ function handbook(lang) {
   const check = s => note(t('Check your work','Controleer je resultaat'), s);
   const details = (title, body) => '<details><summary>' + title + '</summary>' + body + '</details>';
   const links = (...pairs) => '<div class="links">' + pairs.map(([href, label]) => '<a href="' + href + '">' + label + '<span aria-hidden="true"> ' + (href.startsWith('#') ? '→' : '↗') + '</span></a>').join('') + '</div>';
-  const table = (head, rows) => '<table><thead><tr>' + head.map(s => '<th scope="col">' + s + '</th>').join('') + '</tr></thead><tbody>' +
+  const table = (head, rows, css = '') => '<table' + (css ? ' class="' + css + '"' : '') + '><thead><tr>' + head.map(s => '<th scope="col">' + s + '</th>').join('') + '</tr></thead><tbody>' +
     rows.map(row => '<tr>' + row.map((s,i) => i ? '<td>' + text(s) + '</td>' : '<th scope="row">' + text(s) + '</th>').join('') + '</tr>').join('') + '</tbody></table>';
   const content = [];
   const chapter = (id, version, title, lead, tags, html) => content.push({id, version, label:versions[version], title, lead, tags, html});
@@ -34,7 +34,7 @@ function handbook(lang) {
     'setup install installeren zip 1.0.0 windows .net slyn pal usa 1.2.0 1.1.0',
     p(t('**Studio 1.2.0 is in development.** Explore the no-code tools in the guide or try Shader Studio online. The installation steps below use the stable Windows release.',
       '**Studio 1.2.0 is in ontwikkeling.** Ontdek in de gids hoe je zonder code werkt of probeer Shader Studio online. De installatie hieronder geldt voor de stabiele Windows-versie.')) +
-    links(preview, online, ['#shaders', t('Shader setup by version','Shaders instellen per versie')]) +
+    links(preview, ['#assistant',t('Try the AI assistant','Probeer de AI-assistent')], online, ['#shaders', t('Shader setup by version','Shaders instellen per versie')]) +
     '<div class="routes">' +
       '<a href="#advanced"><small>' + versions.release + '</small><strong>' + t('Write a HUD message','Schrijf een HUD-bericht') + ' →</strong></a>' +
       '<a href="#easy"><small>' + versions.preview + '</small><strong>' + t('Build without code','Bouw zonder code') + ' →</strong></a></div>' +
@@ -59,6 +59,54 @@ function handbook(lang) {
     note(versions.preview, t('Logic Studio, Campaign Studio and the v2 shader workflow below use development builds. A 1.1.0 installation can follow the HUD, level, model and v1 shader lessons.',
       'Logic Studio, Campaign Studio en de v2-shaderlessen gebruiken ontwikkelversies. Met 1.1.0 kun je de lessen over HUD, levels, modellen en v1-shaders volgen.')) +
     links(start, manual, samples));
+
+  chapter('assistant','preview',t('AI assistant in Studio','AI-assistent in Studio'),
+    t('Make a beacon award points and update your HUD. Try the local example, then ask for your own variation.',
+      'Laat een baken punten geven en je score tonen. Probeer het lokale voorbeeld en vraag daarna je eigen variant.'),
+    'ai assistant ai-assistent chatgpt account abonnement codex claude code mcp control studio bedienen lokale demo baken beacon score hud sdk',
+    p(t('In **Studio 1.2.0 Dev**, choose **Tools → AI assistant…** or click **AI** at the bottom right. Studio 1.1.0 lacks this feature.',
+      'Kies in **Studio 1.2.0 Dev** voor **Tools → AI-assistent…** of klik rechtsonder op **AI**. In Studio 1.1.0 ontbreekt deze functie.')) +
+    h(t('Try the beacon without an account','Probeer het baken zonder account')) +
+    steps(
+      t('In the main window choose **Control Studio · editors and controls**. Click **Local demo → Play example**. This built-in example sends no data.',
+        'Kies vanuit het hoofdvenster **Studio bedienen · editors en knoppen**. Klik op **Lokale demo → Voorbeeld afspelen**. Dit vaste voorbeeld verstuurt geen gegevens.'),
+      t('Review the Logic Studio steps. [EnterRadius] triggers [AddVariable] (+10 to [score]), then [Rotate] (45°). Both the HUD label and bar use [{score}].',
+        'Controleer de stappen voor Logic Studio. [EnterRadius] activeert [AddVariable] (+10 bij [score]) en daarna [Rotate] (45°). De HUD-tekst en de balk gebruiken [{score}].'),
+      t('Choose **Discard** or **Run in Studio**. Use **Pause** and **Resume** between steps. **Stop** cancels remaining steps and keeps earlier edits.',
+        'Kies **Verwerpen** of **Uitvoeren in Studio**. Tussen stappen kun je **Pauzeren** en **Hervatten**. **Stoppen** annuleert de resterende stappen. Eerdere wijzigingen blijven staan.')) +
+    check(t('Save a copy. With PAL or USA selected, press [F5] and review permissions. Leave the 375 cm radius and return. Your score should rise by 10. The HUD preview uses 65 as a sample value.',
+      'Bewaar een kopie. Kies PAL of USA, druk op [F5] en controleer de rechten. Verlaat de straal van 375 cm en keer terug. Je score hoort met 10 te stijgen. De HUD-preview toont voorbeeldwaarde 65.')) +
+    links(['#nodes/EnterRadius',t('Inspect EnterRadius','Bekijk EnterRadius')],['#play',t('Test with F5','Test met F5')]) +
+    h(t('Choose a target','Kies waar je aan werkt')) +
+    table([t('Target','Keuze'),t('Example request','Voorbeeldopdracht')],[
+      [t('Current project','Geopend project'),t('“Find the permission for [sly_camera_get_state] and cite the SDK source.”','“Zoek het vereiste recht voor [sly_camera_get_state] en vermeld de SDK-bron.”')],
+      [t('New level','Nieuw level'),t('“Build an island with a southern spawn and one guard on patrol.”','“Maak een eiland met een startpunt in het zuiden en één patrouillerende bewaker.”')],
+      [t('New model','Nieuw model'),t('“Build an editable wooden crate with two metal bands.”','“Bouw een bewerkbare houten kist met twee metalen banden.”')],
+      [t('New shader project','Nieuw shaderproject'),t('“Soften the bloom and increase contrast slightly.”','“Verminder de gloed en verhoog het contrast een beetje.”')],
+      [t('Control Studio','Studio bedienen'),t('“In Logic Studio, change the beacon reward to 5 points per visit.”','“Verander in Logic Studio de beloning bij het baken naar 5 punten per bezoek.”')]
+    ],'assistant-targets') +
+    p(t('Studio checks a draft before review. It can round a single shader intensity to the nearest 5%. If ChatGPT returns an invalid draft, Studio may send the same request and one correction hint for a second attempt. A changed project, cancellation or another validation error stops the attempt. You still decide what to apply.',
+        'Studio controleert het voorstel en kan één shadersterkte afronden op de dichtstbijzijnde stap van 5%. Bij een ongeldig voorstel kan Studio dezelfde opdracht met een correctie naar ChatGPT sturen. Na één nieuwe poging, een projectwijziging of annulering stopt het herstel. Jij bepaalt welke wijzigingen je toepast.')) +
+    p(t('Review the preview. With **Apply changes** you edit the open project. With **Create project…** you choose a new folder. Select files yourself and check each test, export and SafeHouse import separately.',
+      'Controleer de preview. Met **Alles toepassen** bewerk je het geopende project. Bij **Project maken…** kies je een nieuwe map. Kies zelf bestanden en controleer elke test, export en import in SafeHouse afzonderlijk.')) +
+    h(t('ChatGPT and shared data','ChatGPT en gedeelde gegevens')) +
+    p(t('Select **ChatGPT → Continue with ChatGPT**. Choose your account in the browser. Review **Allow plan access** if prompted. Check usage under **Manage usage**.',
+      'Kies **ChatGPT → Doorgaan met ChatGPT**. Selecteer je account in de browser. Controleer zo nodig de toestemming bij **Abonnement koppelen**. Bekijk je verbruik via **Gebruik beheren**.')) +
+    p(t('Check **Shared data** before **Request proposal** ([Ctrl+Enter]). OpenAI receives your request, up to three recent exchanges, SDK excerpts and the displayed project context. This can include the entire level map and patrols. Omit private details and credentials.',
+      'Controleer **Gedeelde info** vóór **Voorstel vragen** ([Ctrl+Enter]). OpenAI ontvangt je opdracht, maximaal drie recente gespreksbeurten, SDK-fragmenten en de getoonde projectcontext. Die kan de hele levelkaart en patrouilleroutes bevatten. Laat privégegevens en aanmeldgegevens weg.')) +
+    h(t('Codex or Claude Code via MCP','Codex of Claude Code via MCP')) +
+    p(t('Choose a target, then **Connect apps → Create temporary connection**. Use the configuration in your app or run the PowerShell command in a trusted, empty folder. Studio cannot verify the app name. Only **Allow** a request you initiated. Finish with **Stop connection**.',
+      'Kies je doel en daarna **Apps koppelen → Tijdelijke koppeling maken**. Gebruik de configuratie in je app of voer de PowerShell-opdracht uit in een vertrouwde, lege map. Studio verifieert de appnaam niet. Kies alleen **Toestaan** voor een eigen aanvraag. Sluit af met **Koppeling stoppen**.')) +
+    details(t('Which MCP tools can the app use?','Welke MCP-functies kan de app gebruiken?'),
+      p(t('Search the built-in SDK reference for [camera FOV] with [search_sdk]. Open [api:guest:camera::setFov] with [read_sdk]. Use a numeric [next] as the following [offset].',
+        'Zoek met [search_sdk] in het ingebouwde SDK-naslagwerk naar [camera FOV]. Open [api:guest:camera::setFov] met [read_sdk]. Gebruik een getal bij [next] als volgende [offset].')) +
+      p(t('[list_editors] shows supported actions. Request [get_context] for the current revision. In Control Studio, [list_controls] shows visible controls and [get_logic] reads the active Logic graph.',
+        '[list_editors] toont de ondersteunde acties. Vraag met [get_context] de huidige revisie op. Bij Studio bedienen toont [list_controls] de zichtbare bediening en [get_logic] het actieve Logic-schema.')) +
+      p(t('Check your development build for two additional tools. With the animation editor open, [get_rig] reads the clip, joints and tracks. [validate_plan] checks a proposal without applying it.',
+        'Controleer of je ontwikkelversie twee extra functies biedt. In de animatie-editor leest [get_rig] de clip, gewrichten en sporen. [validate_plan] controleert een voorstel zonder het toe te passen.')) +
+      p(t('Submit edits with [plan_changes] or a Control Studio sequence with [propose_steps]. You approve in Studio. [proposal_status] tracks review. [get_activity] counts steps sent to the editor. Verify the outcome there.',
+        'Met [plan_changes] stelt de app wijzigingen voor en met [propose_steps] een reeks voor Studio bedienen. Jij beslist in Studio. [proposal_status] volgt de beoordeling. [get_activity] telt de stappen die naar de editor zijn gestuurd. Controleer daar het resultaat.'))) +
+    links(['#easy',t('Build the beacon by hand','Maak het baken zelf')],['#export',t('Review permissions','Controleer de rechten')]));
 
   chapter('easy','preview', t('Make a beacon without code','Maak een baken zonder code'),
     t('Start with an empty project. Show a message when a player enters the circle, then let them walk out and try again.',
@@ -369,6 +417,9 @@ function handbook(lang) {
     h(t('Other Studio projects','Andere Studio-projecten')) +
     p(t('For C++, build with [Ctrl+Shift+B] and open **Project Overview → Release Manager**. Check dependencies, choose a fresh output folder and inspect the resulting package. For a world project, save the changes and choose **Export mod**. Verify the edition printed in the review.',
       'Bouw C++ met [Ctrl+Shift+B] en open het uitgavebeheer via het projectoverzicht. Controleer afhankelijkheden, kies een nieuwe uitvoermap en inspecteer het pakket. Bewaar bij een wereldproject eerst je werk en kies **Mod exporteren**. Controleer de regio in het overzicht.')) +
+    note(t('My level mentions Objects.bin','Mijn level meldt een fout rond Objects.bin'),
+      t('A single move can replace an entire group. Updated 1.2 development builds accept 64 MiB per [Objects.bin], 16 level files and 256 MiB of level data across PAL and USA. The complete C++ package with level edits can reach 288 MiB. Use a matching game build. An older host may reject the package. Split worlds into separate projects if needed. Keep the original binary intact.',
+        'Eén verplaatsing kan een hele groep vervangen. Bijgewerkte ontwikkelversies van 1.2 accepteren 64 MiB per [Objects.bin], 16 levelbestanden en 256 MiB aan leveldata voor PAL en USA samen. Het volledige C++-pakket met levelwijzigingen mag 288 MiB groot zijn. Gebruik een bijpassende spelversie. Een oudere versie kan het pakket weigeren. Verdeel werelden zo nodig over projecten. Laat de originele bestanden intact.')) +
     check(t('Only include material you can share. Keep your source, game extraction and private test data out of the player download. A successful build still needs a game test.',
       'Lever alleen materiaal mee dat je mag delen. Houd je bronproject, uitgepakte spel en privétestgegevens buiten de spelersdownload. Test ook na een geslaagde build in het spel.')) +
     links([sdk('api/cli'),t('CLI commands','CLI-opdrachten')],apiLink,['#install',t('Install and verify','Installeren en testen')]));

@@ -12,8 +12,8 @@
   const mobile = window.matchMedia('(max-width: 860px)');
   let chapters, index = 0, selected = '', toast, progress = new Set((read('sf-guide-review-v1') || '').split(',').filter(Boolean));
   const groups = [
-    [0, 'Start','Start'], [1,'Logic Studio','Logic Studio'], [6,'Code and worlds','Code en werelden'],
-    [9,'Test and share','Testen en delen'], [13,'Rendering and help','Beeld en hulp']
+    ['start','Start','Start'], ['easy','Logic Studio','Logic Studio'], ['advanced','Code and worlds','Code en werelden'],
+    ['play','Test and share','Testen en delen'], ['graphics','Rendering and help','Beeld en hulp']
   ];
 
   function setup() {
@@ -31,6 +31,7 @@
     chapters = handbook(lang).map((c,i) => {
       const temp = document.createElement('template');
       temp.innerHTML = c.html + other[i].html;
+      c.heading = normal([c.id, c.title, other[i].title].join(' '));
       c.search = normal([c.title, c.label, c.lead, c.tags, other[i].title, other[i].lead, temp.content.textContent, c.id==='nodes'?nodeCatalog.flat().join(' '):''].join(' '));
       return c;
     });
@@ -44,10 +45,16 @@
   function navigation() {
     const words = normal(query.value).trim().split(/\s+/).filter(Boolean);
     let links = '', count = 0;
-    for (let i=0; i<chapters.length; i++) {
+    // Keep chapter numbers stable while putting title matches before cross-links.
+    const order = chapters.map((chapter,i) => i);
+    if (words.length) {
+      const rank = i => words.every(word => chapters[i].heading.includes(word)) ? 0 : 1;
+      order.sort((a,b) => rank(a) - rank(b));
+    }
+    for (const i of order) {
       const chapter = chapters[i];
       if (!words.every(word => chapter.search.includes(word))) continue;
-      const group = groups.find(g=>g[0]===i);
+      const group = groups.find(g=>g[0]===chapter.id);
       if (!words.length && group) links += '<h2>' + t(group[1],group[2]) + '</h2>';
       const canal = chapter.id==='levels' && /blue[ -]?(hour|harbou?r)|afterglow|venice canal|venice-blue-hour/i.test(query.value);
       const triggers = chapter.id==='nodes' && /alarm|intellisense|ctrl\+spa|f7|eigen trigger|custom trigger|send trigger|trigger versturen/i.test(query.value);

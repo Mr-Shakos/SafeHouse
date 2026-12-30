@@ -376,7 +376,9 @@ async function viewports(page) {
     await page.goto(home+'?lang='+l+'#shaders');
     await page.locator('#shaders').evaluate(el=>el.scrollIntoView());
     await layout(page,'hub'+id);
-    await page.locator('.luna-editions').evaluate(el=>el.scrollIntoView());
+    await page.locator('#laguna').evaluate(el=>el.scrollIntoView());
+    await layout(page,'laguna'+id);
+    await page.locator('.luna-editions[aria-labelledby="luna-name"]').evaluate(el=>el.scrollIntoView());
     await layout(page,'editions'+id);
     await page.goto(home+'sdk/?lang='+l);
     await page.waitForSelector('a[href*="preset=luna-notte"]');
