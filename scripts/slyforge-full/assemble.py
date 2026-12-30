@@ -61,7 +61,8 @@ PROJECTS = {f"Samples/{folder}/{file}" for folder, (file, _) in EXAMPLES.items()
 PACKAGES = {name + ".sly3mod" for _, name in EXAMPLES.values()}
 ASTRA = "astra-jetpack-pro.sly3mod"
 GLSL = "shader-engine.sly3mod"
-# These are alternative looks for the same approved guest, not four mod IDs.
+# Alternative looks share one approved guest. The Venice projects are generated
+# from reviewed sources and the stock projects for this exact revision.
 SHADERS = {
     "Studio Look.slyn": (GLSL, 1),
     "Luna Notte.slyn": ("Luna-Notte.sly3mod", 1),
@@ -69,8 +70,12 @@ SHADERS = {
     "Cinematic v2.slyn": ("Cinematic-v2.sly3mod", 2),
     "Studio Look v2.slyn": ("Studio-Look-v2.sly3mod", 2),
 }
+VENICE = {
+    "Venice Adaptive.slyn": ("Venice-Adaptive.sly3mod", 1),
+    "Venice Weather.slyn": ("Venice-Weather.sly3mod", 2),
+}
 PACKAGE_IDS = {name: Path(name).stem for name in PACKAGES | {ASTRA}}
-PACKAGE_IDS.update({name: "shader-engine" for name, _ in SHADERS.values()})
+PACKAGE_IDS.update({name: "shader-engine" for name, _ in (SHADERS | VENICE).values()})
 REQUIRED = NATIVE | PROJECTS | {"SlyForge.Project.ico", "GuestSDK/include/sly/sdk.h", "GuestSDK/sly-validate.exe",
                      "licenses/nlohmann-json.txt",
                      "licenses/LLVM.txt", "licenses/libxml2.txt", "licenses/MoonSharp.txt",
@@ -267,24 +272,44 @@ def add_shader_example(root):
         checked(data == workspace[path] == (sample / path).read_bytes().replace(b"\r\n", b"\n"),
                 "shader checkout " + path)
 
-    # Rebuild the three standalone snapshots in isolation. Keep the original
-    # download bytes once the compiled module and parsed manifest agree.
+    generated = WORK / "venice-projects"
+
+    # Rebuild each non-stock snapshot in isolation. Keep the original download
+    # bytes only where a published package already exists.
     copies = {}
-    for filename, (name, version) in SHADERS.items():
-        source = payload if name == GLSL else sample
-        snapshot, package = source / filename, source / name
-        manifest, wasm = check_shader(snapshot, package, sample, version)
+
+    def stage(snapshot, name, version, package=None):
+        target = WORK / "shader-rebuilt" / name
+        if package is not None:
+            manifest, wasm = check_shader(snapshot, package, sample, version)
         if name != GLSL:
-            target = WORK / "shader-rebuilt" / name
             result = wb.run(PORTABLE / "SlyForge.Portable.exe", "build", snapshot, "--snapshot",
                             "--region", "both", "-o", target, capture=True)
+            if package is None:
+                package = target
+                manifest, wasm = check_shader(snapshot, package, sample, version)
+            else:
+                rebuilt = shader_files(target, {"mod.json", "binaries/main.wasm"})
+                checked(shader_json(rebuilt["mod.json"]) == manifest and rebuilt["binaries/main.wasm"] == wasm,
+                        "rebuilt shader differs " + name)
             checked(result["id"] == manifest["id"] and result["regions"] == manifest["regions"] and
                     not result["runtimeTested"], "rebuilt shader identity " + name)
-            rebuilt = shader_files(target, {"mod.json", "binaries/main.wasm"})
-            checked(shader_json(rebuilt["mod.json"]) == manifest and rebuilt["binaries/main.wasm"] == wasm,
-                    "rebuilt shader differs " + name)
-        copies[snapshot] = STUDIO / "Samples/shader-studio" / filename
+        copies[snapshot] = STUDIO / "Samples/shader-studio" / snapshot.name
         copies[package] = STUDIO / "Packages" / name
+
+    for filename, (name, version) in SHADERS.items():
+        source = payload if name == GLSL else sample
+        stage(source / filename, name, version, source / name)
+
+    # Stock files must pass validation before the generator reads them.
+    generator = wb.ROOT / "tools/SlyForgeSDK/shaders/build_venice.py"
+    generated.mkdir()
+    subprocess.run([sys.executable, "-I", "-B", generator, generated, "--templates", sample],
+                   check=True, timeout=60)
+    checked(list_files(generated).keys() == VENICE.keys(), "generated shader inventory")
+    for filename, (name, version) in VENICE.items():
+        stage(generated / filename, name, version)
+
     dest = STUDIO / "Samples/shader-studio"
     shutil.copytree(payload / "source", dest)
     for source, target in copies.items():
@@ -575,7 +600,7 @@ def check_packages(staged, cli):
                 and report["id"] == mod_id and sha(package) == sha(STUDIO / "Packages" / name),
                 "PAL and USA package " + name)
     wb.note(f"Verified the sample projects and all {len(PACKAGE_IDS)} dual-region packages, including "
-            f"{len(SHADERS)} alternative shader-engine looks.")
+            f"{len(SHADERS) + len(VENICE)} alternative shader-engine looks.")
 
 
 def main():

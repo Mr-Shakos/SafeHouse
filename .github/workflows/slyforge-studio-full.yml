@@ -48,6 +48,10 @@ jobs:
             /scripts/slyforge/
             /scripts/slyforge-full/
             /tools/SlyForgeSDK/native/SlySdk.Native/
+            /tools/SlyForgeSDK/shaders/build_venice.py
+            /tools/SlyForgeSDK/shaders/pipeline.json
+            /tools/SlyForgeSDK/shaders/venice-adaptive.frag
+            /tools/SlyForgeSDK/shaders/venice-weather.glsl
             /tools/SlyForgeSDK/native/MotionReader/test_motion_reader.py
             /tools/SlyForgeSDK/guest/Guest.targets
             /tools/SlyForgeSDK/guest/include/

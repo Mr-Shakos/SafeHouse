@@ -29,6 +29,12 @@ EXAMPLES = {
 }
 
 
+VENICE = {
+    "Venice Adaptive.slyn": ("Venice-Adaptive.sly3mod", 1),
+    "Venice Weather.slyn": ("Venice-Weather.sly3mod", 2),
+}
+
+
 def entries(path):
     with zipfile.ZipFile(path) as archive:
         return {name: archive.read(name) for name in archive.namelist()}
@@ -88,9 +94,15 @@ class ShaderExamples(unittest.TestCase):
             meta = json.loads(entries(path)["mod.json"])
             return {**meta, "capabilities": {"inspection": "validated-package"}}
         self.assertEqual(verb, "build")
-        name, version = EXAMPLES[path.name]
+        name, version = (EXAMPLES | VENICE)[path.name]
         self.assertEqual(args, ("--snapshot", "--region", "both", "-o", self.app.WORK / "shader-rebuilt" / name))
-        manifest = json.loads(entries(SAMPLES / name)["mod.json"])
+        if path.name in VENICE:
+            project = entries(path)
+            meta = json.loads(project["mod.json"])
+            manifest = {**json.loads(project["manifest.json"]), "format": "safehouse-mod", "format_version": 3,
+                        **{k: meta[k] for k in ("name", "author", "description", "game", "regions")}}
+        else:
+            manifest = json.loads(entries(SAMPLES / name)["mod.json"])
         write(args[-1], {"mod.json": json.dumps(manifest, sort_keys=True), "binaries/main.wasm": module(path, version)})
         return {**manifest, "runtimeTested": False}
 
@@ -100,9 +112,22 @@ class ShaderExamples(unittest.TestCase):
         staged = self.app.WORK / "staged"
         shutil.copytree(self.app.STUDIO, staged)
         self.app.check_packages(staged, self.app.PORTABLE / "SlyForge.Portable.exe")
-        # Five gameplay packages, plus a rebuild of every non-legacy shader and inspection of all packages.
-        expected = 5 + len(EXAMPLES)
-        self.assertEqual(self.app.wb.run.call_count, len(EXAMPLES) - 1 + expected)
+        # Five universal gameplay examples plus Astra and all shader alternatives.
+        self.assertEqual(self.app.VENICE, VENICE)
+        expected = 6 + len(EXAMPLES) + len(VENICE)
+        self.assertEqual(self.app.wb.run.call_count, len(EXAMPLES) + len(VENICE) - 1 + expected)
+        for project, (package, version) in VENICE.items():
+            snapshot = staged / "Samples/shader-studio" / project
+            output = staged / "Packages" / package
+            self.assertEqual(entries(output)["binaries/main.wasm"], module(snapshot, version))
+            src = entries(snapshot)
+            if version == 2:
+                p = json.loads(src["src/pipeline.json"])
+                self.assertIn(b"// SlyForge: scene-weather 1", src["src/post.frag"])
+                self.assertEqual(p["params"]["airLayer"], 1)
+                self.assertIn("lib/weather.glsl", p["libraries"])
+            else:
+                self.assertNotIn("src/pipeline.json", src)
         self.assertEqual(len(list((staged / "Samples").rglob("*.slyn"))), expected)
         for project, (package, version) in EXAMPLES.items():
             snapshot = staged / "Samples/shader-studio" / project
