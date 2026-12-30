@@ -77,6 +77,22 @@ inline constexpr Material ids[] = {
     {21417,21418,21419}, {21426,21427,21428},
 };
 
+// The draw record indexes the position channels already staged for glob.vert.
+// The view lives only for this call. UV-only animation never moves a surface.
+struct Warp {
+    const glm::vec4* state = nullptr;
+    const glm::mat4* matrix = nullptr;
+    unsigned count = 0;
+    static Warp drawn(glm::uvec4 rec, size_t vertices, const std::vector<glm::vec4>& state,
+                      const std::vector<glm::mat4>& matrices) {
+        const unsigned count=rec.w&255u;
+        if (!(rec.w&0x100u) || !rec.x || !count || count>4 || rec.y!=vertices ||
+            rec.x-1u>state.size() || vertices>(state.size()-(rec.x-1u))/count ||
+            rec.z>matrices.size() || count>matrices.size()-rec.z) return {};
+        return {state.data()+(rec.x-1u),matrices.data()+rec.z,count};
+    }
+};
+
 class Mask {
     std::array<Material, std::size(ids)> materials{};
     int regionKey = -1;
@@ -192,11 +208,16 @@ public:
         return image && (image->id==it->bitmap || image->id==it->bitmap+1) ? &*it : nullptr;
     }
     void capture(const Material& material,const GLOB& mesh,const SUBGLOB& sub,const glm::mat4& model,
-                 const glm::mat4& vp,const glm::vec3& eye,bool writesDepth,bool cull=false) {
+                 const glm::mat4& vp,const glm::vec3& eye,bool writesDepth,bool cull=false,Warp warp={}) {
         const size_t first=sub.firstIndex, count=sub.indexCount;
         if(first>mesh.aindex.size() || count>mesh.aindex.size()-first) return;
         ++draws;
-        const auto point=[&](size_t i){return glm::vec3(model*glm::vec4(mesh.avtx[i].pos,1.f));};
+        const auto point=[&](size_t i){
+            auto p=glm::vec3(model*glm::vec4(mesh.avtx[i].pos,1.f));
+            for(unsigned k=0;k<warp.count;++k)
+                p+=glm::vec3(warp.matrix[k]*warp.state[size_t(k)*mesh.avtx.size()+i]);
+            return p;
+        };
         for(size_t i=first;i+2<first+count;i+=3) {
             const size_t ia=mesh.aindex[i],ib=mesh.aindex[i+1],ic=mesh.aindex[i+2];
             if (std::max({ia,ib,ic})>=mesh.avtx.size()) continue;

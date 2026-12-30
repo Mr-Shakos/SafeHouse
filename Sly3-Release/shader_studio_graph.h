@@ -1,5 +1,6 @@
 #pragma once
 #include "graphics_quality.h"
+#include "mod_shader_options.h"
 #include "graphics_studio.h"
 #include "runtime/shader_api.h"
 #include "shader_compile.h"
@@ -256,6 +257,7 @@ struct StudioGraph {
     bool skyModule{},waterModule{};
     bool wantsWater() const { return waterModule || (plan.technique!="raster" && plan.has("water")); }
     bool waterEnabled() const {
+        if(!slyforge::shaderOptions.enabled || !slyforge::shaderOptions.water) return false;
         return waterModule || (wantsWater() && (plan.debug=="waterMask" || sly3::quality::studioLimits().water));
     }
     ImagePixels imagePixels;
@@ -680,7 +682,7 @@ struct StudioGraph {
         for(int i=0;i<4;++i) u[4+i]=in.worldToClip[i];
         canalHeight=in.surface.w;
         const Features flags(plan);
-        if ((waterModule || (flags.screen && plan.has("water") && (studioLimits.water || plan.debug=="waterMask"))) &&
+        if (waterEnabled() && (waterModule || (flags.screen && plan.has("water") && (studioLimits.water || plan.debug=="waterMask"))) &&
             in.levelWater && in.scene &&
             !in.fixture && !in.room && !(canalHeight>0.f))
             waterLayers::capture(u,*in.scene,in.record,in.world,in.channels,camera);
@@ -692,14 +694,19 @@ struct StudioGraph {
         objectMotion.prepare(taa && mainCamera,pool->history.valid,sequence);
         if(objectMotion.packet.stats.discard) pool->history.valid=false;
         availableAir=in.allowAir || plan.param("airLayer")>.5f;
-        if(studioLimits.water) {
-            u[10]={limited("waterReflection"),plan.param("waterWaves"),plan.param("waterRipples"),plan.param("waterRain")};
+        if(studioLimits.water && waterEnabled()) {
+            u[10]={limited("waterReflection")*float(slyforge::shaderOptions.reflections)*.01f,plan.param("waterWaves"),plan.param("waterRipples"),plan.param("waterRain")};
             u[11]={plan.param("waterRefraction"),limited("waterFoam"),plan.param("waterRoughness"),plan.param("waterSpeed")};
         }
         u[12]={limited("airHaze"),limited("airFog"),plan.param("airBase"),plan.param("airHeight")};
-        u[13]={plan.param("airStart"),plan.param("airSky"),plan.param("airRayleigh"),plan.param("airMie")};
-        u[14]={plan.param("airAzimuth"),plan.param("airElevation"),plan.param("airLight"),plan.param("airDisc")};
-        u[15]={plan.param("cloudCover"),limited("cloudDensity"),plan.param("cloudBase"),plan.param("cloudThickness")};
+        const auto& opts=slyforge::shaderOptions;
+        const bool sky=opts.enabled && opts.sky;
+        const bool showDisc=opts.enabled && (plan.param("airLight")==1.f ? opts.moon : opts.sky);
+        u[13]={plan.param("airStart"),sky?plan.param("airSky"):0.f,plan.param("airRayleigh"),plan.param("airMie")};
+        u[14]={plan.param("airAzimuth"),plan.param("airElevation"),plan.param("airLight"),showDisc?plan.param("airDisc"):0.f};
+        // Keep authored brightness when the moon alone is visible.
+        u[108].x=showDisc && !sky ? plan.param("airSky") : 0.f;
+        u[15]={plan.param("cloudCover"),sky?limited("cloudDensity"):0.f,plan.param("cloudBase"),plan.param("cloudThickness")};
         u[16]={plan.param("cloudSpeed"),plan.param("cloudHeading"),plan.param("cloudShape"),plan.param("cloudShadow")};
         u[17]={plan.param("airLayer"),in.allowAir?1.f:0.f,plan.param("airShafts"),plan.param("airLocal")};
         // StudioGraph::stage, after u[17]. The existing scatter setting
@@ -999,17 +1006,17 @@ struct StudioGraph {
         block.pass[100].y=0.f;
         if(layersReady)
             issue(operations,Operation::SkyTransmission,pool->skyMix,pool->colour[0],pool->colour[1]);
-        const bool keyReady=maskReady && flags.air && sceneReady && plan.has("world") &&
+        const bool keyReady=block.pass[14].w>0.f && maskReady && flags.air && sceneReady && plan.has("world") &&
                             plan.param("airKey")>0.f && plan.param("airElevation")>0.f;
         block.pass[97]={keyReady ? plan.param("airKey"):0.f, plan.param("airPenumbra"),
-                        studioLimits.water && plan.has("water") ? plan.param("waterGlints"):0.f,maskReady?1.f:0.f};
-        const bool flareReady=maskReady && flags.glare && plan.param("airElevation")>0.f;
+                        waterEnabled() && studioLimits.water && plan.has("water") ? plan.param("waterGlints"):0.f,maskReady?1.f:0.f};
+        const bool flareReady=block.pass[14].w>0.f && maskReady && flags.glare && plan.param("airElevation")>0.f;
         const bool rainReady=maskReady && flags.air && sceneReady && plan.has("world") && plan.param("airRain")>0.f;
         block.pass[98]={flareReady ? plan.param("airCorona")*plan.param("airSky"):0.f,plan.param("cloudRim"),
                         rainReady ? plan.param("airRain"):0.f,plan.param("airRainSpeed")};
         if(flareReady) issue(operations,Operation::Aperture,pool->solar,source,pool->skyMask);
-        if(skyModule || waterEnabled()) {
-            const bool useSky=skyModule && maskReady;
+        if(skyModule || waterModule || waterEnabled()) {
+            const bool useSky=skyModule && maskReady && slyforge::shaderOptions.enabled && slyforge::shaderOptions.sky;
             const bool useWater=waterEnabled() && in.scene && !in.fixture && !in.room &&
                                 (in.levelWater || canalHeight>0.f);
             block.pass[102]={imagePixels.sky?1.f:0.f,imagePixels.water?1.f:0.f,
@@ -1248,7 +1255,7 @@ struct StudioGraph {
                     if(!flags.screen) continue;
                     option=debug=="waterMask"?1.f:0.f;
                     if(option) return run(Operation::Water,output,*current);
-                    if(!studioLimits.water) continue;
+                    if(!studioLimits.water || !waterEnabled()) continue;
                     if(!(block.pass[103].x>0.f || in.surface.w>0.f || block.pass[66].w>0.f || block.pass[67].w>0.f)) continue;
                     if(sceneReady && block.pass[65].x>0.f)
                         issue(operations,Operation::Water,next,*current,q.atlas);

@@ -115,6 +115,8 @@ struct Effect {
     int width{},height{};
     int paths{};
     bool useCanal{};
+    bool surfaceMapActive{}, skyControls{};
+    StudioGraph::Target waterTexture;
     float strength=1,roughness=.4f,metallic=.1f,light=1.25f;
     std::optional<Sources> attempted, running;
 
@@ -160,6 +162,8 @@ struct Effect {
         if(candidate && captured) candidate->measured=true;
         studio=std::move(candidate);
         lampLocation=next ? glGetUniformLocation(next,"caneLampData[0]") : -1;
+        surfaceMapActive=next && requestsSurfaceMap(files);
+        skyControls=surfaceMapActive && files.fragment.find("// SafeHouse: sky-controls 1")!=std::string::npos;
         useCanal=next && (requestsCanal(files) || (studio && (studio->plan.has("water") || studio->waterModule)));
         warned=false;
     }
@@ -204,11 +208,13 @@ struct Effect {
         }
         // draw() may return early when the pack is off or its strength is zero.
         if(!weather::frame.recon) lens={};
-        water::frame.begin(allowed && program && strength>0 && studio &&
-                           studio->waterEnabled() && !g_fMultiviewPass,g_gl.renderWidth,g_gl.renderHeight);
+        const auto& opts=slyforge::shaderOptions;
+        water::frame.begin(allowed && program && strength>0 && opts.enabled && opts.water &&
+                           (surfaceMapActive || (studio && studio->waterEnabled())) && !g_fMultiviewPass,g_gl.renderWidth,g_gl.renderHeight);
     }
     void release(){
         lens={};
+        waterTexture.destroy();
         water::frame={};
         weather::frame={};
         studioMaterial::clear();
@@ -484,7 +490,7 @@ struct Effect {
         const auto& p=studio->plan;
         if(!p.has("world") || !p.has("atmosphere") || !p.has("material") ||
            (!freeAir && p.param("airLayer")<.5f) || p.param("airElevation")<=0.f) return;
-        const bool moon=p.param("airLight")==1.f && p.param("airSky")>0.f &&
+        const bool moon=slyforge::shaderOptions.enabled && slyforge::shaderOptions.moon && p.param("airLight")==1.f && p.param("airSky")>0.f &&
             p.debug=="final" && !g_fDrawUniform && !g_fBlend1;
         studioMaterial::key={strength*p.param("airKey"),p.param("airAzimuth"),p.param("airElevation"),moon};
     }
@@ -508,7 +514,7 @@ struct Effect {
         const auto vp=fixture?fixture->worldToClip:
             studio && scene && view.valid?view.projection:cam.MatWorldToClip(float(w)/h);
         const auto inv=glm::inverse(vp);
-        RestoreState guard(studio?4:2);
+        RestoreState guard(studio || surfaceMapActive?4:2);
         if(!allocate(w,h,vk)) return;
         GLuint fbo=g_gl.FboScene();
         glBindFramebuffer(GL_READ_FRAMEBUFFER,fbo);
@@ -557,15 +563,47 @@ struct Effect {
         }
         glUseProgram(program);
         glBindVertexArray(vao);
+        const auto& opts=slyforge::shaderOptions;
+        // Only opt-in shaders interpret negative values as Sky/Moon bits.
+        const float controls=skyControls ?
+            -float(1+(opts.enabled && opts.sky ? 1:0)+(opts.enabled && opts.moon ? 2:0)) : hCanal;
+        const auto& mask=water::frame;
+        bool ready=surfaceMapActive && levelWater && opts.enabled && opts.water && mask.used;
+        if(ready) {
+            try { StudioGraph::uploadWaterDepth(waterTexture); }
+            catch(const std::exception&) { ready=false; }
+        }
+        // Upload binds unit zero. Restore the scene and depth before the
+        // Vulkan descriptor validation rather than inheriting the last draw.
         for(int i=0;i<2;++i){
             glActiveTexture(GL_TEXTURE0+i);
             glBindTexture(GL_TEXTURE_2D,texture[i]);
             glUniform1i(glGetUniformLocation(program,i?"depthTexture":"sceneTexture"),i);
         }
+        if(surfaceMapActive) {
+            const float reflection=std::min(opts.reflections,sly3::quality::limits.reflections)*.01f;
+            const glm::vec4 params{ready?reflection:0.f,ready?float(mask.width):0.f,
+                                   ready?float(mask.height):0.f,float(g_gl.msaa)};
+            for(int i=2;i<4;++i) {
+                glActiveTexture(GL_TEXTURE0+i);
+                glBindTexture(GL_TEXTURE_2D,ready?waterTexture.image:texture[0]);
+            }
+#ifdef CANE_VULKAN
+            if(vk) {
+                StudioGraph::Block block{};
+                block.pass[103]=params;
+                if(!CaneVk::SetPostEffectDataV2(program,&block,sizeof(block),2)) return;
+            } else
+#endif
+            {
+                glUniform1i(glGetUniformLocation(program,"caneWaterMap"),2);
+                glUniform4fv(glGetUniformLocation(program,"caneWaterParams"),1,&params[0]);
+            }
+        }
         glUniform4f(glGetUniformLocation(program,"frameData"),1.f/w,1.f/h,t,strength);
         glUniformMatrix4fv(glGetUniformLocation(program,"clipToWorld"),1,GL_FALSE,&inv[0][0]);
         glUniform4f(glGetUniformLocation(program,"camera"),cam.pos.x,cam.pos.y,cam.pos.z,roughness);
-        glUniform4f(glGetUniformLocation(program,"surface"),metallic,light,float(paths),hCanal);
+        glUniform4f(glGetUniformLocation(program,"surface"),metallic,light,float(paths),controls);
         if(lampLocation >= 0) {
             auto lamps = postLamps(WorldLights(), cam.pos);
             lamps[0].y=useCanal && g_gl.msaa>1?1.f:0.f;

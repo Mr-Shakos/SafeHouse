@@ -44,6 +44,12 @@ inline bool requestsCanal(const Sources& files) {
 
 using ShaderFiles=std::array<std::string,12>;
 struct Stages { std::string vs, fs; ShaderFiles files{}; };
+// V1 surface packs use the same private mask as the native graph. Vulkan
+// must use the extended descriptor layout, never the legacy lamp offsets.
+inline bool requestsSurfaceMap(const Sources& files) {
+    return files.pipeline.empty() && files.fragment.find("// SafeHouse: water-surfaces 1")!=std::string::npos
+        && requestsCanal(files);
+}
 inline Stages prepare(const Sources& files, bool vk, bool operations=false, bool rayQuery=false,
                       const Pipeline* hostPlan=nullptr) {
     const bool extended = operations || !files.pipeline.empty();
@@ -107,6 +113,14 @@ uniform vec4 caneLampData[17];
         if(vk) fs.insert(fs.find("};"),studioBlockVk);
         else fs+=studioBlockGl;
         if(operations || images.any()) fs+=vk?extraInputsVk:extraInputsGl;
+    }
+    if(!extended && requestsSurfaceMap(files)) {
+        if(vk) {
+            fs.insert(fs.find("};"),studioBlockVk);
+            fs+=extraInputsVk;
+            fs+="\n#define caneWaterMap caneA\n#define caneWaterParams canePassData[103]\n";
+        } else fs+="\nuniform sampler2D caneWaterMap;\nuniform vec4 caneWaterParams;\n";
+        fs+="\n#define SF_WATER_SURFACES 1\n";
     }
     fs+=R"GLSL(
 #define pixel frameData.xy
@@ -304,7 +318,7 @@ inline GLuint compile(const Sources& files, bool vk, bool operations=false, bool
         auto vs=compiler.build(code.vs,0,code.files);
         auto fs=compiler.build(code.fs,1,code.files,rayQuery);
         auto create=rayQuery?CaneVk::CreatePostEffectV2Ray:
-                    operations || !files.pipeline.empty()?CaneVk::CreatePostEffectV2:CaneVk::CreatePostEffect;
+                    operations || !files.pipeline.empty() || requestsSurfaceMap(files)?CaneVk::CreatePostEffectV2:CaneVk::CreatePostEffect;
         auto p=create(vs.data(),vs.size()*4,fs.data(),fs.size()*4);
         require(p,"Vulkan shader module rejected");
         return p;

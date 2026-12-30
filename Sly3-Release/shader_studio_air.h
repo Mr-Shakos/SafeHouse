@@ -121,8 +121,9 @@ CaneAirLight caneAirSource(vec3 ray) {
 }
 vec3 caneAirSky(vec3 c,vec3 ray,CaneAirLight l) {
     float amount=canePassData[13].y;
-    if(amount<=0.) return c;
-    vec3 sky=c*l.transmittance+(1.-l.transmittance)*l.scatter;
+    float discOnly=canePassData[108].x;
+    if(amount<=0. && discOnly<=0.) return c;
+    vec3 sky=discOnly>0. ? c : c*l.transmittance+(1.-l.transmittance)*l.scatter;
     float size=canePassData[14].w;
     if(size>0. && l.dir.z>0.) {
         float d=length(ray-l.dir);
@@ -132,7 +133,7 @@ vec3 caneAirSky(vec3 c,vec3 ray,CaneAirLight l) {
         float limb=sqrt(max(0.,1.-d*d/max(radius*radius,1.e-9)));
         sky+=disc*(.68+.32*limb)*l.direct*mix(2.4,4.,canePassData[14].z);
     }
-    return mix(c,sky,amount);
+    return mix(c,sky,max(amount,discOnly));
 }
 
 // Front-to-back radiance and extinction with a short self-shadow probe.
@@ -369,7 +370,7 @@ vec3 caneAirEvaluateAt(vec2 uv,vec3 current,int debugMode,bool sky) {
     float depth=sfDepth(uv);
     if(!sky && depth<=1.e-8) return current;
     bool clouds=canePassData[15].x>0. && canePassData[15].y>0.;
-    if(sky && !clouds && canePassData[13].y<=0.) return current;
+    if(sky && !clouds && canePassData[13].y<=0. && canePassData[108].x<=0.) return current;
     vec3 eye=camera.xyz*.01;
     vec4 infinity=clipToWorld*vec4(uv*2.-1.,0.,1.);
     vec3 delta=sky ? infinity.xyz-camera.xyz*infinity.w : (sfWorld(uv)-camera.xyz)*.01;

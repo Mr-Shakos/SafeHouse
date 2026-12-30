@@ -5827,7 +5827,8 @@ void RenderPass(const SCENE& scene, const PASSVIEW& pv, const RENDEROPTS& native
                 }
 #if defined(_WIN32) && defined(SLY_RUNTIME_BEHAVIOR)
                 if (captureWater && waterPass!=UINT32_MAX)
-                    waterMask.capture(*captureWater, geom, sub, *rec.pmat, pv.matWorldToClip, pv.pos, waterSolid, waterCull);
+                    waterMask.capture(*captureWater, geom, sub, *rec.pmat, pv.matWorldToClip, pv.pos, waterSolid, waterCull,
+                        slyforge::packs::water::Warp::drawn(s_arecgpu[irec].warp, geom.avtx.size(), s_awarpst, s_amatWarp));
 #endif
             }
         }
