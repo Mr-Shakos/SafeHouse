@@ -192,17 +192,23 @@ struct Effect {
     }
     // RenderScene closes capture before the post passes. begin() clears used on every frame.
     bool hasDrawnWater() const { return water::frame.used; }
-    void beginSurfaces(bool allowed,int record=-1) {
+    weather::Lens lens;
+    void beginSurfaces(bool allowed,int record=-1,bool recon=false) {
         weather::frame={};
         if(allowed && program && strength>0 && !warned && !g_fMultiviewPass && running &&
            running->fragment.find("// SlyForge: scene-weather 1")!=std::string::npos) {
             weather::frame.record=record;
+            weather::frame.recon=recon && studio && studio->plan.has("atmosphere") &&
+                running->fragment.find("// SlyForge: lens-weather 0")==std::string::npos;
             weather::frame.strength=std::min(1.f,strength);
         }
+        // draw() may return early when the pack is off or its strength is zero.
+        if(!weather::frame.recon) lens={};
         water::frame.begin(allowed && program && strength>0 && studio &&
                            studio->waterEnabled() && !g_fMultiviewPass,g_gl.renderWidth,g_gl.renderHeight);
     }
     void release(){
+        lens={};
         water::frame={};
         weather::frame={};
         studioMaterial::clear();
@@ -498,6 +504,7 @@ struct Effect {
         const auto view=std::exchange(projection::mainView,{});
         const auto conditions=std::exchange(weather::frame,{});
         conditions.trace();
+        const float lensAge=lens.age(conditions,world,t);
         const auto vp=fixture?fixture->worldToClip:
             studio && scene && view.valid?view.projection:cam.MatWorldToClip(float(w)/h);
         const auto inv=glm::inverse(vp);
@@ -521,6 +528,12 @@ struct Effect {
             lamps[0].y=useCanal && g_gl.msaa>1?1.f:0.f;
             lamps[0].z=conditions.precipitation();
             lamps[0].w=conditions.flash;
+            // Only RGB is used for lamp colours. Reserve the unused W
+            // channels of the first two for the v2 scene-weather pass.
+            lamps[2].w=lensAge;
+            lamps[4].w=lens.visibility();
+            if(conditions.recon && std::getenv("SLYFORGE_WEATHER_TRACE"))
+                std::printf("studio-lens: world=%d age=%.3f coverage=%.3f\n",record,lensAge,lamps[4].w);
             const auto& p=studio->plan;
             const bool indirect=StudioGraph::Features(p).world ||
                 (p.technique!="raster" && p.has("reflection") && p.param("ssrIndirect")>0.f);

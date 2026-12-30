@@ -473,6 +473,11 @@ void main(){
     }
 #endif
     vec3 result=caneProcess(int(canePassData[0].x),vertexUV,original.rgb);
+#ifdef CANE_STUDIO_WEATHER
+    int finalOp=int(canePassData[0].x);
+    if((finalOp==0 || finalOp==95 || finalOp==101) && caneLampData[2].w!=0.)
+        result=caneReconGlass(vertexUV,result);
+#endif
     if(any(isnan(result)) || any(isinf(result))) result=original.rgb;
     fragOutput=vec4(result,original.a);
 #ifdef CANE_STUDIO_AIR

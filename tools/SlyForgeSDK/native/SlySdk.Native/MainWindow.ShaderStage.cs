@@ -208,6 +208,7 @@ public partial class MainWindow
         StageLiveControls.Visibility = playing ? Visibility.Visible : Visibility.Collapsed;
         StageApply.IsEnabled = ShaderSend.IsEnabled;
         StageRevert.IsEnabled = ShaderRestore.IsEnabled;
+        ShowStageLens(v2 && !stageImage);
         StageSun.Visibility = v2 && !stageImage ? Visibility.Visible : Visibility.Collapsed;
         StageStatus.Text = playing ? (shaderError ?? (shaderRejected ? ShaderGameState.Text :
             stagePending ? T("Wijzigingen controleren…","Checking changes…") : ShaderLinkState.Text)) :
@@ -215,6 +216,39 @@ public partial class MainWindow
             v2 ? T("Lichtinstellingen gelden voor dit project. Kies een level om ze te testen.", "Lighting applies to this project. Choose a level to test it.") :
             T("GLSL v1  ·  Kies een v2-project voor zon en water.", "GLSL v1  ·  Choose a v2 project for sun and water controls.");
         StageStatus.ToolTip = StageStatus.Text;
+    }
+
+    private const string LensOff = "// SlyForge: lens-weather 0";
+    private const string WeatherEnabled = "// SlyForge: scene-weather 1";
+
+    private void ShowStageLens(bool visible)
+    {
+        var source = visible && project?.Entries.ContainsKey(GuestShaders.Fragment)==true
+            ? project.ReadText(GuestShaders.Fragment) : "";
+        StageLens.Visibility = source.Contains(WeatherEnabled, StringComparison.Ordinal)
+            ? Visibility.Visible : Visibility.Collapsed;
+        StageLens.IsChecked = !source.Contains(LensOff, StringComparison.Ordinal);
+        StageLens.Content = T("Weer op lens", "Lens weather");
+        StageLens.ToolTip = T(
+            "Open de Binocucom tijdens het spelen. Regen en sneeuw verschijnen op het glas zolang de sfeerbewerking actief is.",
+            "Open the Binocucom in play. Rain and snow appear on the glass while the atmosphere pass is enabled.");
+    }
+
+    private void StageLensClick(object sender, RoutedEventArgs args)
+    {
+        if (project is not { } p || !p.Entries.ContainsKey(GuestShaders.Fragment)) return;
+        var source = p.ReadText(GuestShaders.Fragment);
+        if (!source.Contains(WeatherEnabled, StringComparison.Ordinal)) return;
+        Try(() =>
+        {
+            // Keep the existing document and its line endings for shader undo / redo.
+            var newline = source.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
+            var edit = source.Contains(LensOff, StringComparison.Ordinal)
+                ? source.Replace(LensOff + "\r\n", "").Replace(LensOff + "\n", "").Replace(LensOff, "")
+                : LensOff + newline + source;
+            ChangeShader((GuestShaders.Fragment, edit));
+        });
+        ShowStageLens(true);
     }
 
     private void StageSunPreset(object sender, RoutedEventArgs args)

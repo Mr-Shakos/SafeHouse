@@ -2470,7 +2470,7 @@ void ExpandParticles(const PSYS* pp, const glm::mat4& matModel, const glm::mat4&
                 // Taper streaks along their original velocity, leave alpha,
                 // cutout tests, respawn timing and non-weather particles alone.
                 const bool rain = kind==WeatherKind::rain;
-                if (!fAlphaOne && rgba.a>0.f) {
+                if (!fAlphaOne && rgba.a>0.f && slyforge::packs::weather::inViewport(clip)) {
                     if (rain) ++weather.drops;
                     else ++weather.flakes;
                 }

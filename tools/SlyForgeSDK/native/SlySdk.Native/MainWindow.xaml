@@ -1893,6 +1893,7 @@
                                         <Button x:Name="StageNight" Padding="9,3" Margin="0,2,7,2" Tag="night" Click="StageSunPreset"/>
                                         <Button x:Name="StageSky" Padding="8,3" Margin="0,2,4,2" Tag="atmosphere" Click="OpenStageParameters"/>
                                         <Button x:Name="StageWater" Padding="8,3" Margin="0,2,4,2" Tag="water" Click="OpenStageParameters"/>
+                                        <CheckBox x:Name="StageLens" VerticalAlignment="Center" Margin="6,4,4,4" Visibility="Collapsed" Click="StageLensClick"/>
                                     </WrapPanel>
                                     <ScrollViewer MaxHeight="64" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                                         <TextBlock x:Name="StageStatus" TextWrapping="Wrap" Margin="10,4,10,7" Foreground="#BBD2ED" FontSize="12"/>

@@ -40,6 +40,16 @@ public partial class MainWindow
         Check(ShaderEditing && ShaderStage.IsVisible && !ShaderPreview.IsVisible && !CodeEditor.IsVisible &&
             !ShaderGame.IsPlaying && StageIdle.IsVisible && ShaderExplorerOnly, "Visual first, no mock or automatic launch");
         Check(!StageBrowse.IsVisible && StageWorld.IsVisible && StageShot.IsVisible, "configured camera controls");
+        if (weather)
+        {
+            Check(StageLens.IsVisible && StageLens.IsChecked == true, "lens option");
+            var before = project!.ReadText(GuestShaders.Fragment);
+            StageLens.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+            Check(StageLens.IsChecked == false && project.ReadText(GuestShaders.Fragment).StartsWith(LensOff, StringComparison.Ordinal), "dry lens");
+            StageLens.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+            Check(StageLens.IsChecked == true && project.ReadText(GuestShaders.Fragment)==before, "restore weather source");
+        }
+        else Check(!StageLens.IsVisible, "no lens option without a weather source");
         CaptureValueForm(this,output,"stage-ready.png");
         var levels = StageWorld.Items.Cast<StageLocation>().ToArray();
         Check(levels.Length == game.Worlds.Count(LevelCatalog.Playable), "all playable worlds");

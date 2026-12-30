@@ -1,5 +1,6 @@
 #pragma once
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 
@@ -8,10 +9,22 @@
 // The renderer and the post pass share the calling thread.
 namespace slyforge::packs::weather {
 enum class Kind { dry, rain, snow };
+// Count precipitation only when the submitted quad overlaps the camera
+// frustum. The caller has already rejected corners behind the camera.
+template<class Point>
+bool inViewport(const Point (&quad)[4]) {
+    unsigned outside=15;
+    for (const auto& p:quad) {
+        outside &= (p.x < -p.w ? 1u : p.x > p.w ? 2u : 0u) |
+                   (p.y < -p.w ? 4u : p.y > p.w ? 8u : 0u);
+        if (!outside) return true;
+    }
+    return false;
+}
 struct Frame {
     int record{-1};
     float strength{};
-    bool inSky{}, inParticles{};
+    bool inSky{}, inParticles{}, recon{};
     unsigned drops{}, flakes{};
     float flash{};
 
@@ -40,6 +53,34 @@ struct Frame {
                         record,drops,flakes,flash,precipitation());
     }
 };
+// Time the wet glass from opening the actual recon camera. Keep the last
+// impact briefly through gaps in the submitted spray. A world load, clock
+// rewind, closed view or disabled pack clears the lens immediately.
+struct Lens {
+    unsigned world{};
+    float start{}, last{}, impact{};
+    int kind{};
+    float age(const Frame& f, unsigned serial, float now) {
+        if (!f.recon || f.record<=0 || f.strength<=0.f || !std::isfinite(now)) {
+            *this={};
+            return 0.f;
+        }
+        if (world!=serial || now<last || now-last>1.f) *this={};
+        world=serial;
+        last=now;
+        const int type=f.drops ? 1 : f.flakes ? -1 : 0;
+        if (now-impact>=.65f) kind=0;
+        if (type) {
+            if (kind!=type) start=now;
+            impact=now;
+            kind=type;
+        }
+        return float(kind)*(now-start);
+    }
+    float visibility() const {
+        return kind ? std::clamp((.65f-(last-impact))/.45f,0.f,1.f) : 0.f;
+    }
+};
 inline thread_local Frame frame;
 } // namespace slyforge::packs::weather
 
@@ -48,6 +89,62 @@ inline thread_local Frame frame;
 // after temporal reconstruction and before intensity or HUD composition.
 namespace slyforge::packs {
 inline constexpr auto studioWeather = R"GLSL(
+// Final scene only. The Binocucom frame, prompts and text are drawn later.
+// Radius and fall distance use viewport height so the beads remain round.
+vec3 caneReconGlass(vec2 uv,vec3 src) {
+    float signedTime=caneLampData[2].w;
+    if(signedTime==0.) return src;
+    vec2 aspect=vec2(pixel.y/pixel.x,1.);
+    vec2 p=(uv-.5)*aspect;
+    float radial=length(p);
+    if(radial<.105 || abs(p.y)>.435 || abs(uv.x-.5)>.445) return src;
+    float age=abs(signedTime);
+    bool snow=signedTime<0.;
+    // Independent hit times. Each cell has enough space for its full path.
+    vec2 grid=p*4.;
+    ivec2 cell=ivec2(floor(grid));
+    uint seed=uint(cell.x)*23689u+uint(cell.y)*15731u+701u;
+    vec4 clockSeed=caneAirCorners(seed);
+    float cycle=age/(3.8+2.6*clockSeed.x)+clockSeed.y;
+    vec4 h=caneAirCorners(seed+uint(floor(cycle))*212239u+331u);
+    float life=fract(cycle);
+    if(life>.62 || h.w>.42) return src;
+    float melt=snow ? smoothstep(.08,.38,life) : 1.;
+    float fade=smoothstep(.0,.045,life)*(1.-smoothstep(.38,.62,life));
+    fade*=smoothstep(.0,.45,age)*smoothstep(.105,.175,radial)*caneLampData[4].w;
+    fade*=1.-smoothstep(.37,.435,abs(p.y));
+    fade*=1.-smoothstep(.415,.445,abs(uv.x-.5));
+    float slip=smoothstep(snow?.32:.12,.62,life);
+    float fall=(.12+.32*h.z)*slip*slip;
+    vec2 centre=vec2(.11+.78*h.x,.58+.29*h.y);
+    centre+=vec2(.017*sin(11.*slip)*slip,-fall);
+    vec2 d=(fract(grid)-centre)*.25;
+    float radius=max(1.7*pixel.y,.006+.007*h.z);
+    vec2 n=d/radius;
+    if(abs(n.x)>1.65 || n.y< -2.2 || n.y>2.2) return src;
+    n.y*=1.-.22*slip;
+    float r=length(n);
+    float aa=clamp(pixel.y/radius,.06,.65);
+    float cover=1.-smoothstep(1.-aa,1.+aa,r);
+    if(cover<=0.) return src;
+    vec2 offset=-n*(radius*.62)/aspect;
+    vec2 sampleUV=clamp(uv+offset,pixel*.5,1.-pixel*.5);
+    vec3 refracted=textureLod(caneA,sampleUV,0.).rgb;
+    if(frameData.w<1.)
+        refracted=mix(textureLod(sceneTexture,sampleUV,0.).rgb,refracted,frameData.w);
+    float rim=smoothstep(.53,1.,r);
+    vec2 glint=n-vec2(-.34,.43);
+    float sparkle=exp(-dot(glint,glint)*14.);
+    vec3 light=vec3(.84,.94,1.);
+    vec3 bead=refracted*(.98-.26*rim)+light*(.036+.59*sparkle+.31*rim*max(-n.y,0.));
+    if(snow && melt<1.) {
+        float arms=pow(abs(cos(3.*atan(n.y,n.x+1.e-5)+h.x*8.)),4.);
+        vec3 ice=mix(src,light,.52+.34*arms-.30*r);
+        bead=mix(ice,bead,melt);
+    }
+    return mix(src,clamp(bead,0.,1.),cover*fade*frameData.w);
+}
+
 vec3 canePixelRay(vec2 uv) {
     vec4 inf=clipToWorld*vec4(uv*2.-1.,0.,1.);
     vec3 ray=inf.xyz-camera.xyz*inf.w;

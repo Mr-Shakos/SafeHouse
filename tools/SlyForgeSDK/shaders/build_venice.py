@@ -72,12 +72,14 @@ def encode(data):
 
 
 def weather_pipeline(template):
-    # Keep the stock pass order and leave synthetic rainfall disabled.
+    # Keep sky coverage when a level supplies its own atmosphere, including
+    # Afterglow Worlds. The low sky blend preserves the level's palette.
+    # Synthetic rainfall stays disabled. Rain comes from game particles.
     pipeline = json.loads(template)
     pipeline["params"].update(
         contact=0.82, materialRelief=0.86, materialShadow=0.68, materialWet=0.16,
         aoStrength=0.52, ssrStrength=0.30, ssrReach=1450, waterReflection=0.96,
-        waterFoam=0.16, waterGlints=0.73, airSky=0.23, airFog=0.055, airHaze=0.065,
+        waterFoam=0.16, waterGlints=0.73, airLayer=1, airSky=0.23, airFog=0.055, airHaze=0.065,
         airLamp=0.80, airShafts=0.54, airCorona=0.24, cloudCover=0.14,
         amount=0.29, threshold=0.62, gradeTemperature=0.11, gradeContrast=1.06,
         gradeSaturation=0.96, lensHalation=0.14, gradeSharpen=0.27,
