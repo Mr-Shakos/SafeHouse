@@ -4,6 +4,9 @@ using System.Windows.Media.Media3D;
 
 namespace SlySdk.Native;
 
+internal sealed record LogicVehicleRequest(string Chassis, bool Body, int Turns,
+    IReadOnlyDictionary<string,decimal> Values, string ModelHash);
+
 // A conversion is a new road project. The graph, model on disk and bundled
 // controller stay independent. The preview and the checked-out body share a GLB.
 internal static class LogicVehicle
@@ -32,9 +35,11 @@ internal static class LogicVehicle
         return model;
     }
 
-    internal static Assembly Assemble(bool truck, ModelBuilderDocument? source, bool body, int turns, bool nl)
+    internal static Assembly Assemble(bool truck, ModelBuilderDocument? source, bool body, int turns, bool nl, bool flight = false)
     {
-        var rig = MobilityRig.Design(Road(truck).Kind, truck ? "Truck" : "Car");
+        var rig = flight ? SampleObjectModels.Create("ability", "Jetpack") :
+            MobilityRig.Design(Road(truck).Kind, truck ? "Truck" : "Car");
+        if (flight) body = true;
         if (source != null)
         {
             // Fit the whole model once, keeping the relative positions and proportions
@@ -49,7 +54,7 @@ internal static class LogicVehicle
                 return (part, points, i);
             }).ToArray();
             // The bonnet/roof option keeps the open seat usable even for solid props.
-            var (width, height, length) = (truck, body) switch
+            var (width, height, length) = flight ? (.79,.86,.24) : (truck, body) switch
             {
                 (false, true)  => (1.42, 1.02, 3.26),
                 (false, false) => (1.12, .61, .85),
@@ -57,10 +62,15 @@ internal static class LogicVehicle
                 (true, false)  => (1.48, .85, 1.26)
             };
             // Mount a prop on the actual upper face, including the bonnet's slope.
-            var platform = rig.Parts.Single(p => p.Name == (truck ? "roof" : "nose"));
-            var anchor = body ? (truck ? new Point3D(0, .73, 1.37) : new Point3D(0, .38, 0))
-                : ModelBuilderDocument.Transform(platform, new(0, platform.Vertices.Max(v => v.Y), 0));
-            var rotation = body ? default : platform.Rotation;
+            var anchor = flight ? new Point3D(0,.1,-.068) :
+                truck ? new Point3D(0, .73, 1.37) : new Point3D(0, .38, 0);
+            ModelBuilderPoint rotation = default;
+            if (!body)
+            {
+                var platform = rig.Parts.Single(p => p.Name == (truck ? "roof" : "nose"));
+                anchor = ModelBuilderDocument.Transform(platform, new(0, platform.Vertices.Max(v => v.Y), 0));
+                rotation = platform.Rotation;
+            }
             var basis = Matrix3D.Identity;
             basis.Rotate(ModelBuilderDocument.Orientation(rotation));
             var factor = 1 / Math.Max(bounds.SizeX / width, Math.Max(bounds.SizeY / height, bounds.SizeZ / length));
@@ -87,7 +97,9 @@ internal static class LogicVehicle
                     }).ToArray()
                 });
             }
-            bool Keep(ModelBuilderPart p) => !body || (truck
+            bool Keep(ModelBuilderPart p) => flight
+                ? p.Name is "backplate" or "harness" or "actuator" or "fan_spindle" or "fan_cap"
+                : !body || (truck
                 ? p.Name is not ("cab" or "cab_back" or "front_glass" or "roof")
                 : p.Name is not ("nose" or "rear_deck" or "windscreen" or "sill_left" or "sill_right"));
             rig = rig with { Parts = [.. rig.Parts.Where(Keep), .. custom] };
@@ -101,6 +113,14 @@ internal static class LogicVehicle
     }
 
     private const string Drive = "/vehicles/0/drive/";
+    internal static readonly ModValueForm.Layout Flight = new(1, "ability.json", "Flight",
+    [
+        new("/fuelCapacity","Fuel capacity","Brandstofcapaciteit",Widget:"slider",Min:1,Max:1000,Step:1),
+        new("/fuelPerSecond","Fuel use / sec","Brandstofverbruik / sec",Widget:"slider",Min:.1m,Max:1000,Step:.1m),
+        new("/fuelRecoveryPerSecond","Fuel recovery / sec","Brandstofherstel / sec",Widget:"slider",Min:0,Max:1000,Step:.1m),
+        new("/liftAcceleration","Lift acceleration","Stijgversnelling",Widget:"slider",Min:100,Max:10000,Step:1),
+        new("/maxRiseSpeed","Maximum rise speed","Maximale stijgsnelheid",Widget:"slider",Min:50,Max:3000,Step:1)
+    ], "Vlucht");
     internal static readonly ModValueForm.Layout Tuning = new(1, Config, "Handling",
     [
         Setting("speedKmh", "Top speed (km/h)", "Topsnelheid (km/u)", 1, 180),
@@ -119,17 +139,29 @@ internal static class LogicVehicle
         new(Drive + key, en, nl, Widget: "slider", Min: min, Max: max, Step: min == .1m ? .1m : 1);
 
     internal static ProjectArchive Project(Assembly design, bool truck, string name, string author,
-        IReadOnlyDictionary<string, decimal> values)
+        IReadOnlyDictionary<string, decimal> values, bool flight = false)
     {
         // Keep the ID independent even if the user gives two projects the same name.
-        var project = ObjectSamples.Create(Road(truck) with { Title = "Vehicle" }, name, author,
-            "vehicle-" + Guid.NewGuid().ToString("N"));
+        var spec = flight ? ObjectSamples.All.Single(s=>s.Ability) : Road(truck);
+        var project = ObjectSamples.Create(spec with { Title = flight ? "Jetpack" : "Vehicle" }, name, author,
+            (flight ? "jetpack-" : "vehicle-") + Guid.NewGuid().ToString("N"));
         var path = ObjectSamples.Model(project);
         // Refresh validates the rig, rewrites the mount array and binds node_actuator.
         ObjectSamples.Refresh(project, path, design.Glb);
         project.Entries[path] = design.Glb;
-        project.Entries[Draft] = (design.Model with
+        project.Entries[flight ? "data/ModelBuilder/attachment.json" : Draft] = (design.Model with
             { Name = name, ArtifactSha256 = GuestWorkspace.Hash(design.Glb) }).Encode();
+        if (flight)
+        {
+            var target = GuestBehavior.Assets(GuestBehavior.Kind(project),project.Manifest["id"]!.ToString(),true)[0];
+            var layout = Flight with { Target = target };
+            var ability = ModValueForm.ReadObject(project.ReadText(target));
+            foreach (var field in layout.Fields) ability[field.Path[1..]] = (double)values[field.Path];
+            _ = ModValueForm.Bind(layout, ability).ToArray();
+            project.SetText(target,ModValueForm.Serialize(ability));
+            project.SetText(ModValueForm.SourcePath(target),ModValueForm.Serialize(layout));
+            return project;
+        }
         var config = ModValueForm.ReadObject(project.ReadText(Config));
         var vehicle = config["vehicles"]![0]!;
         vehicle["health"]!["hardImpactsOnly"] = true;

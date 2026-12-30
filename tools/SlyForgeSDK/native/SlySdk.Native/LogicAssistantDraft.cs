@@ -7,7 +7,7 @@ namespace SlySdk.Native;
 
 // Operate on a private copy. Incomplete links are legal while building a graph,
 // but the reviewed sequence must pass the editor's full checks before use.
-internal sealed class LogicAssistantDraft(LogicDocument document, bool dutch, bool hudOnly = false)
+internal sealed partial class LogicAssistantDraft(LogicDocument document, bool dutch, bool hudOnly = false)
 {
     internal LogicDocument Document { get; } = document;
     internal string Operation { get; private set; } = "";
@@ -55,6 +55,7 @@ internal sealed class LogicAssistantDraft(LogicDocument document, bool dutch, bo
 
     internal void Apply(JsonElement action)
     {
+        if (Vehicle != null) throw Invalid("logic.vehicle must be last");
         if (action.ValueKind != JsonValueKind.Object) throw Invalid("action");
         step = action;
         Operation = Text("op");
@@ -70,6 +71,8 @@ internal sealed class LogicAssistantDraft(LogicDocument document, bool dutch, bo
                     throw Invalid("version");
                 break;
             case "logic.object": Place(); break;
+            case "logic.model": Model(); break;
+            case "logic.vehicle": VehicleReview(); break;
             case "logic.node": Node(); break;
             case "logic.connect": Wire(true); break;
             case "logic.disconnect": Wire(false); break;
@@ -117,6 +120,11 @@ internal sealed class LogicAssistantDraft(LogicDocument document, bool dutch, bo
             Document.Objects.Add(obj);
         }
         else if (Has("shape") || Has("copy")) throw Invalid("duplicate id");
+        Transform(obj);
+    }
+
+    private void Transform(LogicObject obj)
+    {
         if (Has("name")) obj.Name = Text("name", 38);
         if (Has("x")) obj.X = Number("x", -5000, 5000);
         if (Has("y")) obj.Y = Number("y", -5000, 5000);

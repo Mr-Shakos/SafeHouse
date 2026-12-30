@@ -39,8 +39,9 @@ internal sealed partial class StudioAiCanvas : Grid, IDisposable
             {
                 "level.generate" or "level.paint" or "level.spawn" or "level.npc" or
                 "level.route" or "level.environment" => LevelPage(snapshot, operation),
-                "model.create" or "scene.transform" or "scene.place" or
-                "scene.duplicate" => MeshPage(snapshot, operation == "model.create"),
+                "model.create" or "model.variant" or "scene.transform" or "scene.place" or
+                "scene.duplicate" => MeshPage(snapshot, operation is "model.create" or "model.variant"),
+                "hud.menu" or "hud.add" or "hud.edit" or "hud.remove" => HudPage(snapshot),
                 "shader.look" or "shader.pipeline" or "shader.point" or
                 "shader.removePoint" => ShaderPage(snapshot, operation),
                 _ => null

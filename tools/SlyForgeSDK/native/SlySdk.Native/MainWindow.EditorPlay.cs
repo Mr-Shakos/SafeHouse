@@ -119,6 +119,7 @@ public partial class MainWindow
         }
         catch (InvalidOperationException ex) when (ex.Message == unsupported)
         {
+            if (host == ShaderGame) throw new InvalidOperationException(PipelinePlaytestWarning);
             LogBuild(T("Deze oudere SafeHouse-versie opent een apart speelvenster. Je editor blijft open.",
                        "This earlier SafeHouse build opens a separate play window. Your editor stays open."), OutputLevel.Warning);
             return false;

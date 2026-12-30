@@ -15,6 +15,7 @@
 #if defined(_WIN32) && defined(SLY_RUNTIME_BEHAVIOR)
 #include "shader_studio_projection.h"
 #include "shader_water_mask.h"
+#include "shader_studio_weather.h"
 #endif
 #include "shader_menu.h"
 void slyforge::packs::configureMaterials(const std::filesystem::path& pack) { materials.configure(pack); }
@@ -5195,7 +5196,13 @@ void RenderPass(const SCENE& scene, const PASSVIEW& pv, const RENDEROPTS& native
     if (fFadeSkyOpen)
     {
         g_fFadeSkyPass = true;
+#if defined(_WIN32) && defined(SLY_RUNTIME_BEHAVIOR)
+        slyforge::packs::weather::frame.inSky = !pv.pstereo;
+#endif
         s_cFadeSky = CFadesSky3(s_argbaFadeSky, 8);
+#if defined(_WIN32) && defined(SLY_RUNTIME_BEHAVIOR)
+        slyforge::packs::weather::frame.inSky = false;
+#endif
         fFadeSkyOpen = s_cFadeSky > 0;
 #ifdef SLY_RUNTIME_BEHAVIOR
         fFadeSkyOpen |= slyforge::commands::environmentApi::hasSky();
@@ -5698,8 +5705,10 @@ void RenderPass(const SCENE& scene, const PASSVIEW& pv, const RENDEROPTS& native
                 }
 #if defined(_WIN32)
                 auto& waterMask = slyforge::packs::water::frame;
-                bool captureWater = waterMask.active && pv.irtgt < 0 && !pv.fForeground && !pv.pstereo &&
-                    rec.kind > 1 && !rec.pamatBone && rec.pmat && rec.alpha > 0.f && waterMask.matches(sub.pshd);
+                const auto* captureWater = waterMask.active && pv.irtgt < 0 && !pv.fForeground && !pv.pstereo &&
+                    rec.kind > 1 && !rec.pamatBone && rec.pmat && rec.alpha > 0.f ? waterMask.find(sub.pshd) : nullptr;
+                uint32_t waterPass=UINT32_MAX;
+                bool waterSolid=true, waterCull=false;
 #endif
                 const auto originalId=base.idraw;
 #endif
@@ -5760,12 +5769,19 @@ void RenderPass(const SCENE& scene, const PASSVIEW& pv, const RENDEROPTS& native
                     base.istate = fFbaPass && (rec.kind == 4 || rec.kind == 6) ? IstateFba(istate) : istate;
                     base.order = pc.order;
 #if defined(_WIN32) && defined(SLY_RUNTIME_BEHAVIOR)
-                    // Draw and coverage share the same LOD, template and transform.
-                    // A second CLUT or blend pass must not emit duplicate triangles.
+                    // EmitPass splits an alpha test into passing and failing
+                    // draws. FB_ONLY and RGB_ONLY still colour the background
+                    // without writing depth. Aggregate surviving subdraws of
+                    // the first colour pass only, ignoring later CLUT layers.
                     if (captureWater && (s_astate[base.istate].colorMask & 1)) {
-                        waterMask.capture(geom, sub, *rec.pmat, pv.matWorldToClip, pv.pos,
-                                          s_astate[base.istate].depthMask != 0, s_astate[base.istate].fCull != 0);
-                        captureWater = false;
+                        const uint32_t pass=pc.order/4;
+                        if (waterPass==UINT32_MAX) {
+                            waterPass=pass;
+                            waterCull=s_astate[base.istate].fCull!=0;
+                            waterSolid=s_astate[base.istate].depthMask!=0;
+                        } else if (pass==waterPass && captureWater->flow!=slyforge::packs::water::Flow::Flat) {
+                            waterSolid=waterSolid && s_astate[base.istate].depthMask!=0;
+                        }
                     }
 #endif
                     // (bindless / arrays: each pass draw its own draw entry, for its texture handle or layer: s_atexh)
@@ -5809,6 +5825,10 @@ void RenderPass(const SCENE& scene, const PASSVIEW& pv, const RENDEROPTS& native
                     }
 #endif
                 }
+#if defined(_WIN32) && defined(SLY_RUNTIME_BEHAVIOR)
+                if (captureWater && waterPass!=UINT32_MAX)
+                    waterMask.capture(*captureWater, geom, sub, *rec.pmat, pv.matWorldToClip, pv.pos, waterSolid, waterCull);
+#endif
             }
         }
         else if (geom.meshk == MESHK_Indexed && opts.fShadows && geom.pgl->cindex > 0 && !geom.asubfx.empty() && geom.asubfx[0].pshd)
@@ -6959,6 +6979,8 @@ void RenderPass(const SCENE& scene, const PASSVIEW& pv, const RENDEROPTS& native
         }
         case CMDK_Particles:
 #if defined(_WIN32) && defined(SLY_RUNTIME_BEHAVIOR)
+            slyforge::packs::weather::frame.inParticles = pv.irtgt<0 && !pv.fForeground && !pv.pstereo &&
+                !g_fMultiviewPass && !g_fDrawUniform && !g_fBlend1;
             if (opts.fMeshes && skyCoverage.particles && skyView.sky.stars && skyView.sky.layers && skyView.sky.copied &&
                 g_gl.msaa<=1 && pv.irtgt<0 && !pv.fForeground && !pv.pstereo &&
                 !g_fMultiviewPass && !g_fDrawUniform && !g_fBlend1)
@@ -6967,6 +6989,9 @@ void RenderPass(const SCENE& scene, const PASSVIEW& pv, const RENDEROPTS& native
 #endif
             if (opts.fMeshes) DrawParticles(matWorldToClip, cam.pos, aspect, nullptr, nullptr, true);
             else glDisable(GL_STENCIL_TEST);
+#if defined(_WIN32) && defined(SLY_RUNTIME_BEHAVIOR)
+            slyforge::packs::weather::frame.inParticles = false;
+#endif
             otherProgram();
             sc.Invalidate();
             ++g_renderstats.cbatch;

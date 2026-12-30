@@ -8,6 +8,10 @@
 #include "emitter.h"
 #ifdef SLY_RUNTIME_BEHAVIOR
 #include "runtime/environment_api_draw.h"
+#if defined(_WIN32)
+#include "shader_studio_weather.h"
+#include "regionids.h"
+#endif
 #endif
 #include "pe.h"
 #include "game/sly3.h"
@@ -2346,6 +2350,14 @@ void ExpandParticles(const PSYS* pp, const glm::mat4& matModel, const glm::mat4&
                      float uAlpha = 1.0f, bool fAlphaOne = false)
 {
     const float t = g_clock.t;
+#if defined(_WIN32) && defined(SLY_RUNTIME_BEHAVIOR)
+    using WeatherKind = slyforge::packs::weather::Kind;
+    auto& weather = slyforge::packs::weather::frame;
+    WeatherKind kind = WeatherKind::dry;
+    if (weather.strength>0.f && weather.inParticles && pp->fPe && pp->cameraBox &&
+        pp->pshd && !pp->pshd->atex.empty())
+        kind = weather.identify(sly3::OidToUsa(pp->pshd->id),sly3::OidToUsa(pp->pshd->atex.front().oid),pp->kDraw);
+#endif
     const glm::vec4 forward(matWorldToClip[0][3], matWorldToClip[1][3], matWorldToClip[2][3], 0.0f);
     // the projection's x / y scales (CM +0x100 / +0x114): the clip offsets of a unit corner (the clip matrix's x / y
     // rows are the view's axes times them)
@@ -2362,7 +2374,17 @@ void ExpandParticles(const PSYS* pp, const glm::mat4& matModel, const glm::mat4&
             std::memcpy(&uTex, &x.y, 4);
             const float age = t - pc.w;
             static const float s_rDbg = std::getenv("SLY2_PARTSCALE") ? float(std::atof(std::getenv("SLY2_PARTSCALE"))) : 1.0f;
-            const float scale = Curve(pp->clqScale, age) * s_rDbg;
+            float scale = Curve(pp->clqScale, age) * s_rDbg;
+#if defined(_WIN32) && defined(SLY_RUNTIME_BEHAVIOR)
+            // Stable per-particle size variation, independent of the order
+            // of rendering, the simulation RNG and any sky replay.
+            if (kind!=WeatherKind::dry) {
+                float phase = pc.w*17.71f + float(uTex & 15u)*.67f;
+                float variation = std::sin(phase);
+                float factor = kind==WeatherKind::rain ? -.26f + .12f*variation : .09f + .25f*variation;
+                scale *= 1.f + weather.strength*factor;
+            }
+#endif
             if ([] { static const bool f = std::getenv("SLY2_PARTDBG") != nullptr; return f; }() && i == 0)
                 std::printf("psys shd 0x%X age %.2f scale %.1f alpha %.2f color n %zu rgba0 %d %d %d %d tex %zu add %d kdraw %d at %.0f %.0f %.0f\n",
                             pp->pshd ? pp->pshd->id : 0, age, scale, Unit(Curve(pp->clqAlpha, age)), pp->argba.size(), pp->argba[0][0],
@@ -2386,6 +2408,9 @@ void ExpandParticles(const PSYS* pp, const glm::mat4& matModel, const glm::mat4&
             if (pp->kDraw == 1)
             {
                 glm::vec3 motion = glm::mat3(matModel) * glm::vec3(vd) * (pp->gFlying * g_clock.dt40);
+#if defined(_WIN32) && defined(SLY_RUNTIME_BEHAVIOR)
+                if (kind==WeatherKind::rain) motion *= 1.f + .18f*weather.strength;
+#endif
                 const float diameter = scale + scale;
                 const float l2 = glm::dot(motion, motion);
                 if (l2 * l2 - diameter * diameter < 0.0f) motion = NormalizeOr(motion, glm::vec3(0.0f)) * diameter;
@@ -2439,6 +2464,27 @@ void ExpandParticles(const PSYS* pp, const glm::mat4& matModel, const glm::mat4&
             // the strip's corners (0, 1, 2, 3) with STQ (0, 1) (1, 1) (0, 0) (1, 0) -> two triangles
             static const glm::vec2 s_auv[4] = {{0, 1}, {1, 1}, {0, 0}, {1, 0}};
             static const int s_ai[6] = {0, 1, 2, 2, 1, 3};
+#if defined(_WIN32) && defined(SLY_RUNTIME_BEHAVIOR)
+            if (kind != WeatherKind::dry) {
+                // Both the depth pass and colour pass use identical corners.
+                // Taper streaks along their original velocity, leave alpha,
+                // cutout tests, respawn timing and non-weather particles alone.
+                const bool rain = kind==WeatherKind::rain;
+                if (!fAlphaOne && rgba.a>0.f) {
+                    if (rain) ++weather.drops;
+                    else ++weather.flakes;
+                }
+                const float k=weather.strength;
+                const float pulse = rain ? .28f*weather.flash : .11f*std::sin(age*4.f + pc.w);
+                const glm::vec3 gain = rain ? glm::vec3(.99f,1.15f,1.29f) : glm::vec3(.97f,1.04f,1.13f);
+                const glm::vec3 light = glm::mix(glm::vec3(1.f),gain*(1.f+pulse),k);
+                for (int j : s_ai) {
+                    const float taper=rain ? 1.f+k*(j<2 ? .37f : -.44f) : 1.f;
+                    auto rgb=glm::min(glm::vec3(255.f),glm::vec3(rgba)*light*taper);
+                    av.push_back({clip[j],s_auv[j],float(layer),0.0f,glm::vec4(rgb,rgba.a)});
+                }
+            } else
+#endif
             for (int k : s_ai) av.push_back({clip[k], s_auv[k], float(layer), 0.0f, rgba});
             ++g_particlestats.cdrawn;
         }

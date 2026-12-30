@@ -192,12 +192,19 @@ struct Effect {
     }
     // RenderScene closes capture before the post passes. begin() clears used on every frame.
     bool hasDrawnWater() const { return water::frame.used; }
-    void beginSurfaces(bool allowed) {
+    void beginSurfaces(bool allowed,int record=-1) {
+        weather::frame={};
+        if(allowed && program && strength>0 && !warned && !g_fMultiviewPass && running &&
+           running->fragment.find("// SlyForge: scene-weather 1")!=std::string::npos) {
+            weather::frame.record=record;
+            weather::frame.strength=std::min(1.f,strength);
+        }
         water::frame.begin(allowed && program && strength>0 && studio &&
                            studio->waterEnabled() && !g_fMultiviewPass,g_gl.renderWidth,g_gl.renderHeight);
     }
     void release(){
         water::frame={};
+        weather::frame={};
         studioMaterial::clear();
         projection::mainView={};
         if(program) glDeleteProgram(program);
@@ -489,6 +496,8 @@ struct Effect {
         int w=g_gl.renderWidth,h=g_gl.renderHeight;
         if(!program || w<=0 || h<=0 || strength<=0 || !glBindSampler || !glBlitFramebuffer) return;
         const auto view=std::exchange(projection::mainView,{});
+        const auto conditions=std::exchange(weather::frame,{});
+        conditions.trace();
         const auto vp=fixture?fixture->worldToClip:
             studio && scene && view.valid?view.projection:cam.MatWorldToClip(float(w)/h);
         const auto inv=glm::inverse(vp);
@@ -510,6 +519,8 @@ struct Effect {
         if(studio) {
             auto lamps=postLamps(WorldLights(),cam.pos);
             lamps[0].y=useCanal && g_gl.msaa>1?1.f:0.f;
+            lamps[0].z=conditions.precipitation();
+            lamps[0].w=conditions.flash;
             const auto& p=studio->plan;
             const bool indirect=StudioGraph::Features(p).world ||
                 (p.technique!="raster" && p.has("reflection") && p.param("ssrIndirect")>0.f);
@@ -545,6 +556,8 @@ struct Effect {
         if(lampLocation >= 0) {
             auto lamps = postLamps(WorldLights(), cam.pos);
             lamps[0].y=useCanal && g_gl.msaa>1?1.f:0.f;
+            lamps[0].z=conditions.precipitation();
+            lamps[0].w=conditions.flash;
             glUniform4fv(lampLocation, GLsizei(lamps.size()), &lamps[0].x);
         }
         glViewport(0,0,w,h);

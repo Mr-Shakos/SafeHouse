@@ -64,7 +64,7 @@ public partial class MainWindow
         RegexOptions.NonBacktracking);
     private static string ShaderCodeOnly(string text) => ShaderComments.Replace(text, m => new string(' ', m.Length));
 
-    private (string Path, string Text)[] PrepareShaderModule(ProjectArchive p, StudioModule module, out string call)
+    private (string Path, string Text)[] PrepareShaderModule(ProjectArchive p, StudioModule module, out string call, bool atOutput=false)
     {
         if (!HasPipeline(p)) throw new InvalidDataException(T("Open eerst een v2-project.", "Open a v2 project first."));
         var pipe = GuestShaderPipeline.Parse(p.ReadText(GuestShaders.Pipeline));
@@ -88,7 +88,9 @@ public partial class MainWindow
         var uv = fn.Groups["uv"].Value;
         var newline = code.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : code.Contains('\r') ? "\r" : "\n";
         call = $"{rgb} = {module.Function}({rgb}, {uv});";
-        var edited = $"#include \"{module.Key}\"" + newline + code.Insert(fn.Index + fn.Length, newline + "    " + call + newline);
+        var edited = $"#include \"{module.Key}\"" + newline + (atOutput
+            ? WrapShaderOutput(code, fn, module.Function, uv)
+            : code.Insert(fn.Index + fn.Length, newline + "    " + call + newline));
         pipe["libraries"] ??= new JsonObject();
         pipe["libraries"]!.AsObject().Add(module.Key, module.Source);
         (string Path, string Text)[] changes =

@@ -58,6 +58,13 @@ public partial class MainWindow
 
     private void AddExplorerActions(ContextMenu menu, TreeViewItem node)
     {
+        if (ShaderExplorerOnly)
+        {
+            if (node.Tag is ShaderExplorerItem)
+                AddExplorerAction(menu, T("Openen","Open"), "DocumentIcon", () => NavigateExplorer(node));
+            AddShaderExplorerMenu(menu);
+            return;
+        }
         if (node.Tag is SafeHouseInstallations.World world)
         {
             AddWorldExplorerActions(menu, world);
@@ -174,6 +181,14 @@ public partial class MainWindow
 
     private void AddExplorerFileActions(ContextMenu menu, string path, bool source)
     {
+        if (ShaderExplorerOnly && GuestShaders.Source(path))
+        {
+            AddExplorerAction(menu, T("Open in editor", "Open in editor"), "CodeIcon", () => ShowShaderExplorerSource(path));
+            AddExplorerAction(menu, PinText(path), "ExplorerPinIcon", () => ToggleExplorerPin(path));
+            AddExplorerAction(menu, T("Kopieer relatief pad", "Copy relative path"), "CopyIcon", () => Clipboard.SetText(path));
+            AddShaderExplorerMenu(menu);
+            return;
+        }
         if (source)
         {
             AddExplorerAction(menu, T("Open in editor", "Open in editor"), "CodeIcon", () => OpenText(path));

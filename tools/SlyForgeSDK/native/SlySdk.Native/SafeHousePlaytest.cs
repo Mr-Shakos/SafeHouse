@@ -198,8 +198,12 @@ internal static class SafeHousePlaytest
         start.ArgumentList.Add(argument);
         if (value is not null) start.ArgumentList.Add(value);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
-        timeout.CancelAfter(TimeSpan.FromSeconds(8));
         using var process = Process.Start(start) ?? throw new InvalidOperationException(unavailable);
+        // Cold starts of the bundled player on an external drive can outlast the normal probe.
+        bool bundled = string.Equals(executable, SafeHouseInstallations.GuestRuntimePath, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(executable, SafeHouseInstallations.BundledRuntimePath, StringComparison.OrdinalIgnoreCase);
+        int seconds = bundled ? 30 : 8;
+        timeout.CancelAfter(TimeSpan.FromSeconds(seconds));
         var output = ReadOutput(process.StandardOutput);
         var errors = ReadOutput(process.StandardError);
         try { await process.WaitForExitAsync(timeout.Token).ConfigureAwait(false); }
@@ -209,7 +213,7 @@ internal static class SafeHousePlaytest
             catch (InvalidOperationException) { }
             await process.WaitForExitAsync().ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
-            throw new InvalidOperationException(unavailable);
+            throw new InvalidOperationException($"SafeHouse · {argument} · timeout ({seconds} s)");
         }
         await Task.WhenAll(output, errors).ConfigureAwait(false);
         if (process.ExitCode != 0 || !output.Result.Contains(version, StringComparer.Ordinal) ||

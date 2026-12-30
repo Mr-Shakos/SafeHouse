@@ -7,7 +7,7 @@ namespace SlySdk.Native;
 
 // The creator picks the target locally. Neither a prompt nor an MCP client
 // can choose a filesystem path, change the target or invoke a release action.
-internal enum AiTarget { Current, Level, Shader, Model, Studio }
+internal enum AiTarget { Current, Level, Shader, Model, Studio, Hud }
 
 public partial class MainWindow
 {
@@ -50,6 +50,7 @@ public partial class MainWindow
     private ProjectArchive AiStarter(AiTarget target)
     {
         string name=T("Mijn project","My project");
+        if (target==AiTarget.Hud) return AiHudStarter(name);
         if (target==AiTarget.Shader)
             return CreateShaderProject(name,"Creator",ShaderSample(StudioLookTitle)!=null
                 ? QuickVariant.StudioV2 : QuickVariant.Look);
@@ -91,6 +92,7 @@ public partial class MainWindow
         Open(file);
         if (!SameProject(projectPath,file)) throw AiStale();
         if (target==AiTarget.Shader) OpenShaderWorkspace();
+        else if(target==AiTarget.Hud) Show("scripts");
         else Show(target==AiTarget.Model ? "scene" : "worlds");
     }
 
@@ -113,7 +115,7 @@ public partial class MainWindow
         ProjectDisk.CheckDestination(file);
         var copy=proposal.Snapshot();
         copy.Manifest["name"]=Path.GetFileNameWithoutExtension(file);
-        if (target==AiTarget.Shader) { GuestWorkspace.CreateRecovered(copy,file); return; }
+        if (target is AiTarget.Shader or AiTarget.Hud) { GuestWorkspace.CreateRecovered(copy,file); return; }
         if (target==AiTarget.Level)
             LevelDesign.Read(copy.Entries[LevelDesign.Entry],settings.Language!="en",playable:true);
         else if (target==AiTarget.Model) _=ReadProjectScene(copy);

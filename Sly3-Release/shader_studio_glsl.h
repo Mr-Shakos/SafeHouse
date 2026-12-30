@@ -199,6 +199,31 @@ enum class Operation : int {
     Indirect=34, Smooth=35, WorldSum=36
 };
 inline constexpr auto studioOperations = R"GLSL(
+#ifdef CANE_STUDIO_IMAGES
+vec4 caneSurfaceData(vec2 uv) {
+    // Accept only native sky samples that survived scene drawing. Test
+    // water once per screen pixel, even for complex user functions.
+    float sky=0.,water=0.;
+    vec3 point=vec3(0.);
+    bool stream=false;
+    if(canePassData[102].z>.5)
+        sky=texelFetch(caneA,ivec2(gl_FragCoord.xy),0).r;
+#ifdef CANE_STUDIO_WATER_LAYERS
+    if(canePassData[102].w>.5 && sky<.5) {
+        if(canePassData[103].x>.5) water=caneDrawnPoint(uv,point,stream);
+        else {
+            water=caneLayerMask(uv,-1);
+            if(water>0.) point=sfWorld(uv);
+        }
+    }
+#endif
+    // RG coverage, B projection selector. A holds the level for planar
+    // water or camera distance for streams (a height is ambiguous there).
+    if(!(water>0.) || any(isnan(point)) || any(isinf(point))) return vec4(sky,0.,0.,0.);
+    float value=stream ? length(point-camera.xyz) : point.z;
+    return vec4(sky,water,stream?1.:0.,clamp(value,-65000.,65000.));
+}
+#endif
 vec3 caneProcess(int op,vec2 uv,vec3 initial){
     vec4 tuning=canePassData[1];
     if(op==0) return mix(initial,clamp(texture(caneA,uv).rgb,0.,1.),frameData.w);
@@ -209,26 +234,6 @@ vec3 caneProcess(int op,vec2 uv,vec3 initial){
     if(op==97) return caneCoverage(uv);
 #endif
     if(op==17) return texture(caneA,uv).rgb;
-#ifdef CANE_STUDIO_IMAGES
-    if(op==109) {
-        // Accept only native sky samples that survived scene drawing. Test
-        // water once per screen pixel, even for complex user functions.
-        float sky=0.,water=0.;
-        vec3 point=vec3(0.);
-        if(canePassData[102].z>.5)
-            sky=texelFetch(caneA,ivec2(gl_FragCoord.xy),0).r;
-#ifdef CANE_STUDIO_WATER_LAYERS
-        if(canePassData[102].w>.5 && sky<.5) {
-            if(canePassData[103].x>.5) water=caneDrawnPoint(uv,point);
-            else {
-                water=caneLayerMask(uv,-1);
-                if(water>0.) point=sfWorld(uv);
-            }
-        }
-#endif
-        return vec3(sky,water,water>0.?clamp(point.z,-65000.,65000.):0.);
-    }
-#endif
     if(op==19) {
         uint z=uint(round(clamp(sfDepth(uv),0.,1.)*16777215.));
         return vec3(uvec3(z,z>>8u,z>>16u)&uvec3(255u))/255.;
@@ -461,12 +466,15 @@ void main(){
         return;
     }
 #endif
+#ifdef CANE_STUDIO_IMAGES
+    if(int(canePassData[0].x)==109) {
+        fragOutput=caneSurfaceData(vertexUV);
+        return;
+    }
+#endif
     vec3 result=caneProcess(int(canePassData[0].x),vertexUV,original.rgb);
     if(any(isnan(result)) || any(isinf(result))) result=original.rgb;
     fragOutput=vec4(result,original.a);
-#ifdef CANE_STUDIO_IMAGES
-    if(int(canePassData[0].x)==109) fragOutput=vec4(result.rg,0.,result.b);
-#endif
 #ifdef CANE_STUDIO_AIR
     if(int(canePassData[0].x)==91 && canePassData[100].z>.5)
         fragOutput.a=texelFetch(caneA,ivec2(gl_FragCoord.xy),0).a;

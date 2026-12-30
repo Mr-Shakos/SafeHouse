@@ -11,7 +11,7 @@ namespace SlySdk.Native;
 public partial class MainWindow
 {
     private enum ShaderView { Split, Code, Preview }
-    private ShaderView shaderView;
+    private ShaderView shaderView = ShaderView.Preview;
     private double shaderRatio = .49;
     private bool shaderSplit;
     private string? shaderLanguage;
@@ -27,7 +27,8 @@ public partial class MainWindow
         shaderLanguage = null;
         shaderError = null;
         shaderPassed = false;
-        shaderView = ShaderView.Split;
+        shaderView = ShaderView.Preview;
+        ResetShaderStage();
         shaderDrag = null;
         ResetShaderTest();
     }
@@ -36,6 +37,7 @@ public partial class MainWindow
     {
         visible &= IsGuestProject;
         ShaderBar.Visibility = ShaderSize.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        // Reserve a stable gutter while the translated pass labels reflow.
         ShaderInspector.Visibility = visible && IsGuestProject ? Visibility.Visible : Visibility.Collapsed;
         ScriptToolbar.Visibility = visible ? Visibility.Collapsed : Visibility.Visible;
         if (current == "scripts") InspectorHeading.Text = visible ? "Shader Studio" : T("Symboolbrowser", "Symbol Browser");
@@ -108,7 +110,12 @@ public partial class MainWindow
         if (ShaderSurface.ActualHeight <= 0) return;
         priorShaderConsoleLimit ??= console.MaxHeight;
         var available = ShaderSurface.ActualHeight + console.ActualHeight;
-        console.MaxHeight = Math.Min(priorShaderConsoleLimit.Value, Math.Max(82, Math.Floor(available - 282)));
+        var limitForPreview = Math.Min(priorShaderConsoleLimit.Value, Math.Max(82, Math.Floor(available - 282)));
+        // At fractional DPI the two rounded grid rows can give back different
+        // totals on consecutive passes. Don't resize the console in response
+        // to its own rounding. Real splitter/window changes still accumulate.
+        if (Math.Abs(console.MaxHeight - limitForPreview) > 3)
+            console.MaxHeight = limitForPreview;
     }
 
     private void SwitchShaderView(object sender, RoutedEventArgs e)
@@ -137,7 +144,7 @@ public partial class MainWindow
     {
         LimitShaderConsole(visible && ShaderSurface.IsVisible);
         bool split = visible && shaderView == ShaderView.Split && ShaderSurface.ActualWidth >= 700;
-        bool preview = visible && (split || shaderView == ShaderView.Preview);
+        bool preview = visible && (split || shaderView == ShaderView.Preview || (stageLaunch && shaderView == ShaderView.Split));
         bool code = !preview || split;
         if (shaderSplit && !split && ShaderSourceColumn.ActualWidth + ShaderPreviewColumn.ActualWidth > 0)
             shaderRatio = Math.Clamp(ShaderSourceColumn.ActualWidth /
@@ -152,7 +159,7 @@ public partial class MainWindow
         }
         shaderSplit = split;
         ShaderSplitter.Visibility = split ? Visibility.Visible : Visibility.Collapsed;
-        ShaderPreview.Visibility = preview ? Visibility.Visible : Visibility.Collapsed;
+        ShaderStage.Visibility = preview ? Visibility.Visible : Visibility.Collapsed;
         if (visible) CodeEditor.Visibility = code ? Visibility.Visible : Visibility.Collapsed;
         ShaderSplitButton.Visibility = visible && ShaderSurface.ActualWidth >= 700 ?
             Visibility.Visible : Visibility.Collapsed;
@@ -194,7 +201,7 @@ public partial class MainWindow
         if (Keyboard.Modifiers != ModifierKeys.Control) return false;
         if (e.Key == Key.Enter && !ShaderInspector.IsKeyboardFocusWithin) CheckShaderClick(this, e);
         else if (e.Key is Key.Z or Key.Y && Keyboard.FocusedElement is not TextBoxBase &&
-                 (ShaderInspector.IsKeyboardFocusWithin || ShaderBar.IsKeyboardFocusWithin || ShaderPreview.IsKeyboardFocusWithin))
+                 (ShaderInspector.IsKeyboardFocusWithin || ShaderBar.IsKeyboardFocusWithin || ShaderStage.IsKeyboardFocusWithin))
             UndoShader(e.Key == Key.Z ? ShaderUndo : ShaderRedo, e);
         else return false;
         return e.Handled = true;
@@ -277,6 +284,7 @@ public partial class MainWindow
         var list = new [] {
             "sfSample(uv)   ·   RGB", "sfDepth(uv)   ·   " + T("Diepte", "Scene depth"),
             "sfWorld(uv)   ·   XYZ", "pixel   ·   " + T("UV per pixel", "UV per pixel"),
+            "sfSceneWeather()   ·   " + T("Neerslag en flits", "Precipitation and flash"),
             "time   ·   " + T("Seconden", "Seconds"), "sfLampCount()   ·   0–8",
             "sfLampPos(i)   ·   XYZ + " + T("straal", "radius"), "sfLampColor(i)   ·   RGB",
             "for (int i = 0; i < 4; ++i) { … }   ·   1–8"

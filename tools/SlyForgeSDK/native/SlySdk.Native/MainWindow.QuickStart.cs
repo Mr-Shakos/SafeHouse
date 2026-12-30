@@ -1,4 +1,6 @@
 using System.IO;
+using System.Windows;
+using AtmosphereStore = SlySdk.Native.SafeHouseNativeWorldProject;
 
 namespace SlySdk.Native;
 
@@ -51,22 +53,22 @@ public partial class MainWindow
         if (picker.Goal == QuickGoal.World) EditDesignedLevel();
         if (picker.Goal == QuickGoal.Hud) OpenHudDesigner();
         if (picker.Goal == QuickGoal.Blank) Show("overview");
-        if (picker.Goal == QuickGoal.Shader) OpenShaderWorkspace();
+        if (picker.IsAtmosphere) EditVeniceStarter();
+        else if (picker.Goal == QuickGoal.Shader) OpenShaderWorkspace();
     }
 
     private ProjectArchive CreateShaderProject(string name, string author, QuickVariant kind)
     {
-        if (kind is QuickVariant.Cinema or QuickVariant.StudioV2 or QuickVariant.LunaV2)
+        var choice = QuickStartWindow.ShaderTemplates.SingleOrDefault(x => x.Variant == kind);
+        if (choice.Title != null && ShaderSample(choice.Title) is { } sample)
         {
-            var title = kind switch
-            {
-                QuickVariant.StudioV2 => StudioLookTitle, QuickVariant.LunaV2 => LunaTitle, _ => CinematicTitle
-            };
-            var template = ReadShaderSample(ShaderSample(title) ?? throw new FileNotFoundException(title));
+            var template = ReadShaderSample(sample);
             template.Manifest["name"] = name;
             template.Manifest["author"] = author;
             return template;
         }
+        if (kind is not (QuickVariant.Neutral or QuickVariant.Look))
+            throw new FileNotFoundException(choice.Title ?? kind.ToString());
         var shader = GuestShaders.Starter(name, author);
         if (kind == QuickVariant.Neutral)
             shader.SetText(GuestShaders.Fragment, "vec3 sfShade(vec3 rgb, vec2 uv) {\n    return rgb;\n}\n");
@@ -80,7 +82,12 @@ public partial class MainWindow
             var target = project.Entries.ContainsKey(GuestShaders.Fragment) ? GuestShaders.Fragment :
                 GuestShaders.Stages.FirstOrDefault(project.Entries.ContainsKey) ?? GuestShaders.Pipeline;
             OpenText(target);
-            if (ShaderEditing) RevealShaderCode();
+            if (ShaderEditing) { shaderView = ShaderView.Preview; LayoutShaderView(true); }
+            return;
+        }
+        if (activeInstallation == null && project != null && !IsGuestProject && HasPairedVeniceProfile(project))
+        {
+            EditVeniceStarter();
             return;
         }
         OpenQuickStart(QuickGoal.Shader);
@@ -112,6 +119,21 @@ public partial class MainWindow
                 StartProject(Path.GetFileNameWithoutExtension(file), author, demo:false, includeSourceExamples:false);
                 WriteProject(file, export:false);
                 break;
+            case QuickGoal.Shader when picker.IsAtmosphere:
+                var profile = VeniceProfile(picker.ShaderKind);
+                StartProject(Path.GetFileNameWithoutExtension(file), author, demo:false, includeSourceExamples:false);
+                ResetWorldSelection();
+                project!.Manifest["category"] = "world";
+                SetVeniceProfile(project, profile);
+                if (activeInstallation?.Worlds.FirstOrDefault(w => w == VeniceCanal) is { } canal)
+                {
+                    Show("worlds");
+                    DisplayWorld(canal);
+                    SyncWorldBrowserSelection();
+                }
+                else Show("overview");
+                WriteProject(file, export:false);
+                break;
             case QuickGoal.Shader:
                 var shader = CreateShaderProject(Path.GetFileNameWithoutExtension(file), author, picker.ShaderKind);
                 Open(GuestWorkspace.CreateRecovered(shader, file));
@@ -127,5 +149,59 @@ public partial class MainWindow
                 throw new IOException(T("De projectmap bestaat al. Kies een nieuwe naam.",
                     "The project folder already exists. Choose a new name."));
         }
+    }
+
+    private static readonly SafeHouseInstallations.World VeniceCanal = new(4, "v_canal");
+    // The full independent v1 atmosphere source of the two Venice examples.
+    // It belongs to the project, without a guest shader or a dependency on an installed package.
+    internal static byte[] VeniceProfile(QuickVariant kind) => AtmosphereStore.ValidateAtmosphere(VeniceCanal, kind switch
+    {
+        QuickVariant.Afterglow => """{"version":1,"world":4,"sky":true,"skyMix":1.0,"clouds":true,"cloudDensity":0.48,"cloudCover":0.52,"cloudHeight":4400,"cloudSpeed":0.47,"fog":true,"fogDensity":0.53,"fogOpacity":0.54,"fogNear":1600,"fogFar":15400,"fogBase":100,"fogHeight":1650,"fogNoise":0.42,"moon":true,"moonYaw":-82.5,"moonElevation":7.1,"moonSize":5.1,"moonLight":0.8,"water":true,"waterHalfSize":[35000,35000],"waterCenter":[0,0,9],"waterOid":0,"waterGroup":-1,"foam":0.19,"waveHeight":7,"waveLength":395,"waveSpeed":0.67,"waterOpacity":0.92,"waterReflection":0.64,"waterFlow":[-4,-28],"contrast":1.09,"saturation":1.12,"horizon":[0.94,0.45,0.26],"zenith":[0.13,0.027,0.24],"fogColor":[0.83,0.41,0.26],"moonColor":[1,0.72,0.44],"waterColor":[0.025,0.22,0.236],"warmth":0.5,"exposure":0.17}"""u8.ToArray(),
+        QuickVariant.BlueHour => """{"version":1,"world":4,"sky":true,"skyMix":1.0,"clouds":true,"cloudDensity":0.45,"cloudCover":0.435,"cloudHeight":4400,"cloudSpeed":0.33,"fog":true,"fogDensity":0.53,"fogOpacity":0.54,"fogNear":1600,"fogFar":15400,"fogBase":100,"fogHeight":1650,"fogNoise":0.42,"moon":true,"moonYaw":-90.0,"moonElevation":14.3,"moonSize":7.0,"moonLight":0.57,"water":true,"waterHalfSize":[35000,35000],"waterCenter":[0,0,9],"waterOid":0,"waterGroup":-1,"foam":0.19,"waveHeight":9,"waveLength":340,"waveSpeed":0.67,"waterOpacity":0.92,"waterReflection":0.53,"waterFlow":[-4,-28],"contrast":1.09,"saturation":1.12,"horizon":[0.38,0.26,0.57],"zenith":[0.012,0.025,0.13],"fogColor":[0.37,0.39,0.61],"moonColor":[0.81,0.9,1],"waterColor":[0.018,0.16,0.28],"warmth":0.12,"exposure":0.16}"""u8.ToArray(),
+        _ => throw new ArgumentOutOfRangeException(nameof(kind))
+    });
+
+    private static bool HasPairedVeniceProfile(ProjectArchive archive) =>
+        archive.Entries.TryGetValue(AtmosphereStore.AtmosphereKey("Europe", VeniceCanal), out var pal) &&
+        archive.Entries.TryGetValue(AtmosphereStore.AtmosphereKey("USA", VeniceCanal), out var usa) &&
+        pal.AsSpan().SequenceEqual(usa) && AtmosphereStore.IndependentAtmosphere(4, AtmosphereStore.ValidateAtmosphere(VeniceCanal, pal));
+
+    private static void SetVeniceProfile(ProjectArchive archive, byte[]? data)
+    {
+        if (data != null && !AtmosphereStore.IndependentAtmosphere(4, AtmosphereStore.ValidateAtmosphere(VeniceCanal, data)))
+            throw new InvalidDataException("This water selection belongs to a single game edition.");
+        foreach (var region in new[] { "Europe", "USA" })
+        {
+            var key = AtmosphereStore.AtmosphereKey(region, VeniceCanal);
+            if (data == null) archive.Entries.Remove(key);
+            else archive.Entries[key] = data.ToArray();
+        }
+    }
+
+    private void EditVeniceStarter()
+    {
+        if (project is not { } archive || !HasPairedVeniceProfile(archive)) return;
+        var key = AtmosphereStore.AtmosphereKey("Europe", VeniceCanal);
+        var prior = archive.Entries[key];
+        var game = activeWorld == VeniceCanal ? activeInstallation : null;
+        var dialog = new LevelAtmosphereWindow(this, archive.Name + " · v_canal", settings.Language != "en",
+            VeniceCanal, prior, false, false,
+            T("Venetië · PAL en USA. Sla je project op na toepassen.", "Venice · PAL and USA. Save the project after applying."),
+            previewGame: game, commit: next =>
+            {
+                if (project != archive || !HasPairedVeniceProfile(archive) || !archive.Entries[key].AsSpan().SequenceEqual(prior))
+                    throw new InvalidOperationException(EnvironmentConflict);
+                if (!LevelAtmosphere.Same(prior, next))
+                {
+                    SetVeniceProfile(archive, next);
+                    modified = true;
+                    UpdateWorldEditControls();
+                    RefreshProjectOverview();
+                }
+                return Task.CompletedTask;
+            });
+        if (game == null) dialog.PlayProfile.Visibility = Visibility.Collapsed;
+        if (dialog.ShowDialog() == true && dialog.PlayRequested && game != null && game == activeInstallation &&
+            activeWorld == VeniceCanal && project == archive) RunPlaytestAction();
     }
 }

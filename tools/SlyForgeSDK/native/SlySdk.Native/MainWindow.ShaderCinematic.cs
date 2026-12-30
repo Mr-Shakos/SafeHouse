@@ -14,7 +14,13 @@ public partial class MainWindow
     private const string CinematicMenuId = "ShaderCinematicSample";
     private const string StudioLookMenuId = "ShaderStudioLookSample";
     private const string LunaMenuId = "ShaderLunaSample";
-    private static readonly string[] ShaderStarterTitles = [StudioLookTitle, LunaTitle, CinematicTitle];
+    private static readonly string[] ShaderStarterTitles = QuickStartWindow.ShaderTemplates.Select(t => t.Title).ToArray();
+    internal static string ShaderTemplateLabel(string title) => title switch
+    {
+        "Studio Look" or "Luna Notte" or "Venice Adaptive" => title + " v1",
+        "Laguna" or "Venice Weather" => title + " v2",
+        _ => title
+    };
 
     private string StarterDescription(string title) => title switch
     {
@@ -22,6 +28,10 @@ public partial class MainWindow
             "Create an editable copy with lighting, water and reflections. It starts on Balanced. Open Render passes to choose Fast or Quality."),
         LunaTitle => T("Bewaar een bewerkbare kopie met een koele nachtelijke tint, warme lantaarns en instelbare gloed.",
             "Save an editable copy with a cool night palette, warm lanterns and adjustable glow."),
+        "Laguna" => T("Bewerk lucht, water en de gekoppelde GLSL-modules.", "Edit the sky, water and linked GLSL modules."),
+        "Venice Weather" => T("Pas het Venetiaanse weer aan in de v2-inspector.", "Adjust Venice weather in the v2 inspector."),
+        "Studio Look" or "Luna Notte" or "Venice Adaptive" =>
+            T("Maak een bewerkbare v1-kopie en pas de kleur aan in post.frag.", "Create an editable v1 copy and adjust colour in post.frag."),
         _ => T("De stijl werkt op de originele modellen. Kies voor extra 3D-detail een compatibel meshpakket en de grafische kwaliteit Filmisch in SafeHouse.",
             "This look works with the original models. For extra 3D detail, choose a compatible mesh pack and Cinematic graphics quality in SafeHouse.")
     };
@@ -44,7 +54,7 @@ public partial class MainWindow
         foreach (var title in ShaderStarterTitles)
         {
             if (ShaderSample(title) is not { } sample) continue;
-            var caption = title == CinematicTitle ? T("Filmisch v2", title) : title;
+            var caption = title == CinematicTitle ? T("Filmisch v2", title) : ShaderTemplateLabel(title);
             var help = StarterDescription(title);
             var action = new MenuItem
             {
@@ -54,7 +64,8 @@ public partial class MainWindow
             };
             AutomationProperties.SetAutomationId(action, title switch
             {
-                StudioLookTitle => StudioLookMenuId, LunaTitle => LunaMenuId, _ => CinematicMenuId
+                StudioLookTitle => StudioLookMenuId, LunaTitle => LunaMenuId, CinematicTitle => CinematicMenuId,
+                _ => "ShaderSample_" + QuickStartWindow.ShaderTemplates.Single(t => t.Title == title).Variant
             });
             AutomationProperties.SetHelpText(action, help);
             action.Click += (_, _) =>
@@ -70,10 +81,11 @@ public partial class MainWindow
     private static ProjectArchive ReadShaderSample(string sample)
     {
         var source = ProjectArchive.Load(sample);
+        bool v2 = Path.GetFileNameWithoutExtension(sample) is not ("Studio Look" or "Luna Notte" or "Venice Adaptive");
         if (!GuestWorkspace.IsGuest(source) || source.Manifest["id"]?.ToString() != GuestShaders.Id ||
             !source.Entries.ContainsKey(GuestWorkspace.CppMain) || !source.Entries.ContainsKey(GuestWorkspace.Manifest) ||
-            !HasPipeline(source))
-            throw new InvalidDataException(Path.GetFileName(sample) + " · Shader Studio v2");
+            !GuestShaders.Stages.All(source.Entries.ContainsKey) || HasPipeline(source) != v2)
+            throw new InvalidDataException(Path.GetFileName(sample) + (v2 ? " · Shader Studio v2" : " · Shader Studio v1"));
         _ = GuestShaders.SectionBytes(source);
         return source;
     }
@@ -144,7 +156,12 @@ public partial class MainWindow
         // CreateRecovered assigns a new GUID and publishes only to a fresh directory.
         Open(GuestWorkspace.CreateRecovered(snapshot, file));
         OpenText(GuestShaders.Fragment);
-        PipelinePanel.IsExpanded = true;
-        PipelinePanel.BringIntoView();
+        if (HasPipeline(snapshot))
+        {
+            PipelinePanel.IsExpanded = true;
+            PipelinePanel.BringIntoView();
+        }
+        shaderView = ShaderView.Preview;
+        LayoutShaderView(true);
     }
 }

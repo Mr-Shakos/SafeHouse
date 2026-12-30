@@ -180,6 +180,7 @@ public partial class MainWindow : Window
         InitializeCppAssistance();
         InitializeRecovery();
         InitializeWorkspaceLayouts();
+        InitializeShaderStage();
         ShaderPreview.GameSource = () => (activeInstallation, activeWorld, playtestRunning || rayCheck != null);
         ShaderBackend.SelectionChanged += (_, _) => { if (ShaderEditing) UpdateRayPanel(); };
         Closed += (_, _) => CancelShaderCheck();
@@ -225,6 +226,8 @@ public partial class MainWindow : Window
                         case "--smoke-shader-position": await SmokeShaderPosition(output, args.Skip(index + 2).ToArray()); break;
                         case "--smoke-studio-assistant": await SmokeAssistant(output); break;
                         case "--smoke-shader-cinematic": await SmokeCinematicExample(output); break;
+                        case "--smoke-shader-stage": await SmokeShaderStage(output, args.Skip(index + 2).ToArray()); break;
+                        case "--smoke-shader-explorer": await SmokeShaderExplorer(output); break;
                         case "--smoke-shader-images": await SmokeShaderImages(output, args.Skip(index + 2).ToArray()); break;
                         case "--smoke-shader-lut": await SmokeShaderLut(output, args.Skip(index + 2).ToArray()); break;
                         case "--smoke-shader-capture": await SmokeShaderCapture(output, args[index + 2]); break;
@@ -1077,6 +1080,7 @@ public partial class MainWindow : Window
 
     private void NavigateExplorer(TreeViewItem item)
     {
+        if (NavigateShaderExplorer(item)) return;
         if (item.Tag is ExplorerAsset file) Try(() => PreviewExplorerAsset(file.Path));
         else if (item.Tag is SceneItem instance) Try(() => SelectExplorerSceneItem(instance));
         else if (item.Tag is SafeHouseInstallations.World world)
@@ -2258,7 +2262,7 @@ public partial class MainWindow : Window
         argument is "--smoke-mobility" ||
         argument is "--smoke-explorer-workbench" ||
         argument is "--smoke-shader-ray" ||
-        argument is "--smoke-shader-lut" or "--smoke-shader-images" ||
+        argument is "--smoke-shader-lut" or "--smoke-shader-images" or "--smoke-shader-explorer" or "--smoke-shader-stage" ||
         argument is "--smoke-shader-studio" or "--smoke-shader-f5" or "--smoke-shader-capture" or "--smoke-shader-v2" or "--smoke-shader-lights" or "--smoke-shader-replay" or "--smoke-shader-position" or "--smoke-shader-cinematic" ||
         argument is "--smoke-level-shell-v1" or "--smoke-editor-play" or "--smoke-editor-input" or "--smoke-model-blank-v1" ||
         argument is "--smoke-atmosphere-v1" or "--smoke-water-light" ||

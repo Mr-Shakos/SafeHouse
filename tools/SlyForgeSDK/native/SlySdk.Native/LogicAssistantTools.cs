@@ -13,6 +13,21 @@ internal static class StudioLogicTools
         logic.project: optional name, author, version (major.minor.patch).
         logic.object: id, shape (box/cylinder/beacon) OR copy (existing object id). Optional name, x,y,z in cm
         from spawn (-5000..5000), yaw in degrees (-360..360). Area nodes need a target or an object wire.
+        logic.model: id, optional name,x,y,z,yaw as above, parts array of 1..24 custom coloured parts.
+        Supply replace:true ONLY to redesign that existing object's geometry; links and other copies survive.
+        Each part has shape box|wedge|cylinder|plane, position:[x,y,z] base centre, size:[width,height,depth],
+        color:"#RRGGBB", optional rotation:[x,y,z] degrees and name. Local metres, Y up, Z forward.
+        For a shaped shell use shape:"loft" with sections instead of size: 2..16 successive cross sections
+        [z,bottomHalfWidth,floorY,roofY,roofHalfWidth], increasing z. Keep space around the driver's seat.
+        Logic models are props. For drivable or wearable output finish the plan with logic.vehicle AFTER
+        logic.validate. It opens a review of a SEPARATE project linked to a real controller, no auto-save.
+        logic.vehicle: id (source model object), chassis car|truck|jetpack, optional turns 0..3 quarter turns.
+        Road: fit body (default, omit wheels) or accessory; optional speedKmh 1..180, reverseKmh 1..60,
+        steerDegrees 1..60, accelerationMps2 0.1..40, brakeMps2 0.1..60, ragdollExitKmh 0..180.
+        Jetpack: no fit, optional fuelCapacity 1..1000, fuelPerSecond 0.1..1000, fuelRecoveryPerSecond 0..1000,
+        liftAcceleration 100..10000, maxRiseSpeed 50..3000. Use integers except tenths for rates and acceleration/brake.
+        Keep the graph/HUD/triggers in the source Logic mod. The copy has its own driving or flight code.
+        A skateboard is a prop, or a board-shaped car with seated driver. No standing skate controller.
         logic.node: id, kind from palette. Optional target (object id), fixedArea (boolean for area nodes),
         numeric input literals by exact pin name, value for Number. Timers/duration in seconds, radius and
         movement in cm. Use text for Message (1..48 printable ASCII), signal or variable (e.g. score).
@@ -118,7 +133,7 @@ internal static class StudioLogicTools
             {
                 draft.Apply(action);
                 var after = GuestWorkspace.Hash(draft.Document.Encode());
-                if (before == after && draft.Operation != "logic.validate")
+                if (before == after && draft.Operation is not ("logic.validate" or "logic.vehicle"))
                     throw new StudioAiException(source.Dutch ? "Deze stap verandert niets." : "This step makes no change.");
                 before = after;
             }

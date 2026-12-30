@@ -49,7 +49,8 @@ public partial class MainWindow
         {
             var menu = ShaderExampleChoices(() => folder);
             var pick = menu.Items.OfType<MenuItem>().Single(item => AutomationProperties.GetAutomationId(item) == id);
-            Need(pick.IsEnabled && menu.Items[3] is Separator, "separate editable project action");
+            int samples = ShaderStarterTitles.Count(title => ShaderSample(title) != null);
+            Need(pick.IsEnabled && samples >= 3 && menu.Items[samples] is Separator, "separate editable project action");
             pick.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
         }
 
@@ -71,6 +72,7 @@ public partial class MainWindow
             Height = nl ? MinHeight : 910;
             FontSize = nl ? 16 : 13;
             await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            await CheckShaderStarters(output, language);
             var menu = ShaderExampleChoices();
             menu.IsOpen = true;
             try
@@ -143,6 +145,84 @@ public partial class MainWindow
             digest, copies = ids.Count - 1, preservedSources = keys, languages = new[] { "nl", "en" },
             cancelPreservedEdit = true, refusedOverwrite = true, launched = false
         }));
+    }
+
+    private async Task CheckShaderStarters(string output, string language)
+    {
+        static void Check(bool ok, string detail)
+        {
+            if (!ok) throw new InvalidDataException("Shader starters · " + detail);
+        }
+        static async Task Layout(QuickStartWindow window)
+        {
+            await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            window.UpdateLayout();
+        }
+        var available = ShaderStarterTitles.Where(t => ShaderSample(t) != null).ToArray();
+        var picker = new QuickStartWindow(this, ShortcutTip, [], available) { ShowActivated = false };
+        picker.SetParent(output);
+        picker.ShowSetup(QuickGoal.Shader);
+        if (language == "nl") { picker.Width = 780; picker.Height = 485; picker.FontSize = 16; }
+        picker.Show();
+        try
+        {
+            await Layout(picker);
+            var choices = picker.Variants.Children.OfType<RadioButton>().Concat(picker.Blanks.Children.OfType<RadioButton>())
+                .ToDictionary(b => (QuickVariant)b.Tag);
+            foreach (var (variant, title, v2) in QuickStartWindow.ShaderTemplates)
+            {
+                if (ShaderSample(title) is not { } sample) continue;
+                var button = choices[variant];
+                button.IsChecked = true;
+                Check(picker.ShaderKind == variant && picker.PreviewNote.Text == button.Content.ToString() &&
+                    picker.Preview.Content != null && !picker.IsAtmosphere, "choice " + title);
+                if (language != "en") continue;
+                string hash = ProjectArchive.FileHash(sample);
+                var template = ReadShaderSample(sample);
+                var copy = CreateShaderProject("Copy " + variant, "Studio QA", variant);
+                var file = GuestWorkspace.CreateRecovered(copy, Path.Combine(output, "picker-" + variant, "Copy.slyn"));
+                var saved = ProjectDisk.Open(file).Archive;
+                Check(HasPipeline(saved) == v2 && GuestShaders.Present(saved) &&
+                    template.Entries.Where(x => x.Key.StartsWith("src/", StringComparison.Ordinal))
+                        .All(x => saved.Entries[x.Key].AsSpan().SequenceEqual(x.Value)) &&
+                    template.Manifest["projectGuid"]?.ToString() != saved.Manifest["projectGuid"]?.ToString() &&
+                    ProjectArchive.FileHash(sample) == hash, "source copy " + title);
+            }
+            foreach (var variant in new[] { QuickVariant.Afterglow, QuickVariant.BlueHour })
+            {
+                choices[variant].IsChecked = true;
+                await Layout(picker);
+                Check(picker.IsAtmosphere && picker.ShaderKind == variant && picker.Preview.Content is Grid &&
+                    picker.Requirements.Text.Contains("v_canal") && choices.Values.Count(b => b.IsChecked == true) == 1,
+                    "native preview " + variant);
+                string file = Path.Combine(output, $"picker-{variant}-{language}.slyn");
+                var draft = ProjectArchive.Create(variant.ToString(), "Studio QA", "");
+                var bytes = VeniceProfile(variant);
+                SetVeniceProfile(draft, bytes);
+                draft.SaveChecked(file, null);
+                var saved = ProjectDisk.Open(file).Archive;
+                Check(HasPairedVeniceProfile(saved) && !GuestWorkspace.IsGuest(saved) &&
+                    saved.Entries[SafeHouseNativeWorldProject.AtmosphereKey("USA", VeniceCanal)].AsSpan().SequenceEqual(bytes),
+                    "reopen atmosphere " + variant);
+                var values = System.Text.Json.Nodes.JsonNode.Parse(bytes)!.AsObject();
+                values["waterReflection"] = 0.41;
+                SetVeniceProfile(saved, JsonSerializer.SerializeToUtf8Bytes(values));
+                Check(HasPairedVeniceProfile(saved) &&
+                    !saved.Entries[SafeHouseNativeWorldProject.AtmosphereKey("Europe", VeniceCanal)].AsSpan().SequenceEqual(bytes),
+                    "edit water " + variant);
+            }
+            picker.ChooseFolder.BringIntoView();
+            await Layout(picker);
+            var label = picker.ChooseFolderLabel;
+            var point = label.TranslatePoint(new Point(), picker.Scroll);
+            Check(label.IsVisible && label.ActualWidth >= label.DesiredSize.Width - 1 &&
+                label.ActualHeight >= label.DesiredSize.Height - 1 && point.X >= -1 && point.Y >= -1 &&
+                point.X + label.ActualWidth <= picker.Scroll.ViewportWidth + 1 &&
+                point.Y + label.ActualHeight <= picker.Scroll.ViewportHeight + 1 && picker.Scroll.ScrollableWidth < 1,
+                "folder button visible " + language);
+            CaptureValueForm(picker, output, $"shader-starters-{language}.png");
+        }
+        finally { picker.Close(); }
     }
 
     private static void CaptureCinematicMenu(ContextMenu menu, string path)

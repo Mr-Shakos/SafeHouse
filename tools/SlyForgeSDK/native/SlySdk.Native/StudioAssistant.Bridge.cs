@@ -28,7 +28,7 @@ internal sealed partial class StudioAssistant
             bridge = new StudioMcpSession(
                 (peer, token) => ApproveAccess(generation,peer,token),
                 (name,args,token) => Dispatcher.InvokeAsync(() => InvokeTool(generation,name,args,token),
-                    DispatcherPriority.Normal,token).Task);
+                    DispatcherPriority.Normal,token).Task.Unwrap());
             PickFormat(this,null!);
             WatchBridge(bridge,generation);
             Tell(T("Wacht op de eerste aanvraag vanuit je app.","Waiting for a request from your app."));
@@ -118,11 +118,21 @@ internal sealed partial class StudioAssistant
         if (currentProposal != null && proposals.ContainsKey(currentProposal)) proposals[currentProposal]=status;
     }
 
-    private JsonElement InvokeTool(int generation,string name,JsonElement args,CancellationToken token)
+    private async Task<JsonElement> InvokeTool(int generation,string name,JsonElement args,CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         if (closed || generation != linkEpoch || bridge == null || AppsTab.IsChecked != true)
             throw new StudioMcpToolException("Studio connection closed.");
+        async Task<StudioAiPlan> Verify(string text)
+        {
+            var snapshot=shared ?? throw new StudioMcpToolException("Call get_context to refresh the snapshot.");
+            var result=await StudioPlanRepair.PreviewAsync(snapshot,text,token);
+            token.ThrowIfCancellationRequested();
+            if (closed || generation!=linkEpoch || bridge==null || AppsTab.IsChecked!=true ||
+                Busy || Reviewing || !ReferenceEquals(snapshot,shared))
+                throw new StudioMcpToolException("Studio changed while validating. Refresh with get_context.");
+            return result;
+        }
         if (name == "proposal_status")
         {
             string id = args.GetProperty("id").GetString()!;
@@ -144,6 +154,14 @@ internal sealed partial class StudioAssistant
         if (Busy || Reviewing) throw new StudioMcpToolException("A proposal is being reviewed in Studio. Wait for the creator.");
         try
         {
+            if(name=="search_assets")
+            {
+                if(Target!=AiTarget.Current || shared==null || !host.AssistantHasScene(shared))
+                    throw new StudioMcpToolException("Select Current project in a scene or level and call get_context first.");
+                shared.CheckCurrent();
+                string json=host.AssistantSearchAssets(Arg(args,"query"),Number(args,"offset",0),Number(args,"limit",16));
+                return JsonSerializer.Deserialize<JsonElement>(json);
+            }
             if(name=="list_editors") return JsonSerializer.SerializeToElement(new {mode=Target.ToString(),
                 instructions=ControlsStudio?MainWindow.StudioGuide:host.AssistantContext(Target).Instructions});
             if(name is "list_controls" or "get_logic" or "get_rig" or "get_level_budget" or "propose_steps")
@@ -171,7 +189,7 @@ internal sealed partial class StudioAssistant
             {
                 try
                 {
-                    var checkedPlan=shared.Preview(args.GetProperty("plan").GetRawText());
+                    var checkedPlan=await Verify(args.GetProperty("plan").GetRawText());
                     token.ThrowIfCancellationRequested();
                     return JsonSerializer.SerializeToElement(new {valid=true,steps=checkedPlan.Steps.Count,applied=false});
                 }
@@ -187,7 +205,7 @@ internal sealed partial class StudioAssistant
                 string plan=name=="plan_changes" ? args.GetProperty("plan").GetRawText() :
                     JsonSerializer.Serialize(new{revision=Arg(args,"revision"),summary=Arg(args,"summary"),
                         actions=args.GetProperty("steps")});
-                var preview = shared.Preview(plan);
+                var preview = await Verify(plan);
                 token.ThrowIfCancellationRequested();
                 shared=null;
                 SetCompact(false);

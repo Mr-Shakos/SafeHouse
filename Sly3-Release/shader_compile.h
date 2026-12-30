@@ -113,6 +113,8 @@ uniform vec4 caneLampData[17];
 #define time frameData.z
 // One header followed by eight pairs of world position/radius and peak RGB.
 int sfLampCount(){return int(caneLampData[0].x);}
+// Spare components of the existing lamp header. No extra sample or binding.
+vec2 sfSceneWeather(){return caneLampData[0].zw;}
 vec4 sfLampPos(int i){
     if(i<0 || i>=sfLampCount()) return vec4(0.0);
     return caneLampData[1+2*i];

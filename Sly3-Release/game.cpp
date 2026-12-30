@@ -3238,7 +3238,7 @@ int RunGame(const GAMEOPTS& go)
                     const bool worldSurfaces = !go.fModTestWorld && !go.fVehicleAppearancePlaytest &&
                         !go.fVehicleSpawnPlaytest;
                     shaderPacks.beginSurfaces(worldSurfaces && !g_transition.fPending &&
-                        g_transition.fWorldDataLoaded && surfaceRecord>0 && surfaceRecord<sly3::CWORLD && psw);
+                        g_transition.fWorldDataLoaded && surfaceRecord>0 && surfaceRecord<sly3::CWORLD && psw,surfaceRecord);
                     shaderPacks.armView(cam,!g_transition.fPending);
                     // Use the same placement indices and SKY class as PlaceSkiesAtCamera.
                     if(auto& v=slyforge::packs::projection::mainView; v.sky.target) {

@@ -35,7 +35,7 @@ public partial class MainWindow
         static string[] IDs(string group) => PipelineSchema[group]!.AsArray()
             .Select(t => t!["id"]!.GetValue<string>()).ToArray();
         return new { version = 2, looks, table, passes = PassIds(pipe), technique = pipe["technique"],
-            debug = pipe["debug"], availablePasses = IDs("passes"), techniques = IDs("techniques"),
+            debug = pipe["debug"], tools=ShaderToolsContext(p,pipe), availablePasses = IDs("passes"), techniques = IDs("techniques"),
             debugModes = IDs("debug"), points = pipe["points"] ?? new JsonArray() };
     }
 
@@ -50,7 +50,24 @@ public partial class MainWindow
         {"op":"shader.point","row":[id,world,x,y,z,radius,red,green,blue,power]} inserts/replaces one row.
         Integers only. ID 1..65535, world 0..39, XYZ cm -1000000..1000000, radius cm 10..1200,
         RGB bytes 0..255 not black, power 1..200. Use real coordinates provided by the creator.
-        {"op":"shader.removePoint","id":123} deletes a known ID only when asked. Never supply source or file paths.
+        {"op":"shader.removePoint","id":123} deletes a known ID only when asked.
+        Never provide filesystem paths or script commands. Only shader.module can contain code.
+        For v2, tools.tint when present supports {"op":"shader.waterTint","color":"#12A7B2","strength":72}
+        (0..100, 0 resets the Laguna water tint, including streams). For original procedural GLSL use
+        {"op":"shader.module","name":"lagoon","body":"float wet = sfWaterMask(uv);\nreturn mix(rgb, rgb * vec3(0.8, 1.04, 1.12), wet * 0.6);"}.
+        Provide only the ASCII function body up to 4096 characters. Studio creates a library and applies it to
+        the output of the look pass. If missing, enable look first. Use a fresh name [a-z][a-z0-9_]{0,28}
+        without double underscores. One new module uses one of tools.freeSlots. To replace a generated effect
+        only when explicitly requested, omit name, supply replace (1-based number from tools.editable) and body.
+        Never overwrite other modules. Do replacements before additions. The input is vec3 rgb and vec2 uv.
+        Return vec3, preserve untargeted pixels. Float time is in seconds.
+        In projects with // SlyForge: scene-weather 1 in post.frag, sfSceneWeather() returns
+        vec2(signed precipitation, lightning). Positive is rain and negative is snow. Use scalar/vector GLSL math,
+        local variables and if blocks, no comments, globals, directives, texture samplers or arbitrary functions.
+        For water use float sfWaterMask(uv), vec2 sfWaterUV(uv) and for sky float sfSkyMask(uv), vec2 sfSkyUV(uv).
+        Make procedural clouds, stars and waves with sin, cos, fract, dot, mix and smoothstep. Optional
+        sfWaterImage(vec2) and sfSkyImage(vec2) require sfHasWater() or sfHasSky() respectively, both floats.
+        Never say a source was compiled or an image generated.
         """;
 
     private string AiShaderAction(ProjectArchive p, string op, JsonElement action)
@@ -91,6 +108,8 @@ public partial class MainWindow
         {
             if (!HasPipeline(p)) throw new InvalidDataException(invalid);
             var pipe = GuestShaderPipeline.Parse(p.ReadText(GuestShaders.Pipeline));
+            if(op=="shader.module") return AiShaderModule(p,pipe,action);
+            if(op=="shader.waterTint") return AiWaterTint(p,pipe,action);
             if (op == "shader.pipeline")
             {
                 AiProperties(action,"op","values","passes","technique","debug");

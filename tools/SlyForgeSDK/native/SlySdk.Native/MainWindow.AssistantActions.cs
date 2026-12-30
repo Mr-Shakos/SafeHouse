@@ -101,6 +101,15 @@ public partial class MainWindow
     private string DescribeStudioStep(string op,JsonElement step)
     {
         string Read(string name,string fallback="") => step.TryGetProperty(name,out var v) ? v.ToString() : fallback;
+        if(op=="logic.model")
+        {
+            LogicAssistantDraft.ReadParts(step,settings.Language!="en",out var description);
+            var title=step.TryGetProperty("replace",out _) ? T("Model vervangen","Replace model") : T("Model bouwen","Build model");
+            string values=string.Join(" · ",step.EnumerateObject().Where(f=>f.Name is not ("op" or "replace" or "parts"))
+                .Select(f=>f.Name+" "+f.Value));
+            if(values.Length>360 || values.Any(char.IsControl)) throw AiInvalid();
+            return title+" · "+values+"\n"+description;
+        }
         if(op is "logic.connect" or "logic.disconnect")
         {
             string verb=op=="logic.connect" ? T("Verbind","Connect") : T("Verbreek","Disconnect");
@@ -109,6 +118,8 @@ public partial class MainWindow
         var label=op switch {
             "logic.object"=>Read("shape")!="" || Read("copy")!="" ? T("Plaats object","Place object") : T("Bewerk object","Edit object"),
             "logic.project"=>T("Projectinstellingen","Project settings"),
+            "logic.vehicle"=>T("Aparte voertuigkopie controleren · logica en HUD blijven in de bron",
+                "Review a separate vehicle copy · logic and HUD stay in the source"),
             "logic.validate"=>T("Controleer het schema","Validate graph"),
             "logic.hud"=>T("HUD-element","HUD element"),
             "logic.node"=>T("Bewerk knoop","Edit node"),
@@ -302,9 +313,10 @@ public partial class MainWindow
                 else if (op.StartsWith("logic.",StringComparison.Ordinal))
                 {
                     if (opening!="logic-studio" && view is not (LogicStudioWindow or HudDesignerWindow) ||
-                        edits.Count+(opening==null?0:1)!=calls.Count) throw AiInvalid();
+                        edits.Count+(opening==null?0:1)!=calls.Count || op=="logic.vehicle" && !last) throw AiInvalid();
                     edits.Add(step);
-                    var fields=string.Join("  ·  ",step.EnumerateObject().Where(p=>p.Name!="op").Select(p=>p.Name+" "+p.Value));
+                    var fields=string.Join("  ·  ",step.EnumerateObject().Where(p=>p.Name!="op" &&
+                        !(op=="logic.model" && p.Name=="parts")).Select(p=>p.Name+" "+p.Value));
                     if(fields.Length>620 || fields.Any(char.IsControl)) throw AiInvalid();
                     Append(op,DescribeStudioStep(op,step),()=>{
                         CheckEditor();

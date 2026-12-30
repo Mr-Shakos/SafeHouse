@@ -32,6 +32,7 @@ public partial class MainWindow
 
     private async void SendShaderClick(object sender, RoutedEventArgs e)
     {
+        CancelStageUpdate();
         if (shaderLink is not { IsClosed: false, Confirmed: true } link || !ShaderEditing || project is not { } p ||
             shaderCheck != null || replayRequested) return;
         ShaderSend.IsEnabled = false;
@@ -55,6 +56,7 @@ public partial class MainWindow
 
     private void RestoreShaderClick(object sender, RoutedEventArgs e)
     {
+        CancelStageUpdate();
         if (shaderLink is not { IsClosed: false } link || !ShaderEditing) return;
         CancelShaderCheck();
         UpdateShaderFeedback();
@@ -193,5 +195,6 @@ public partial class MainWindow
             testedShaderBackend != null ? $"{label} · {testedShaderBackend} · {active}" :
             live ? T("Wachten op de renderer…", "Waiting for renderer…") :
                 T("Geen toepassing bevestigd.", "No shader application confirmed.");
+        RefreshShaderStage(eligible);
     }
 }

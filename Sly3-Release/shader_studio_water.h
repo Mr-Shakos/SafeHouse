@@ -74,7 +74,7 @@ float caneSameLayer(vec2 uv,int layer,float height) {
     if(!caneDrawnLayer()) return caneLayerMask(uv,layer);
     vec4 m=caneWaterPixel(uv);
     // Account for the half-float storage precision without crossing locks.
-    return abs(m.a-height)<=max(2.,abs(height)*.001)?m.g:0.;
+    return m.b<.5 && abs(m.a-height)<=max(2.,abs(height)*.001)?m.g:0.;
 }
 // Depth contains only the topmost surface. Distort existing water colour,
 // never infer a riverbed. Validate every bilinear tap to keep a foreground
@@ -251,6 +251,30 @@ vec3 caneWaterGlints(vec3 p,vec3 n,vec3 v,float spread,float unit) {
     light*=.45+1.6*grazing;
     return light/(1.+light);
 }
+// Transparent jets and falling sheets have no horizontal mirror plane.
+// Animate fine striations along gravity and keep the authored water tint
+// and original highlights. Phase and footprint are in world centimetres.
+vec3 caneStream(vec2 uv,vec3 current,vec4 mask,vec4 a,vec4 b) {
+    vec4 farPoint=clipToWorld*vec4(uv*2.-1.,0.,1.);
+    vec3 ray=farPoint.xyz-camera.xyz*farPoint.w;
+    float scale=mask.a/max(length(ray),1e-8);
+    vec3 p=camera.xyz+ray*scale;
+    float unit=2.*pixel.y*scale*length(clipToWorld[1].xyz-camera.xyz*clipToWorld[1].w);
+    float t=time*b.w;
+    float u=dot(p.xy,vec2(.79,.613)), v=-p.z;
+    float wide=sin(.106*u+.024*v-3.4*t+sin(.047*u-.92*t));
+    float flow=sin(.27*u+.055*v-8.6*t+.84*wide);
+    float detail=sin(.59*u-.021*v+3.1*t+.93*flow)*(1.-smoothstep(1.5,4.,unit));
+    float crest=(1.-smoothstep(4.,12.,unit))*smoothstep(.41,1.,.52*flow+.31*wide+.17*detail);
+    vec3 original=caneDecode(current);
+    // Use the same medium and clarity as a pool. Tilt its local sampling
+    // coordinates upright to keep the caustic detail off the XY plane.
+    vec3 body=caneWaterColumn(original,vec3(u,v,0.),1.,t,unit);
+    body*=1.+.10*a.y*wide+.07*a.z*detail;
+    body+=crest*(.21*b.y+.17*canePassData[97].z)*(1.-body);
+    if(all(equal(body,original))) return current;
+    return mix(current,caneEncode(clamp(body,0.,1.)),mask.g);
+}
 vec3 caneWater(vec2 uv,vec3 current) {
     // [10] reflection, waves, ripples, rain. [11] displacement (px),
     // edge foam, reflection softness, and animation speed.
@@ -264,6 +288,7 @@ vec3 caneWater(vec2 uv,vec3 current) {
     if(caneDrawnLayer()) {
         vec4 mask=caneWaterPixel(uv);
         if(!(mask.g>0.)) return current;
+        if(mask.b>.5) return caneStream(uv,current,mask,a,b);
         vec4 farPoint=clipToWorld*vec4(uv*2.-1.,0.,1.);
         vec3 ray=farPoint.xyz-camera.xyz*farPoint.w;
         z=mask.a;

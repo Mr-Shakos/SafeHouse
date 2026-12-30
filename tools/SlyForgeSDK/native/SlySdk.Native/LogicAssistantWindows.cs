@@ -16,6 +16,17 @@ internal partial class LogicStudioWindow
 
     internal void ApplyAssistantStep(LogicAssistantDraft step)
     {
+        if (step.Vehicle is { } vehicle)
+        {
+            if (Owner is not MainWindow || !Document.Objects.Any(item => item.Id == step.Id))
+                throw new StudioAiException(T("Open dit model in Logic Studio.", "Open this model in Logic Studio."));
+            selected = step.Id;
+            node = null;
+            page = Page.Model;
+            Refresh(true);
+            DesignVehicle(vehicle);
+            return;
+        }
         if (step.Operation == "logic.validate")
         {
             if (!Valid()) throw new StudioAiException(Notice.Text);
@@ -45,9 +56,10 @@ internal partial class LogicStudioWindow
                     selected = node = null;
                     break;
                 case "logic.object":
+                case "logic.model":
                     selected = id;
                     node = null;
-                    page = Page.Plan;
+                    page = step.Operation == "logic.model" ? Page.Model : Page.Plan;
                     break;
                 case "logic.node" or "logic.connect" or "logic.disconnect":
                     advanced = true;
@@ -82,6 +94,7 @@ internal partial class LogicStudioWindow
         {
             "logic.project" => doc.Name,
             "logic.object" => Thing!.Name + "  ·  " + id,
+            "logic.model" => Thing!.Name + "  ·  " + T("Scènemodel zonder besturing", "Scene model without a controller"),
             "logic.hud" => "HUD  ·  " + id,
             "logic.connect" => T("Verbonden", "Connected") + "  ·  " + doc.Wires[^1].From + " → " + id,
             "logic.disconnect" => T("Losgemaakt", "Disconnected") + "  ·  " + id,

@@ -441,7 +441,7 @@ public partial class MainWindow
         ReplayJob? captureJob = null;
         TaskCompletionSource<bool>? captureEnd = null;
         Task? captureWork = null;
-        bool proveShaderLink = shaderTest && dependencyProof != null && shaderLiveProof && IsSmokeTest();
+        bool proveShaderLink = shaderTest && dependencyProof != null && (shaderLiveProof || inEditor == ShaderGame) && IsSmokeTest();
         bool linkShader = shaderTest && (dependencyProof == null || proveShaderLink) &&
             ShaderLive.IsChecked == true;
         var shaderStarter = linkShader ? editSource!.Snapshot() : null;
@@ -720,6 +720,9 @@ public partial class MainWindow
                         prompt += "\n\n" + T("Ook vereist uit de modbibliotheek", "Also required from the mod library") +
                             $"\n{guestModsFolder}\n{names}";
                     }
+                    if (inEditor == ShaderGame)
+                        prompt += "\n\n" + T("Met Automatisch aan stuurt Studio geldige wijzigingen direct naar dit spelvenster. Zet Automatisch uit voor handmatig toepassen.",
+                            "With Auto on, Studio sends validated edits directly to this game view. Turn Auto off to apply changes manually.");
                     if (linkShader && shaderHost != null)
                         prompt += "\n\n" + T(
                             "Live GLSL is aan voor deze test. Toepassen controleert de drie shaders en pipeline.json samen, inclusief bibliotheken, kleurentabel en puntlichten. Alleen het tijdelijke profiel krijgt deze bestanden. Pakket herstelt de goedgekeurde versie. Sluit de test om de koppeling te verwijderen.",
@@ -902,6 +905,16 @@ public partial class MainWindow
                 shaderLiveProof: proveShaderLink);
             if (shaderTest)
             {
+                if (inEditor == ShaderGame)
+                {
+                    ConfigureStage(start, world);
+                    if (dependencyProof != null && IsSmokeTest())
+                    {
+                        start.ArgumentList.Remove("--headless");
+                        start.Environment.Remove("SLY2N_HIDDENWINDOW");
+                        File.WriteAllLines(Path.Combine(dependencyProof, "arguments.txt"), start.ArgumentList);
+                    }
+                }
                 start.Environment["SLYFORGE_STUDIO_LIGHTS"] = "1";
                 if (dependencyProof == null) ConfigureShaderTest(start);
                 // A headless screenshot normally draws only the last frame.
@@ -1051,7 +1064,7 @@ public partial class MainWindow
                 OutputPane.Append(line, RuntimeOutputLevel(line), build: true);
             var exitCode = process.ExitCode;
             if (inEditor?.Stopping == true)
-                LogBuild(T("Terug in de leveleditor.", "Back in the level editor."));
+                LogBuild(inEditor == ShaderGame ? T("Terug in Shader Studio.", "Back in Shader Studio.") : T("Terug in de leveleditor.", "Back in the level editor."));
             else if (exitCode == 0 && guest && !testWorld && activated == 0)
                 LogBuild(T("Geen activatie bevestigd voor ", "No activation confirmed for ") + requiredProject, OutputLevel.Error);
             else if (exitCode == 0)

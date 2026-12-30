@@ -177,7 +177,7 @@ internal sealed class StudioMcpSession : IDisposable
             if (!StudioMcpWire.Only(request, "tool", "arguments") || !StudioMcpWire.ValidTool(name) ||
                 first && name != peer.Tool || !StudioMcpWire.Has(request, "arguments", JsonValueKind.Object, out var args) ||
                 !StudioMcpWire.ValidArgs(name!, args)) return;
-            deadline.CancelAfter(TimeSpan.FromSeconds(10));
+            deadline.CancelAfter(TimeSpan.FromSeconds(name is "validate_plan" or "plan_changes" ? 35 : 10));
             JsonObject response;
             try
             {

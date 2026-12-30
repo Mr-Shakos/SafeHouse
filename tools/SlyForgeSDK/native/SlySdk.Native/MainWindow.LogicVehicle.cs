@@ -20,7 +20,16 @@ public partial class MainWindow
             return;
         }
         Open(file);
-        if (!SameProject(projectPath, file) || !IsGuestProject || ObjectSamples.Of(project)?.Road != true) return;
+        if (!SameProject(projectPath, file) || !IsGuestProject) return;
+        var sample=ObjectSamples.Of(project);
+        if (sample?.Ability==true)
+        {
+            OpenBehaviorModel();
+            Log(PlaytestShortcut + T(" · Bouw en test je eigen gadget. Bewerk het model bij de projectonderdelen.",
+                " · Build and test your gadget. Edit the model in the project assets."));
+            return;
+        }
+        if(sample?.Road!=true) return;
         OpenBehaviorModel();
         Log(PlaytestShortcut + T(" · Bouw en test. Open de garage met L3 + R3. Pas het rijgedrag aan via het waardenformulier van vehicles.json.",
             " · Build and test. Open the garage with L3 + R3. Edit handling in the values form for vehicles.json."));

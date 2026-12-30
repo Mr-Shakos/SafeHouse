@@ -28,6 +28,7 @@ public partial class MainWindow
         if (explorerSession != projectSession)
         {
             explorerSession = projectSession;
+            shaderShowProject = false;
             ClearExplorerProposal();
             explorerExpansion.Clear();
             explorerOutlines.Clear();
@@ -39,15 +40,17 @@ public partial class MainWindow
         explorerFolders.Clear();
         explorerAssetRows.Clear();
         explorerAssets = explorerScene = null;
+        if (ShaderExplorerOnly && explorerScope is ExplorerScope.Worlds or ExplorerScope.Sdk)
+            explorerScope = ExplorerScope.Project;
         ReadExplorerPins();
         scopeGroups.Clear();
         BuildExplorerScopes();
         Explain(ExplorerReset, T("Zoekopdracht wissen", "Clear search") + " · Esc");
-        Explain(ExplorerAdd, T("Bestand of object toevoegen", "Add file or object"));
+        Explain(ExplorerAdd, ShaderExplorerOnly ? T("Shaderonderdelen", "Shader tools") : T("Bestand of object toevoegen", "Add file or object"));
         Explain(ExplorerLocate, T("Toon actief bestand of selectie", "Locate active file or selection"));
         Explain(ExplorerOverflow, T("Projectacties", "Project actions"));
         Explain(ExplorerCollapse, T("Projectmappen inklappen", "Collapse project folders"));
-        AutomationProperties.SetName(ProjectTree, T("Projectverkenner", "Project Explorer"));
+        AutomationProperties.SetName(ProjectTree, ExplorerTitle);
         AutomationProperties.SetName(ExplorerResults, T("Zoekresultaten", "Search results"));
         AutomationProperties.SetHelpText(ProjectTree,
             T("Pijltjes om te bladeren, Enter om te openen, spatie om vast te maken. Typ om te zoeken.",
@@ -268,6 +271,7 @@ public partial class MainWindow
 
     private void AddExplorerItem(object sender, RoutedEventArgs e)
     {
+        if (ShaderExplorerOnly) { ShowShaderExplorerMenu(ExplorerAdd); return; }
         var menu = project == null ? new ContextMenu() : ExplorerSourceMenu();
         if (project == null)
         {
@@ -353,6 +357,7 @@ public partial class MainWindow
                 _ => parent
             };
             var search = $"{header.Label} {location} {node.ToolTip as string} {header.Detail}";
+            if (ShaderExplorerOnly) search += " " + parent;
             if (!pins || header.Pinned)
             {
                 if (symbols) AppendExplorerSymbols(node, words, results);

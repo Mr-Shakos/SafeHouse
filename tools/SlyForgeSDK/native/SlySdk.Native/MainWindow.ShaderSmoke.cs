@@ -106,6 +106,7 @@ public partial class MainWindow
         Height = 920;
         Open(path);
         Run("language-en");
+        if (!stageImage) ToggleStageImage(StagePicture, new RoutedEventArgs());
         Require(ShaderEditing && HasPipeline(project) && PipelinePanel.Visibility == Visibility.Visible &&
             project!.Author == source.Author && project.ReadText(GuestWorkspace.Manifest) == source.ReadText(GuestWorkspace.Manifest) &&
             GuestShaders.Stages.Append(GuestShaders.Pipeline).All(key => source.Entries[key].SequenceEqual(project.Entries[key])),
@@ -193,6 +194,7 @@ public partial class MainWindow
         shaderView = ShaderView.Preview;
         LayoutShaderView(true);
         await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        if (!stageImage) ToggleStageImage(StagePicture, new RoutedEventArgs());
         await ShaderPreview.VerifyCaptureAsync(game.Region);
         await ShaderPreview.Pending;
         CaptureValueForm(this, output, "game-frame.png");
@@ -497,7 +499,8 @@ public partial class MainWindow
                     point.X + button.ActualWidth <= ShaderBar.ActualWidth + 1 &&
                     point.Y + button.ActualHeight <= ShaderBar.ActualHeight + 1, language + " · " + button.Name);
             }
-            if (!ShaderPreview.IsVisible) SwitchShaderView(ShaderPreviewButton, new RoutedEventArgs());
+            if (!ShaderStage.IsVisible) SwitchShaderView(ShaderPreviewButton, new RoutedEventArgs());
+            if (!stageImage) ToggleStageImage(StagePicture, new RoutedEventArgs());
             await Shot("comparison-" + language);
             Require(ShaderPreview.IsVisible && ShaderPreview.IsCurrent && ShaderPreview.CurrentLook == "luna-notte",
                 language + " · matched colour preview · " + ShaderPreview.ResultLabel.Text);

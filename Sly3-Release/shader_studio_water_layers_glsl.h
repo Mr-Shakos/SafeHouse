@@ -41,7 +41,8 @@ float caneHeightCoverage(vec2 uv, vec3 point, float eyeHeight) {
     return smoothstep(.992,.9999,up) * (1.-smoothstep(.45*tol,tol,dz));
 }
 
-float caneDrawnPoint(vec2 uv, out vec3 p) {
+float caneDrawnPoint(vec2 uv, out vec3 p, out bool stream) {
+    stream=false;
     p=vec3(0.);
     if(canePassData[103].x<=0.) return 0.;
     vec2 dims=canePassData[103].yz;
@@ -49,20 +50,29 @@ float caneDrawnPoint(vec2 uv, out vec3 p) {
     uvec4 b=uvec4(floor(texelFetch(caneB,clamp(ivec2(floor(uv*dims)),ivec2(0),ivec2(dims)-1),0)*255.+.5));
     uint bits=b.r+(b.g<<8u)+(b.b<<16u)+(b.a<<24u);
     if(bits==0u) return 0.;
-    float z=uintBitsToFloat(bits&0x7fffffffu);
+    stream=(bits&0x40000000u)!=0u;
+    float z=uintBitsToFloat(bits&0x3fffffffu);
     vec4 center=clipToWorld*vec4(cell*2.-1.,z,1.);
     vec4 h=clipToWorld*vec4(uv*2.-1.,z,1.);
     if(center.w<=0. || h.w<=0.) return 0.;
     float level=center.z/center.w;
     vec3 ray=h.xyz/h.w-camera.xyz;
     float side=sign(camera.z-level);
-    if(side*ray.z>=-.00001) return 0.;
-    p=camera.xyz+ray*((level-camera.z)/ray.z);
+    if(stream) {
+        // A curtain can cross the horizon and share its height with the
+        // eye. Its depth comes directly from the submitted triangles.
+        p=h.xyz/h.w;
+    } else {
+        if(side*ray.z>=-.00001) return 0.;
+        p=camera.xyz+ray*((level-camera.z)/ray.z);
+    }
     float solid=sfDepth(uv);
     bool translucent=(bits&0x80000000u)!=0u;
     if(solid<=.000001) return translucent?1.:0.;
     vec4 q=clipToWorld*vec4(uv*2.-1.,solid,1.);
-    float dz=side*(q.z/max(q.w,1e-12)-level);
+    // Compare the distance along the viewing ray for tilted geometry.
+    float dz=stream ? dot(p-q.xyz/max(q.w,1e-12),ray/max(length(ray),.0001))
+                    : side*(q.z/max(q.w,1e-12)-level);
     float footprint=length(ray)*pixel.y;
     float tolerance=.19+min(2.4,footprint*(canePassData[103].w>1.? .72:.29));
     // Reject foreground characters, stone and banks. Opaque samples must

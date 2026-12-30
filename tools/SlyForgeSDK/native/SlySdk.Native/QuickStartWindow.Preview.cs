@@ -50,18 +50,34 @@ internal partial class QuickStartWindow
                     "Open your scene, add your first object or choose a level to edit.");
                 break;
             case QuickGoal.Shader:
-                var multipass = ShaderKind switch
+                if (IsAtmosphere)
                 {
-                    QuickVariant.Cinema => T("Filmisch v2", "Cinematic v2"),
-                    QuickVariant.StudioV2 => "Studio Look v2",
-                    QuickVariant.LunaV2 => "Luna Notte v2",
-                    _ => null
-                };
+                    var profile = System.Text.Json.Nodes.JsonNode.Parse(MainWindow.VeniceProfile(shader))!.AsObject();
+                    var palette = new Grid { Background = AtmosphereSample.Sky(profile), ClipToBounds = true };
+                    palette.RowDefinitions.Add(new RowDefinition { Height = new GridLength(2, GridUnitType.Star) });
+                    palette.RowDefinitions.Add(new RowDefinition());
+                    var moon = new Ellipse { Width = 19, Height = 19, HorizontalAlignment = HorizontalAlignment.Right,
+                        Margin = new Thickness(0, 0, 42, 0), Fill = new SolidColorBrush(LevelAtmosphere.Tint(profile, "moonColor", Colors.White)) };
+                    palette.Children.Add(moon);
+                    var water = new Border { Background = AtmosphereSample.Sea(profile) };
+                    Grid.SetRow(water, 1);
+                    palette.Children.Add(water);
+                    Preview.Content = palette;
+                    PreviewNote.Text = ShaderLabel(shader) + T(" · kleurvoorbeeld", " · colour preview");
+                    Next.Text = T("Wijzig de lucht, mist, verlichting en het kanaalwater in Water en licht. Pas toe en sla je project op.",
+                        "Adjust the sky, fog, lighting and canal water in Water and lighting. Apply and save your project.");
+                    Requirements.Text = T("Levelprofiel voor Venetië (v_canal, 4) · PAL en USA. Werkt zonder Shader Engine.",
+                        "Venice level profile (v_canal, 4) · PAL and USA. Works without Shader Engine.");
+                    break;
+                }
+                bool multipass = ShaderTemplates.Any(t => t.Variant == shader && t.V2);
                 Preview.Content = SetupSummary("src/screen.vert", "src/common.glsl", "src/post.frag",
-                    multipass != null ? "src/pipeline.json" : "");
-                PreviewNote.Text = multipass ?? (ShaderKind == QuickVariant.Neutral
-                    ? T("Neutraal beeld", "Unchanged image") : "Studio Look v1");
-                Next.Text = multipass != null
+                    multipass ? "src/pipeline.json" : "", shader == QuickVariant.Laguna ? "src/images/sky.rgb · water.rgb" : "");
+                PreviewNote.Text = shader == QuickVariant.Neutral ? T("Neutraal beeld", "Unchanged image") : ShaderLabel(shader);
+                Next.Text = shader == QuickVariant.Laguna
+                    ? T("Open Lucht en water. Pas de waterkleur aan of vervang de lucht door je eigen panorama.",
+                        "Open Sky and water. Adjust the water tint or replace the sky with your panorama.")
+                    : multipass
                     ? T("Stel de effecten in de v2-inspector af. Ctrl+Enter controleert je shader.",
                         "Adjust the effects in the v2 inspector. Ctrl+Enter checks your shader.")
                     : T("Open post.frag, pas de kleur aan en controleer je shader met Ctrl+Enter.",

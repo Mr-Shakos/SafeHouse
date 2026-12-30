@@ -21,7 +21,7 @@ public partial class MainWindow
 
     private void BuildExplorerScopes()
     {
-        ProjectExplorerHeading.Text = T("Projectverkenner", "Project Explorer");
+        ProjectExplorerHeading.Text = ExplorerTitle;
         if (scopeButtons.Count == 0)
         {
             foreach (var scope in Enum.GetValues<ExplorerScope>())
@@ -58,6 +58,9 @@ public partial class MainWindow
             DockPanel.SetDock(explorerQuickActions, Dock.Bottom);
             var dock = (DockPanel)ProjectExplorerDock.Child;
             dock.Children.Insert(dock.Children.IndexOf(ExplorerReview), explorerQuickActions);
+            DockPanel.SetDock(shaderExplorerSwitch, Dock.Bottom);
+            dock.Children.Insert(dock.Children.IndexOf(ExplorerReview), shaderExplorerSwitch);
+            shaderExplorerSwitch.Click += (_, _) => ToggleShaderExplorer();
             foreach (var button in new[] { explorerShaderButton, explorerBlender, explorerStarters })
             {
                 button.Margin = new Thickness(2, 3, 2, 1);
@@ -70,6 +73,7 @@ public partial class MainWindow
             explorerShaderButton.BorderBrush = (Brush)FindResource("Accent");
             explorerQuickActions.SizeChanged += (_, _) => FitExplorerQuickActions();
         }
+        ConfigureShaderExplorer();
         FitExplorerControls();
         explorerStarters.ToolTip = T("Startprojecten en onderdelen", "Starter projects and components");
         explorerBlender.ToolTip = T("Open een leeg werkvlak of bewerk het geselecteerde GLB-model", "Start with a blank canvas or edit the selected GLB model");
@@ -90,7 +94,8 @@ public partial class MainWindow
     {
         bool compact = ProjectExplorerDock.ActualHeight < 445;
         var size = Math.Clamp(FontSize - 1, 11, 14);
-        bool showLabels = !compact && ExplorerScopes.ActualWidth >= (size * 3.15 + 8) * scopeLabels.Count;
+        bool showLabels = !compact && ExplorerScopes.ActualWidth >= (size * 3.15 + 8) *
+            scopeButtons.Values.Count(button => button.Visibility == Visibility.Visible);
         foreach (var (scope, (_, label)) in scopeLabels)
         {
             label.FontSize = size;
@@ -98,6 +103,7 @@ public partial class MainWindow
             label.Text = scope switch
             {
                 ExplorerScope.Code => "Code", ExplorerScope.Worlds => "Levels", ExplorerScope.Pinned => "Pins",
+                ExplorerScope.Assets when ShaderExplorerOnly => T("Beeld","Images"),
                 ExplorerScope.Assets => T("Beeld", "Media"), ExplorerScope.Sdk => "SDK", _ => T("Alles", "All")
             };
         }
@@ -176,17 +182,20 @@ public partial class MainWindow
     {
         // Keep the entire caption readable when the splitter is dragged to its minimum.
         var text = ProjectExplorerHeading;
-        var width = new FormattedText(T("Projectverkenner","Project Explorer"),
+        var width = new FormattedText(ExplorerTitle,
             System.Globalization.CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
             new Typeface(text.FontFamily,text.FontStyle,text.FontWeight,text.FontStretch),text.FontSize,
             text.Foreground,VisualTreeHelper.GetDpi(text).PixelsPerDip).Width;
         var title = !text.IsVisible || text.ActualWidth <= 0 || text.ActualWidth >= width + 1
-            ? T("Projectverkenner","Project Explorer") : "Project";
+            ? ExplorerTitle : ShaderExplorerOnly ? "Shaders" : "Project";
         if (text.Text != title) text.Text = title;
     }
 
     private string ScopeName(ExplorerScope scope) => scope switch
     {
+        ExplorerScope.Project when ShaderExplorerOnly => T("Alle shaderbestanden", "All shader files"),
+        ExplorerScope.Code when ShaderExplorerOnly => T("Shadercode en modules", "Shader code and modules"),
+        ExplorerScope.Assets when ShaderExplorerOnly => T("Lucht en water", "Sky and water"),
         ExplorerScope.Code => T("Code en instellingen","Code and configuration"),
         ExplorerScope.Assets => T("Modellen en texturen","Models and textures"),
         ExplorerScope.Worlds => T("Scène en levels","Scene and levels"),
@@ -207,9 +216,10 @@ public partial class MainWindow
             AutomationProperties.SetItemStatus(button, active ? T("Actief","Active") : "");
         }
         FitExplorerSearchHint();
-        var hint = ScopeName(explorerScope) + " · Ctrl+;\n" +
+        var hint = ScopeName(explorerScope) + " · Ctrl+;\n" + (ShaderExplorerOnly ?
+            T("Zoek op naam of pad. Typ post.frag:12 voor een regel.", "Find a name or path. Type post.frag:12 for a line.") :
             T("Zoek op naam of pad. Typ @ voor symbolen of main.cpp:12 voor een regel.",
-              "Find a name or path. Type @ for symbols or main.cpp:12 for a line.");
+              "Find a name or path. Type @ for symbols or main.cpp:12 for a line."));
         ExplorerSearch.ToolTip = hint;
         AutomationProperties.SetName(ExplorerSearch, hint);
     }
@@ -219,6 +229,9 @@ public partial class MainWindow
         bool compact = ExplorerSearch.ActualWidth < 11.2 * ExplorerSearch.FontSize;
         ExplorerSearchHint.Text = compact ? T("Zoek","Search") : explorerScope switch
         {
+            ExplorerScope.Project when ShaderExplorerOnly => T("Zoek shaders", "Search shaders"),
+            ExplorerScope.Code when ShaderExplorerOnly => T("Zoek code", "Search code"),
+            ExplorerScope.Assets when ShaderExplorerOnly => T("Zoek beelden", "Search images"),
             ExplorerScope.Code => T("Code of @symbool","Code or @symbol"),
             ExplorerScope.Assets => T("Zoek assets","Search assets"),
             ExplorerScope.Worlds => T("Zoek levels","Search levels"),

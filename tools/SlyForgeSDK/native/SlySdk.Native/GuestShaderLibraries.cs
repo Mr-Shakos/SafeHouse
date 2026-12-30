@@ -45,7 +45,7 @@ internal static class GuestShaderLibraries
         "refract" or "cross" or "radians" or "degrees";
     private static readonly Dictionary<string,Cost> Helpers = new(StringComparer.Ordinal) {
         ["sfSample"]=new(1,1), ["sfDepth"]=new(1,1), ["sfWorld"]=new(8,1), ["sfNormalAt"]=new(32,4),
-        ["sfLightCount"]=new(1), ["sfLightCapacity"]=new(1), ["sfLampCount"]=new(1),
+        ["sfLightCount"]=new(1), ["sfLightCapacity"]=new(1), ["sfLampCount"]=new(1), ["sfSceneWeather"]=new(1),
         ["sfLampPos"]=new(2), ["sfLampColor"]=new(2), ["sfIrradiance"]=new(1024,54),
         ["sfSkyMask"]=new(16,1), ["sfWaterMask"]=new(16,1),
         ["sfSkyUV"]=new(16,1), ["sfWaterUV"]=new(16,1),
@@ -241,7 +241,7 @@ internal static class GuestShaderLibraries
                 do { Expression(); ++arguments; } while(Accept(","));
                 Expect(")");
             }
-            if (key.Text is "sfHasSky" or "sfHasWater") {
+            if (key.Text is "sfHasSky" or "sfHasWater" or "sfSceneWeather") {
                 if (arguments!=0) throw key.Where.Error(key.Text+" takes no arguments.");
             } else if (key.Text is "sfSkyMask" or "sfWaterMask" or "sfSkyUV" or "sfWaterUV" or "sfSkyImage" or "sfWaterImage") {
                 if (arguments!=1) throw key.Where.Error(key.Text+" requires one UV argument.");

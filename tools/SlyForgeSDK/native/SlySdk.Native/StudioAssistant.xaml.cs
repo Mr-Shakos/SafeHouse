@@ -95,7 +95,8 @@ internal sealed partial class StudioAssistant : Window
         WorkflowLabel.Text=T("Waar wil je aan werken?","What are you working on?");
         Destination.ItemsSource=new[]{T("Geopend project","Current project"),T("Nieuw level","New level"),
             T("Nieuw shaderproject","New shader project"),T("Nieuw model","New model"),
-            T("Studio bedienen · editors en knoppen","Control Studio · editors and controls")};
+            T("Studio bedienen · editors en knoppen","Control Studio · editors and controls"),
+            T("Nieuw HUD-project","New HUD project")};
         Destination.SelectedIndex=host.AiHasProject ? 0 : (int)AiTarget.Studio;
         AutomationProperties.SetName(Destination,WorkflowLabel.Text);
         SaveWork.Content=T("Opslaan","Save");
@@ -427,6 +428,8 @@ internal sealed partial class StudioAssistant : Window
         editor = JsonSerializer.Deserialize<JsonElement>(ctx.Context),
         prior = conversation.TakeLast(3).Select(pair=>new {request=pair.Request, explanation=pair.Reply}),
         sdkReferences=ReferencesFor(prompt),
+        assetMatches=Target==AiTarget.Current && host.AssistantHasScene(ctx)
+            ? JsonSerializer.Deserialize<JsonElement?>(host.AssistantSearchAssets(prompt,0,8,localPrompt:true)) : null,
         request=prompt
     });
 

@@ -14,6 +14,7 @@ public partial class MainWindow
     private void BuildExplorerTree()
     {
         explorerShaders = null;
+        shaderExplorerItems = [];
         var root = ExplorerNode(project?.Name ?? T("Geen project geopend", "No project open"),
             project == null ? "FolderIcon" : "ExplorerLayerIcon", project == null ? null : "overview",
             projectPath ?? (project == null ? T("Maak of open een project.", "Create or open a project.")
@@ -45,7 +46,8 @@ public partial class MainWindow
         else if (!IsGuestProject)
             root.Items.Insert(0, Link(T("Projectoverzicht", "Project overview"), "OverviewIcon", "overview", ShortcutKey("overview")));
 
-        var paths = ProjectScriptPaths().Distinct(StringComparer.Ordinal).ToArray();
+        var paths = ShaderExplorerOnly ? project!.Entries.Keys.Where(GuestShaders.Source).ToArray()
+            : ProjectScriptPaths().Distinct(StringComparer.Ordinal).ToArray();
         var shaderFiles = paths.Where(GuestShaders.Source).ToArray();
         if (shaderFiles.Length > 0)
         {
@@ -62,9 +64,22 @@ public partial class MainWindow
                 if (!shaderFiles.Contains(path)) continue;
                 var row = ExplorerNode(Path.GetFileName(path), path == GuestShaders.Pipeline ? "ExplorerLayerIcon" : "CodeIcon",
                     ScriptFileAction + path, $"{path}\n{role}", "ExplorerCodeBrush");
-                DecorateExplorerFile(row, role);
+                DecorateExplorerFile(row, ShaderExplorerOnly ? "" : role);
                 explorerShaders.Items.Add(row);
             }
+        }
+
+        if (ShaderExplorerOnly)
+        {
+            // Drop old references as well as the visible nodes. World notifications
+            // must not populate the previous project's detached hierarchy.
+            worldTreeFolder = gameLevelsTree = activeLevelBranch = activeLevelScripts = liveSceneBranch = null;
+            explorerLevels.Clear();
+            root.Tag = null;
+            BuildShaderExplorer(project!, Group);
+            ProjectTree.Items.Add(root);
+            RefreshExplorerScope();
+            return;
         }
 
         var files = paths.Except(shaderFiles).ToArray();

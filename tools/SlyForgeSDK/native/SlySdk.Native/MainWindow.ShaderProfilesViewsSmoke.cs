@@ -53,7 +53,9 @@ public partial class MainWindow
         document.Insert(document.TextLength, note);
         Click(ShaderPreviewButton);
         await System.Windows.Threading.Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-        Need(ShaderPreview.IsVisible && !CodeEditor.IsVisible && ShaderInspector.IsVisible, "visual editor");
+        Need(ShaderStage.IsVisible && !CodeEditor.IsVisible && ShaderInspector.IsVisible, "visual editor");
+        if (!stageImage) Click(StagePicture);
+        Need(ShaderPreview.IsVisible, "still frame opt-in");
         shaderFields["radius"].Slider.Value = 4;
         shaderFields["intensity"].Slider.Value = 65;
         await ShaderPreview.Pending;
@@ -82,12 +84,12 @@ public partial class MainWindow
 
         Need(!TryShaderViewShortcut(Key.D2, ModifierKeys.Control) &&
             !TryShaderViewShortcut(Key.D2, ModifierKeys.Control | ModifierKeys.Alt) &&
-            TryShaderViewShortcut(Key.D2, ModifierKeys.Alt) && CodeEditor.IsVisible && !ShaderPreview.IsVisible,
+            TryShaderViewShortcut(Key.D2, ModifierKeys.Alt) && CodeEditor.IsVisible && !ShaderStage.IsVisible,
             "Alt+2 only");
         Unchanged(fragment, null, "unsaved source and parameters in GLSL");
         bool split = ShaderSplitButton.IsVisible;
         Need(TryShaderViewShortcut(Key.D3, ModifierKeys.Alt) == split && CodeEditor.IsVisible &&
-            ShaderPreview.IsVisible == split, "split only when space permits");
+            ShaderStage.IsVisible == split, "split only when space permits");
         Need(TryShaderViewShortcut(Key.D1, ModifierKeys.Alt), "Alt+1");
         await ShaderPreview.Pending;
         Unchanged(fragment, null, "return to visual");

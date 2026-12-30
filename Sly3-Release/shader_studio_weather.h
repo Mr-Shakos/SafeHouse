@@ -1,4 +1,47 @@
 #pragma once
+#include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+
+// Read only visible submissions for the main camera. A replay, a preview, a
+// second view or a paused emitter cannot keep a previous sky flash alive.
+// The renderer and the post pass share the calling thread.
+namespace slyforge::packs::weather {
+enum class Kind { dry, rain, snow };
+struct Frame {
+    int record{-1};
+    float strength{};
+    bool inSky{}, inParticles{};
+    unsigned drops{}, flakes{};
+    float flash{};
+
+    Kind identify(int shader, int texture, int draw) const {
+        // Canonical USA ids after regional conversion. The museum rain and
+        // fireflies share a parent. Never identify weather by parent alone.
+        if (draw == 1 && texture == 22872 &&
+            ((record == 35 && shader == 39427) || (record == 15 && shader == 116025) ||
+             (record == 21 && shader == 96619))) return Kind::rain;
+        if (draw == 2 && texture == 11856 && record == 23 && shader == 91464) return Kind::snow;
+        return Kind::dry;
+    }
+    void skyFade(int oid, float alpha) {
+        if (inSky && record == 35 && oid == 32233)
+            flash = std::max(flash, std::clamp((alpha - 1.f) / 38.f, 0.f, 1.f));
+    }
+    float precipitation() const {
+        // Signed coverage, not an hour, a random timer or the machine clock.
+        if (drops) return std::min(1.f, float(drops) / 80.f);
+        return -std::min(1.f, float(flakes) / 48.f);
+    }
+    void trace() const {
+        static const bool logging = std::getenv("SLYFORGE_WEATHER_TRACE") != nullptr;
+        if (logging && strength > 0.f)
+            std::printf("studio-weather: world=%d drops=%u flakes=%u flash=%.3f coverage=%.3f\n",
+                        record,drops,flakes,flash,precipitation());
+    }
+};
+inline thread_local Frame frame;
+} // namespace slyforge::packs::weather
 
 // Host-owned optics and rain. AIR is defined. WORLD is optional.
 // The lens response acts on the final scene-linearised display colour,

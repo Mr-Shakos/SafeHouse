@@ -13,8 +13,11 @@ public partial class MainWindow
         customLevel uses grid[y][x], integers 0..63, y down, two metres per cell. '.' walkable, '~' water or void,
         'x' crate, 's' spawn. NPC starts and points are listed separately. Work in order.
         level.generate requires canGenerate and layout islands|canals|courtyard, seed 0..2147483647, guards 0..8, crates 0..24.
-        level.paint requires x,y,tile land|crate and optional width,height (1..64, top-left origin). The first land sets spawn.
+        level.paint requires x,y,tile land|crate|erase|uncrate and optional width,height (1..64, top-left origin),
+        shape rect (default) or ellipse. First land sets spawn. erase removes free land, uncrate turns crates into land.
+        Protect spawn, guards and active patrols. Clear crates explicitly with uncrate before erasing.
         level.spawn requires x,y. level.npc adds one kind guard|endo|ecto at x,y, optionally points [[x,y],...].
+        Include an existing id in level.npc to change its kind or move it. Supply points again when moving a patrol.
         level.route replaces an existing NPC patrol by integer id and points [[x,y],...]. Empty points means stationary.
         Use free land. Up to 16 NPCs. Patrols automatically detour, then walk back. Max 32 points including detours.
         level.environment requires environment and a values object with a subset of:
@@ -25,10 +28,18 @@ public partial class MainWindow
         moonElevation -5..90, moonSize 0.25..20, cloudSpeed -8..8, cloudHeight 500..100000,
         fogNear 0..99000, fogFar 1..150000 and greater than fogNear, fogHeight 10..100000, fogBase -500000..500000.
         Distances in cm. waterLevel -400..200 cm only on customLevel. environmentValues shows existing overrides.
-        Preserve switches unless asked. sceneObjects are up to 12 placements for reference, not addressable by index.
-        scene.transform and scene.duplicate target only the originally selected scene object. scene.place uses selectedAsset.
+        Preserve switches unless asked. Reuse exact opaque IDs from world or search_assets, never guess one.
+        scene.place takes asset (project or placeable game id), or query for one unambiguous model, or selectedAsset by omission.
+        scene.transform and scene.duplicate take object (scene id), or query for one scene object, or selectedObject by omission.
+        Query is a short name supplied by the creator or a tag, no paths. Tags are hints from catalog names.
+        Unavailable game poses require preparing them in Game meshes first. Place game models only when explicitly asked.
+        A game placement copies the model into this local Studio project. Do not distribute game assets.
         model.create requires canCreateModel, parts array of 1..24 objects with shape box|wedge|cylinder|plane,
         position [x,y,z], size [x,y,z] positive, color "#RRGGBB", optional rotation [x,y,z] degrees. Y is up.
+        model.variant creates and places a separate editable copy of a project asset with builderSource.
+        Give asset (or query) and edits [{part:1,color:"#RRGGBB",position:[x,y,z],size:[x,y,z],rotation:[x,y,z]}].
+        Use 1..24 edits, one per part. Part numbers start at 1. Only give changed fields. Parts preview is in order.
+        Part position -10000..10000, size 0.001..1000, rotation -3600..3600 degrees. Do not guess missing parts.
         Model and scene actions accept optional absolute x,y,z (-10000..10000), rotation (yaw degrees -3600..3600),
         scale (0.001..1000). They affect the Studio scene and assets only, without spawning in a game.
         """;
@@ -51,14 +62,7 @@ public partial class MainWindow
         if (project == null || platformDeveloperMode || nativeWorldSession != null) return "{}";
         var context = new JsonObject();
         if (!IsGuestProject) context["canCreateModel"] = true;
-        static object Pose(Placement p) => new { x=p.X, y=p.Y, z=p.Z, rotation=p.Rotation, scale=p.Scale };
-        var target = current == "scene" && selected is { } item && scene.Contains(item) && !IsLinkedVehicleAsset(item.Asset)
-            ? item : null;
-        if (target != null) context["selectedObject"] = JsonSerializer.SerializeToNode(Pose(target.Place));
-        if (scene.Count != 0)
-            context["sceneObjects"] = JsonSerializer.SerializeToNode(scene
-                .Where(o => o != target && !IsLinkedVehicleAsset(o.Asset))
-                .Take(target == null ? 12 : 11).Select(o => Pose(o.Place)));
+        AiAssetContext(context);
         if (AiWorldAsset() != null) context["selectedAsset"] = true;
         byte[]? environment = null;
         if (HasDesignedLevel)
@@ -157,7 +161,7 @@ public partial class MainWindow
         if (action.ValueKind != JsonValueKind.Object || !action.TryGetProperty("op", out var key) ||
             key.ValueKind != JsonValueKind.String || key.GetString() is not { } op ||
             op is not ("level.paint" or "level.generate" or "level.spawn" or "level.npc" or "level.route" or
-                "level.environment" or "scene.transform" or "scene.duplicate" or "scene.place" or "model.create")) return false;
+                "level.environment" or "scene.transform" or "scene.duplicate" or "scene.place" or "model.create" or "model.variant")) return false;
         AiWorldRequire(project != null && !ReferenceEquals(draft,project) && !platformDeveloperMode && nativeWorldSession == null,
             "Open een project en sluit de live 3D-editor voor deze bewerking.",
             "Open a project and close the live 3D editor for this edit.");
@@ -166,7 +170,7 @@ public partial class MainWindow
             review = op switch
             {
                 "level.environment" => AiWorldEnvironment(draft,action),
-                "scene.transform" or "scene.duplicate" or "scene.place" or "model.create" => AiWorldScene(draft,action,op),
+                "scene.transform" or "scene.duplicate" or "scene.place" or "model.create" or "model.variant" => AiWorldScene(draft,action,op),
                 _ => AiWorldLevel(draft,action,op)
             };
             return true;
@@ -217,28 +221,44 @@ public partial class MainWindow
         }
         else if (op == "level.paint")
         {
-            AiWorldKeys(action,"op","x","y","width","height","tile");
+            AiWorldKeys(action,"op","x","y","width","height","tile","shape");
             var start = Point();
             int w = action.TryGetProperty("width",out var width) ? AiWorldInteger(width,1,64) : 1;
             int h = action.TryGetProperty("height",out var height) ? AiWorldInteger(height,1,64) : 1;
             if (start.X+w > 64 || start.Y+h > 64) throw new JsonException();
-            char tile = action.GetProperty("tile").GetString() switch { "land" => '#', "crate" => 'X', _ => throw new JsonException() };
+            string shape = action.TryGetProperty("shape",out var brush) ? brush.GetString() ?? "" : "rect";
+            if (shape is not ("rect" or "ellipse")) throw new JsonException();
+            string? mode = action.GetProperty("tile").GetString();
+            char tile = mode switch { "land" or "uncrate" => '#', "crate" => 'X', "erase" => '.', _ => throw new JsonException() };
             int changed = 0;
             bool first = level.Spawn == null;
             for (int y=start.Y; y<start.Y+h; ++y)
             for (int x=start.X; x<start.X+w; ++x)
             {
-                if (level.Land[y][x] == tile) continue;
-                AiWorldRequire(level.Land[y][x] != 'X' && level.Paint(new(x,y),tile),
+                if (shape == "ellipse")
+                {
+                    // Test cell centres, including the boundary. An even diameter has no central cell.
+                    double dx = (2.0 * (x-start.X) + 1 - w) / w;
+                    double dy = (2.0 * (y-start.Y) + 1 - h) / h;
+                    if (dx*dx + dy*dy > 1) continue;
+                }
+                if (level.Land[y][x] == tile || mode == "uncrate" && level.Land[y][x] != 'X') continue;
+                AiWorldRequire((mode == "uncrate" || level.Land[y][x] != 'X') && level.Paint(new(x,y),tile),
                     $"Vak ({x}, {y}) is bezet, ligt buiten het land of blokkeert een patrouille.",
                     $"Tile ({x}, {y}) is occupied, off land or blocks a patrol.");
                 changed++;
             }
             string area = $"{w} × {h} · {AiWorldCell(start)}";
-            result = tile == '#' ? T($"{changed} landvakken toegevoegd", $"Added {changed} land tiles")
-                : T($"{changed} kisten geplaatst", $"Placed {changed} crates");
+            result = mode switch
+            {
+                "land" => T($"{changed} landvakken toegevoegd", $"Added {changed} land tiles"),
+                "erase" => T($"{changed} landvakken gewist", $"Erased {changed} land tiles"),
+                "uncrate" => T($"{changed} kisten verwijderd", $"Removed {changed} crates"),
+                _ => T($"{changed} kisten geplaatst", $"Placed {changed} crates")
+            };
+            if (shape == "ellipse") result += T(" · ovaal"," · ellipse");
             result += " · " + area;
-            if (first) result += T($" · start {AiWorldCell(start)}", $" · spawn {AiWorldCell(start)}");
+            if (first && level.Spawn is { } spawn) result += T($" · start {AiWorldCell(spawn)}", $" · spawn {AiWorldCell(spawn)}");
         }
         else if (op == "level.spawn")
         {
@@ -255,19 +275,38 @@ public partial class MainWindow
             LevelNpc npc;
             if (op == "level.npc")
             {
-                AiWorldKeys(action,"op","kind","x","y","points");
+                AiWorldKeys(action,"op","id","kind","x","y","points");
                 var cell = Point();
                 string kind = action.GetProperty("kind").GetString() ?? throw new JsonException();
                 if (kind is not ("guard" or "endo" or "ecto")) throw new JsonException();
-                AiWorldRequire(level.Npcs.Count < LevelDesign.MaxNpcs && level.IsLand(cell.X,cell.Y) &&
-                    level.Spawn != cell && level.Npcs.All(n => n.X != cell.X || n.Y != cell.Y),
+                bool editing = action.TryGetProperty("id",out var existing);
+                int id = editing ? AiWorldInteger(existing,1,int.MaxValue) : 1;
+                if (!editing) while (level.Npcs.Any(n => n.Id == id)) ++id;
+                AiWorldRequire((editing || level.Npcs.Count < LevelDesign.MaxNpcs) && level.IsLand(cell.X,cell.Y) &&
+                    level.Spawn != cell && level.Npcs.All(n => n.Id == id || n.X != cell.X || n.Y != cell.Y),
                     "Kies vrij land voor de bewaker. Er passen maximaal 16 bewakers op de kaart.",
                     "Choose free land for the guard. The map allows up to 16 guards.");
-                int id = 1;
-                while (level.Npcs.Any(n => n.Id == id)) ++id;
-                npc = new LevelNpc { Id=id, Kind=kind, X=cell.X, Y=cell.Y };
-                level.Npcs.Add(npc);
-                result = T("Nieuwe NPC","New NPC") + $" #{id} · {kind} · {AiWorldCell(cell)}";
+                if (editing)
+                {
+                    npc = level.Npcs.SingleOrDefault(n => n.Id == id) ??
+                        throw new AiWorldIssue(T($"NPC #{id} bestaat niet.", $"NPC #{id} does not exist."));
+                    var old = new LevelCell(npc.X,npc.Y);
+                    bool replaceRoute = action.TryGetProperty("points",out _);
+                    AiWorldRequire(npc.Route.Count == 0 || cell == old || replaceRoute,
+                        "Geef bij verplaatsing ook de nieuwe route op. Gebruik [] om de bewaker stil te zetten.",
+                        "When moving a patrol include the new route. Use [] for a stationary guard.");
+                    result = $"NPC #{id} · {npc.Kind} {AiWorldCell(old)} → {kind} {AiWorldCell(cell)}";
+                    if (replaceRoute) { result += "\n" + AiWorldPatrol(npc.Route); npc.Route.Clear(); }
+                    npc.X = cell.X;
+                    npc.Y = cell.Y;
+                    npc.Kind = kind;
+                }
+                else
+                {
+                    npc = new LevelNpc { Id=id, Kind=kind, X=cell.X, Y=cell.Y };
+                    level.Npcs.Add(npc);
+                    result = T("Nieuwe NPC","New NPC") + $" #{id} · {kind} · {AiWorldCell(cell)}";
+                }
             }
             else
             {
@@ -430,12 +469,19 @@ public partial class MainWindow
         var items = ReadProjectScene(draft);
         var initial = new Placement(0,0,0,0,1);
         string review;
-        if (op == "model.create")
+        if (op is "model.create" or "model.variant")
         {
-            AiWorldKeys(action,"op","parts","x","y","z","rotation","scale");
             AiWorldRequire(!GuestWorkspace.IsGuest(draft),"Maak het model in een klassiek Studio-project.",
                 "Create the model in a classic Studio project.");
-            var model = AiWorldModel(draft,action.GetProperty("parts"),out string details);
+            SceneItem model;
+            string details;
+            if (op == "model.variant")
+                model = AiModelVariant(draft,action,out details);
+            else
+            {
+                AiWorldKeys(action,"op","parts","x","y","z","rotation","scale");
+                model = AiWorldModel(draft,action.GetProperty("parts"),out details);
+            }
             model.Place = AiWorldPlacement(action,initial);
             items.Add(model);
             review = T("Nieuw bewerkbaar model in de scène","New editable model in the scene") +
@@ -443,36 +489,40 @@ public partial class MainWindow
         }
         else
         {
-            AiWorldKeys(action,"op","x","y","z","rotation","scale");
             if (op == "scene.place")
             {
-                var asset = AiWorldAsset() ?? throw new AiWorldIssue(T(
-                    "Selecteer een bestaand GLB-model uit de projectassets.", "Select an existing GLB model in the project assets."));
+                AiWorldKeys(action,"op","asset","query","x","y","z","rotation","scale");
                 var next = AiWorldPlacement(action,initial);
+                var asset = AiAssetForPlacement(draft,action,out review);
                 items.Add(new SceneItem(Guid.NewGuid().ToString("N"),asset.Label,asset.Value,next));
-                review = T("Plaats het geselecteerde projectmodel in de scène","Place the selected project model in the scene")
-                    + " · " + AiWorldPose(next);
+                review += " · " + AiWorldPose(next);
             }
             else
             {
-                if (current != "scene" || selected == null || !scene.Contains(selected) || IsLinkedVehicleAsset(selected.Asset))
-                    throw new AiWorldIssue(T("Selecteer één bewerkbaar scèneobject.", "Select an editable scene object."));
-                var item = items.Single(i => i.Id == selected.Id);
+                AiWorldKeys(action,"op","object","query","x","y","z","rotation","scale");
+                var original = AiSceneTarget(action);
+                var item = items.Single(i => i.Id == original.Id);
+                string label = AiAssetReviewLabel(item.Name);
                 var next = AiWorldPlacement(action,item.Place);
                 if (op == "scene.duplicate")
                 {
                     items.Add(new SceneItem(Guid.NewGuid().ToString("N"),item.Name + T(" · kopie"," · copy"),item.Asset,next));
-                    review = T("Kopie van het geselecteerde scèneobject","Copy of the selected scene object") + " · " + AiWorldPose(next);
+                    review = T("Kopie van scèneobject","Copy scene object") + $" · {label} · {AiWorldPose(next)}";
                 }
                 else
                 {
-                    review = T("Geselecteerd scèneobject","Selected scene object") + $" · {AiWorldPose(item.Place)} → {AiWorldPose(next)}";
+                    review = T("Scèneobject","Scene object") + $" · {label} · {AiWorldPose(item.Place)} → {AiWorldPose(next)}";
                     item.Place = next;
                 }
             }
         }
         ValidateProjectScene(draft,items);
-        draft.SetText(ScenePath, JsonSerializer.Serialize(items,new JsonSerializerOptions { WriteIndented=true }));
+        var format = new JsonSerializerOptions { WriteIndented=true };
+        draft.SetText(ScenePath,JsonSerializer.Serialize(items,format));
+        long bytes = draft.Entries.Values.Sum(data => data.LongLength) + JsonSerializer.SerializeToUtf8Bytes(draft.Manifest,format).Length + 1L;
+        AiWorldRequire(draft.Entries.Count < ProjectArchive.MaxEntryCount && bytes <= ProjectArchive.MaxArchiveSize &&
+            draft.Entries.Values.All(data => data.Length <= ProjectArchive.MaxEntrySize),
+            "Deze scène past niet meer in het projectarchief.", "This scene exceeds the project archive limits.");
         return review;
     }
 
@@ -519,7 +569,10 @@ public partial class MainWindow
         return geometry.ToArray();
     }
 
-    private SceneItem AiSceneModel(ProjectArchive draft, ModelBuilderPart[] geometry)
+    private SceneItem AiSceneModel(ProjectArchive draft, ModelBuilderPart[] geometry) =>
+        AiSceneModel(draft,new ModelBuilderDocument("Studio",geometry.ToArray()));
+
+    private SceneItem AiSceneModel(ProjectArchive draft, ModelBuilderDocument geometry)
     {
         // Reserve both keys as a pair, including existing sources whose GLB is missing.
         var occupied = draft.Entries.Keys.ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -527,7 +580,7 @@ public partial class MainWindow
         string asset;
         do { asset = $"assets/models/Studio-model-{++n}.glb"; }
         while (occupied.Contains(asset) || occupied.Contains(ModelBuilderSourcePath(asset)));
-        var model = new ModelBuilderDocument($"Studio model {n}",geometry.ToArray());
+        var model = geometry with { Name=$"Studio model {n}", ArtifactSha256=null };
         var glb = model.BuildGlb();
         var source = (model with { ArtifactSha256=ArtifactHash(glb) }).Encode();
         draft.Entries.Add(asset,glb);

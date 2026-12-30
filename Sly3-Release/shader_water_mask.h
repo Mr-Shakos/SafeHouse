@@ -17,7 +17,10 @@
 // Capture only the world triangles submitted this frame. Keep no scene pointers.
 namespace slyforge::packs::water {
 
-struct Material { int shader, texture, bitmap; };
+// A curved fountain jet is a single stream, even at its apex. A mixed
+// draw can also contain a basin, so classify its triangles in world space.
+enum class Flow { Flat, Mixed, Stream };
+struct Material { int shader, texture, bitmap; Flow flow=Flow::Flat; };
 // Verified USA disc triples. Each second bitmap is the adjacent, smaller mip.
 // Several effect textures also appear on solid objects, tar and fog.
 inline constexpr Material ids[] = {
@@ -31,15 +34,16 @@ inline constexpr Material ids[] = {
     {161135,96715,96716}, {161137,96715,96716}, {161332,96715,96716},
     {161563,96715,96716}, {161136,48274,48275}, {161331,48274,48275},
     {161562,48274,48275}, {162112,48274,48275}, {161564,2017,2018},
-    {161333,2017,2018},
+    {161333,2017,2018}, {161565,48348,48349,Flow::Mixed},
+    {162113,145810,145811,Flow::Stream}, {162117,145810,145811,Flow::Stream},
     // v_gauntlet
     {145884,96715,96716}, {146490,96715,96716},
     {145883,48274,48275}, {145943,48274,48275}, {146488,48274,48275},
-    {146489,48274,48275},
+    {146489,48274,48275}, {146299,48274,48275,Flow::Mixed},
     {145885,2017,2018}, {145808,2017,2018},
     // o_ext
     {135924,39608,135925}, {136137,39608,135925}, {136133,136134,136135},
-    {136138,136134,136135}, {135927,135928,135929},
+    {136138,136134,136135}, {135927,135928,135929,Flow::Mixed},
     // o_quarry
     {125681,96715,96716}, {125683,48274,48275},
     // o_arena
@@ -49,7 +53,7 @@ inline constexpr Material ids[] = {
     // h_hangar_c
     {101924,101925,101926},
     // h_sewer
-    {100027,100028,100029}, {100031,100032,100033},
+    {100009,100010,100011,Flow::Mixed}, {100027,100028,100029}, {100031,100032,100033},
     // h_dogfight
     {96713,2017,2018}, {96718,48274,48275},
     // c_ext
@@ -64,6 +68,8 @@ inline constexpr Material ids[] = {
     // p_dive
     {54844,47904,47905},
     // m_ext
+    // Only the falling sheets. Dry surfaces also use texture 38766.
+    {38784,38766,38767,Flow::Stream}, {38777,38778,38779,Flow::Stream},
     {38889,38890,38891}, {38870,21427,21428},
     // m_underwater
     {28489,28490,28491},
@@ -78,7 +84,7 @@ class Mask {
     static_assert(std::endian::native == std::endian::little);
     static_assert(sizeof(float) == sizeof(uint32_t));
 
-    void raster(const glm::vec4& a, const glm::vec4& b, const glm::vec4& c, bool solid, bool cull) {
+    void raster(const glm::vec4& a, const glm::vec4& b, const glm::vec4& c, bool solid, bool cull, bool stream) {
         const auto project = [&](const glm::vec4& v) {
             const float r = 1.f/v.w;
             return Point{(.5f*v.x*r+.5f)*width-.5f, (.5f*v.y*r+.5f)*height-.5f, v.z*r};
@@ -109,15 +115,17 @@ class Mask {
                     used=true;
                 }
                 // Reversed depth. Positive floats have the same ordering
-                // as their unsigned bits. The high bit marks colour-only water.
+                // as their unsigned bits. Depth in (0,1] leaves bits 31 and
+                // 30 free for colour-only water and the stream projection.
                 const uint32_t bits=std::bit_cast<uint32_t>(z);
-                if (bits>(row[x]&0x7fffffffu) || (solid && bits==(row[x]&0x7fffffffu)))
-                    row[x]=bits | (solid ? 0u : 0x80000000u);
+                const uint32_t previous=row[x]&0x3fffffffu;
+                if (bits>previous || (solid && bits==previous))
+                    row[x]=bits | (solid ? 0u : 0x80000000u) | (stream ? 0x40000000u : 0u);
             }
         }
     }
 
-    void triangle(glm::vec4 a, glm::vec4 b, glm::vec4 c, bool solid, bool cull) {
+    void triangle(glm::vec4 a, glm::vec4 b, glm::vec4 c, bool solid, bool cull, bool stream) {
         // Homogeneous clipping is essential when the camera crosses a large
         // sea tile. Projecting a vertex behind the camera flips the triangle.
         const auto plane=[](const glm::vec4& v,int i) {
@@ -152,7 +160,7 @@ class Mask {
         }
         for(int i=2;i<n;++i)
             if (src[0].w>.0001f && src[i-1].w>.0001f && src[i].w>.0001f)
-                raster(src[0],src[i-1],src[i],solid,cull);
+                raster(src[0],src[i-1],src[i],solid,cull,stream);
     }
 public:
     bool used=false, active=false;
@@ -169,21 +177,21 @@ public:
         if (local!=regionKey) {
             regionKey=local;
             for(size_t i=0;i<materials.size();++i)
-                materials[i]={sly3::OidFromUsa(ids[i].shader),sly3::OidFromUsa(ids[i].texture),sly3::OidFromUsa(ids[i].bitmap)};
+                materials[i]={sly3::OidFromUsa(ids[i].shader),sly3::OidFromUsa(ids[i].texture),sly3::OidFromUsa(ids[i].bitmap),ids[i].flow};
             std::sort(materials.begin(),materials.end(),[](auto a,auto b){return a.shader<b.shader;});
         }
     }
-    bool matches(const SHD* shd) const {
-        if (!shd || shd->atex.empty()) return false;
+    const Material* find(const SHD* shd) const {
+        if (!shd || shd->atex.empty()) return nullptr;
         const auto it=std::lower_bound(materials.begin(),materials.end(),shd->id,
             [](const Material& m,int id){return m.shader<id;});
-        if(it==materials.end() || it->shader!=shd->id) return false;
+        if(it==materials.end() || it->shader!=shd->id) return nullptr;
         const auto& tex=shd->atex.front();
-        if(tex.oid!=it->texture || tex.apbmp.empty()) return false;
+        if(tex.oid!=it->texture || tex.apbmp.empty()) return nullptr;
         const BMP* image=tex.apbmp.front();
-        return image && (image->id==it->bitmap || image->id==it->bitmap+1);
+        return image && (image->id==it->bitmap || image->id==it->bitmap+1) ? &*it : nullptr;
     }
-    void capture(const GLOB& mesh,const SUBGLOB& sub,const glm::mat4& model,
+    void capture(const Material& material,const GLOB& mesh,const SUBGLOB& sub,const glm::mat4& model,
                  const glm::mat4& vp,const glm::vec3& eye,bool writesDepth,bool cull=false) {
         const size_t first=sub.firstIndex, count=sub.indexCount;
         if(first>mesh.aindex.size() || count>mesh.aindex.size()-first) return;
@@ -197,7 +205,9 @@ public:
             // Keep both sides of visible water. Use the same triangle on either
             // side of the waterline, rejecting degenerate and edge-on strips.
             if (!(glm::dot(n,n)>0.f && std::abs(glm::dot(eye-a,n))>0.f)) continue;
-            triangle(vp*glm::vec4(a,1.f),vp*glm::vec4(b,1.f),vp*glm::vec4(c,1.f),writesDepth,cull);
+            const bool stream=material.flow==Flow::Stream ||
+                (material.flow==Flow::Mixed && n.z*n.z < .6f*glm::dot(n,n));
+            triangle(vp*glm::vec4(a,1.f),vp*glm::vec4(b,1.f),vp*glm::vec4(c,1.f),writesDepth,cull,stream);
         }
     }
 };

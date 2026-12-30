@@ -58,6 +58,7 @@ public partial class MainWindow
             CancelShaderCheck();
             shaderPassed = false;
             shaderError = null;
+            QueueStageUpdate();
         }
         if (!shaderSync) RefreshShaderEditor();
     }

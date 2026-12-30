@@ -24,7 +24,8 @@ internal static class PortableProjects
 }
 
 internal enum QuickGoal { Blank, World, Original, Model, Rig, Vehicle, Shader, Code, Hud, Campaign, Logic, Blender, Advanced }
-internal enum QuickVariant { Islands, Canals, Courtyard, Empty, Water, Hello, Bare, Neutral, Look, Cinema, StudioV2, LunaV2 }
+internal enum QuickVariant { Islands, Canals, Courtyard, Empty, Water, Hello, Bare, Neutral, Look, Cinema, StudioV2, LunaV2,
+    Laguna, LunaV1, Adaptive, Weather, Afterglow, BlueHour }
 
 internal partial class QuickStartWindow : Window
 {
@@ -34,6 +35,23 @@ internal partial class QuickStartWindow : Window
     private readonly Dictionary<QuickGoal, Button> buttons = [];
     private QuickVariant terrain = QuickVariant.Islands, code = QuickVariant.Bare, shader = QuickVariant.Neutral;
     internal QuickVariant ShaderKind => shader;
+    internal bool IsAtmosphere => Goal == QuickGoal.Shader && shader is QuickVariant.Afterglow or QuickVariant.BlueHour;
+    // The title is the exact bundled filename. Only the display label carries the version suffix.
+    internal static readonly (QuickVariant Variant, string Title, bool V2)[] ShaderTemplates =
+    [
+        (QuickVariant.StudioV2, "Studio Look v2", true), (QuickVariant.LunaV2, "Luna Notte v2", true),
+        (QuickVariant.Cinema, "Cinematic v2", true), (QuickVariant.Laguna, "Laguna", true),
+        (QuickVariant.Weather, "Venice Weather", true), (QuickVariant.Look, "Studio Look", false),
+        (QuickVariant.LunaV1, "Luna Notte", false), (QuickVariant.Adaptive, "Venice Adaptive", false)
+    ];
+    private string ShaderLabel(QuickVariant kind) => kind switch
+    {
+        QuickVariant.Neutral => T("Lege GLSL", "Blank GLSL"),
+        QuickVariant.Cinema => T("Filmisch v2", "Cinematic v2"),
+        QuickVariant.Afterglow => "Afterglow",
+        QuickVariant.BlueHour => "Blue Hour",
+        _ => MainWindow.ShaderTemplateLabel(ShaderTemplates.Single(x => x.Variant == kind).Title)
+    };
     private readonly HashSet<string> shaderSamples;
     private int seed = 42;
     private string? parent;
@@ -70,7 +88,8 @@ internal partial class QuickStartWindow : Window
         NameCaption.Text = T("Projectnaam", "Project name");
         AutomationProperties.SetName(ProjectName, NameCaption.Text);
         PathCaption.Text = T("Nieuwe projectmap", "New project folder");
-        ChooseFolder.Content = T("Wijzigen…", "Change…");
+        ChooseFolderLabel.Text = T("Wijzigen…", "Change…");
+        AutomationProperties.SetName(ChooseFolder, ChooseFolderLabel.Text);
         EmptyLabel.Text = T("Of begin zonder land", "Or start without land");
         PreviewTitle.Text = T("Voorbeeld", "Preview");
         FirstStep.Text = T("Je eerste stap", "First step");
@@ -244,7 +263,9 @@ internal partial class QuickStartWindow : Window
         Variants.Children.Clear();
         Blanks.Children.Clear();
         Options.Visibility = goal is QuickGoal.World or QuickGoal.Code or QuickGoal.Shader ? Visibility.Visible : Visibility.Collapsed;
-        EmptyOptions.Visibility = goal == QuickGoal.World ? Visibility.Visible : Visibility.Collapsed;
+        EmptyOptions.Visibility = goal is QuickGoal.World or QuickGoal.Shader ? Visibility.Visible : Visibility.Collapsed;
+        EmptyLabel.Text = goal == QuickGoal.Shader ? T("Venetië · Water en licht", "Venice · Water and lighting")
+            : T("Of begin zonder land", "Or start without land");
         if (goal == QuickGoal.World)
         {
             VariantTitle.Text = T("Wereld genereren", "Generate a world");
@@ -263,11 +284,12 @@ internal partial class QuickStartWindow : Window
         else if (goal == QuickGoal.Shader)
         {
             VariantTitle.Text = T("Begin met", "Start with");
-            Option(Variants, QuickVariant.Neutral, T("Lege GLSL", "Blank GLSL"));
-            if (shaderSamples.Contains("Studio Look v2")) Option(Variants, QuickVariant.StudioV2, "Studio Look v2");
-            if (shaderSamples.Contains("Luna Notte v2")) Option(Variants, QuickVariant.LunaV2, "Luna Notte v2");
-            if (shaderSamples.Contains("Cinematic v2")) Option(Variants, QuickVariant.Cinema, T("Filmisch v2", "Cinematic v2"));
-            Option(Variants, QuickVariant.Look, "Studio Look v1");
+            Option(Variants, QuickVariant.Neutral, ShaderLabel(QuickVariant.Neutral));
+            foreach (var template in ShaderTemplates)
+                if (shaderSamples.Contains(template.Title) || template.Variant == QuickVariant.Look)
+                    Option(Variants, template.Variant, ShaderLabel(template.Variant));
+            Option(Blanks, QuickVariant.Afterglow, ShaderLabel(QuickVariant.Afterglow));
+            Option(Blanks, QuickVariant.BlueHour, ShaderLabel(QuickVariant.BlueHour));
         }
         Fit();
         CheckName();
@@ -285,6 +307,8 @@ internal partial class QuickStartWindow : Window
             Style = (Style)FindResource("Variant"),
             IsChecked = (Goal == QuickGoal.World ? terrain : Goal == QuickGoal.Shader ? shader : code) == variant
         };
+        AutomationProperties.SetName(option, caption);
+        AutomationProperties.SetAutomationId(option, "QuickVariant_" + variant);
         option.Checked += (_, _) =>
         {
             if (Goal == QuickGoal.World) terrain = variant;

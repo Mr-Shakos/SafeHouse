@@ -115,7 +115,7 @@ public partial class MainWindow
         Need(custom == starter.ReadText(GuestShaders.Fragment) + note, "custom fragment");
         ShaderPreviewButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         var fog = shaderFields[PipelineFieldPrefix + "airFog"].Slider;
-        Need(ShaderPreview.IsVisible && !CodeEditor.IsVisible && fog.IsEnabled, "visual pipeline controls");
+        Need(ShaderStage.IsVisible && !CodeEditor.IsVisible && fog.IsEnabled, "visual pipeline controls");
         fog.Value = .02;
         Need(Value(Read(), "airFog") == .02, "visual slider writes to the open copy");
         string before = copy.ReadText(GuestShaders.Pipeline);

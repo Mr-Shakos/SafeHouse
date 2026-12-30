@@ -161,7 +161,7 @@ inline bool builtin(View n) {
 }
 inline const std::map<View,Cost> helpers={
     {"sfSample",{1,1}}, {"sfDepth",{1,1}}, {"sfWorld",{8,1}}, {"sfNormalAt",{32,4}},
-    {"sfLightCount",{1}}, {"sfLightCapacity",{1}}, {"sfLampCount",{1}},
+    {"sfLightCount",{1}}, {"sfLightCapacity",{1}}, {"sfLampCount",{1}}, {"sfSceneWeather",{1}},
     {"sfLampPos",{2}}, {"sfLampColor",{2}}, {"sfIrradiance",{1024,54}},
     {"sfSkyMask",{16,1}}, {"sfWaterMask",{16,1}}, {"sfSkyUV",{16,1}}, {"sfWaterUV",{16,1}},
     {"sfSkyImage",{2,1}}, {"sfWaterImage",{2,1}}, {"sfHasSky",{1}}, {"sfHasWater",{1}}
@@ -295,6 +295,7 @@ class Stage {
             do { expression(); ++arguments; } while(accept(","));
             expect(")");
         }
+        if (key.text=="sfSceneWeather") project.require(arguments==0,key.where,"sfSceneWeather takes no arguments");
         const int expected=imageHelperArguments(key.text);
         project.require(expected<0 || arguments==expected,key.where,"Invalid sky or water helper argument count");
         swizzle();

@@ -212,6 +212,7 @@ public partial class MainWindow
 
     private void OpenExplorerTools(object sender,RoutedEventArgs e)
     {
+        if (ShaderExplorerOnly) { ShowShaderExplorerMenu(ExplorerOverflow); return; }
         var menu=new ContextMenu { PlacementTarget=ExplorerOverflow,Placement=PlacementMode.Bottom };
         AddExplorerAction(menu, ShortcutTip("Alle gereedschappen…   Ctrl+K", "All tools…   Ctrl+K"), "SearchIcon", FindWorkspaceCommand);
         AddExplorerAction(menu,"Shader Studio", "LightIcon", () => Run("shader-studio"));

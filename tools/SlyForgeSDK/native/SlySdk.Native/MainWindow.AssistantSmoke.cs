@@ -99,7 +99,7 @@ public partial class MainWindow
             Check(!wnd.Composer.IsVisible && wnd.Connect.IsVisible, "no account");
             await Photo(wnd,id+"home");
             var original=CaptureProject();
-            foreach (var target in new[]{AiTarget.Level,AiTarget.Shader,AiTarget.Model})
+            foreach (var target in new[]{AiTarget.Level,AiTarget.Shader,AiTarget.Model,AiTarget.Hud})
             {
                 wnd.Destination.SelectedIndex=(int)target;
                 var start=AssistantContext(target);
@@ -117,6 +117,7 @@ public partial class MainWindow
                 Check(target switch {
                     AiTarget.Shader=>GuestWorkspace.IsGuest(saved) && GuestShaders.Present(saved) &&
                         File.Exists(Path.Combine(Path.GetDirectoryName(path)!,GuestWorkspace.Marker)),
+                    AiTarget.Hud=>AiHudPresent(saved),
                     AiTarget.Model=>ReadProjectScene(saved).Count>0,
                     _=>LevelDesign.Read(saved.Entries[LevelDesign.Entry],language=="nl",playable:true).Npcs.Count==1
                 },"new project round trip "+target);
@@ -212,6 +213,15 @@ public partial class MainWindow
             Press(wnd.Apply);
             Check(selected!=null && selected.Asset.EndsWith(".glb",StringComparison.OrdinalIgnoreCase)
                 && project!.Entries.ContainsKey(selected.Asset), "new GLB");
+            SmokeAiAssets(Check);
+            if (language=="nl")
+            {
+                wnd.AppsTab.IsChecked=true;
+                await Pump();
+                await SmokeAssistantBridge(wnd,output,Step,assets:true);
+                wnd.DemoTab.IsChecked=true;
+                await Pump();
+            }
             Press(wnd.Revert);
             Check(SameWorkingCopy(blank,CaptureProject()),"undo model");
             modified=false;
@@ -296,6 +306,8 @@ public partial class MainWindow
             wnd.Height=745;
             Check(ShaderEditing && HasPipeline(project) && sourcePath == GuestShaders.Fragment &&
                 !CodeEditor.IsReadOnly, "editable Cinematic v2 fragment");
+            Step("verify shader authoring");
+            await SmokeAssistantShaders(output,id);
             Step("review shader actions");
             var prior=CaptureProject();
             var req=AssistantContext();
@@ -416,6 +428,7 @@ public partial class MainWindow
                 library.Close();
                 await WaitFor(()=>logic.HostPanel.IsEnabled,"library closed");
             }
+            SmokeAssistantVehicles(logic,output,id,Step);
             logic.Close();
             await WaitFor(()=>AssistantScope==this && wnd.IsVisible,"return to editor");
             Check(SameWorkingCopy(prior,CaptureProject()),"shader unchanged after another editor");
@@ -443,6 +456,7 @@ public partial class MainWindow
             Check(assistant==null,"close");
             modified=false;
         }
+        SmokeAiHud(output);
         phase = "finish";
         Check(ProjectArchive.FileHash(source)==hash,"no change to sample");
         File.WriteAllLines(Path.Combine(output,"assistant-ok.txt"),checks);
@@ -454,7 +468,7 @@ public partial class MainWindow
             System.Net.Http.HttpRequestMessage request,CancellationToken token) => throw new InvalidOperationException("Network disabled.");
     }
 
-    private async Task SmokeAssistantBridge(StudioAssistant wnd,string output,Action<string> step)
+    private async Task SmokeAssistantBridge(StudioAssistant wnd,string output,Action<string> step,bool assets=false)
     {
         if (!IsSmokeTest() || project == null) throw new InvalidOperationException();
         static void Press(Button b) => b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -512,6 +526,29 @@ public partial class MainWindow
             var granted=Call(2,"get_context",new{});
             await Approval(true);
             var context=(await granted).GetProperty("context");
+            if(assets)
+            {
+                var before=CaptureProject();
+                var first=await Call(10,"search_assets",new {query="",limit=1});
+                var second=await Call(11,"search_assets",new {query="",offset=first.GetProperty("next").GetInt32(),limit=1});
+                var model=first.GetProperty("items")[0];
+                var item=second.GetProperty("items")[0];
+                string? asset=model.GetProperty("id").GetString();
+                if(model.GetProperty("source").GetString()!="project" || item.GetProperty("source").GetString()!="scene" ||
+                    item.GetProperty("asset").GetString()!=asset || asset==item.GetProperty("id").GetString())
+                    throw new InvalidDataException("MCP asset pagination");
+                var check=await Call(12,"validate_plan",new {plan=new {revision=context.GetProperty("revision").GetString(),
+                    summary="Asset check",actions=new[]{new {op="scene.place",asset,x=10}}}});
+                if(!check.GetProperty("valid").GetBoolean() || check.GetProperty("applied").GetBoolean() ||
+                    !SameWorkingCopy(before,CaptureProject())) throw new InvalidDataException("MCP asset reference");
+                Press(wnd.Bridge);
+                child.StandardInput.Close();
+                await child.WaitForExitAsync(timeout.Token);
+                if(child.ExitCode!=0) throw new InvalidDataException("MCP asset bridge exit");
+                step("external MCP asset pages and dry run");
+                return;
+            }
+            await Call(19,"search_assets",new {query=""},true);
             var refs=await Call(20,"search_sdk",new {query="sly_camera_get_state",limit=1});
             if(!refs.GetProperty("sources").GetString()!.Contains("api:guest:sly_camera_get_state"))
                 throw new InvalidDataException("MCP search");

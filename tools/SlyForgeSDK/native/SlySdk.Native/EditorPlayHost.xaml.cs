@@ -31,6 +31,8 @@ internal sealed partial class EditorPlayHost : UserControl
     internal bool GameFocused => HasGameFocus(View);
     private string T(string nl, string en) => dutch ? nl : en;
 
+    internal bool PreviewOnly { get; set; }
+
     public EditorPlayHost()
     {
         InitializeComponent();
@@ -43,6 +45,7 @@ internal sealed partial class EditorPlayHost : UserControl
     {
         if (IsPlaying || parent != 0 || game != null) throw new InvalidOperationException("Play session already open.");
         dutch = nl;
+        Header.Visibility = PreviewOnly ? Visibility.Collapsed : Visibility.Visible;
         Attached = Stopping = closing = slow = focusOnShow = false;
         lastFocus = null;
         watch.Interval = TimeSpan.FromMilliseconds(85);
@@ -74,7 +77,7 @@ internal sealed partial class EditorPlayHost : UserControl
         await Dispatcher.Yield(DispatcherPriority.Loaded);
         UpdateLayout();
         if (!IsPlaying || Stopping) return;
-        Focus();
+        if (!PreviewOnly) Focus();
         Surface.PrepareHiddenViewport();
         parent = Surface.Handle;
         if (parent == 0 || !GetClientRect(parent, out var rect) || rect.Right < 2 || rect.Bottom < 2)
@@ -140,8 +143,8 @@ internal sealed partial class EditorPlayHost : UserControl
         Surface.Visibility = Visibility.Visible;
         watch.Interval = TimeSpan.FromMilliseconds(140);
         // The WPF HWND can still be hidden until its next layout pass.
-        focusOnShow = ForegroundParent(parent) && !IsWindowVisible(view);
-        if (!focusOnShow && !Stop.IsKeyboardFocusWithin) ResumeControl();
+        focusOnShow = !PreviewOnly && ForegroundParent(parent) && !IsWindowVisible(view);
+        if (!PreviewOnly && !focusOnShow && !Stop.IsKeyboardFocusWithin) ResumeControl();
         UpdateInputHint(HasGameFocus(view));
     }
 

@@ -18,10 +18,14 @@ internal partial class LogicVehicleWindow : Window
     private string? importError, modelError;
     private string folder;
     private readonly List<Slider> controls = [];
-    private readonly Dictionary<bool, double[]> previousTuning = [];
+    private readonly Dictionary<int, double[]> previousTuning = [];
+    private int previousChassis;
+    private readonly string roadHint, roadSteps;
     private ModelBuilderDocument? custom;
     private LogicVehicle.Assembly? design;
     private bool Truck => Chassis.SelectedIndex == 1;
+    private bool Flight => Chassis.SelectedIndex == 2;
+    private ModValueForm.Layout Tuning => Flight ? LogicVehicle.Flight : LogicVehicle.Tuning;
     private int turns;
     private double angle = -.83, dragAngle, dragX;
     private bool changing;
@@ -65,6 +69,7 @@ internal partial class LogicVehicleWindow : Window
         RigTitle.Text = T("Onderstel", "Chassis");
         Chassis.Items.Add(T("Auto · achtervleugel", "Car · rear wing"));
         Chassis.Items.Add(T("Kipper · kantelbak", "Truck · tipping bed"));
+        Chassis.Items.Add(T("Jetpack · draagbare turbine", "Jetpack · wearable turbine"));
         Chassis.SelectedIndex = 0;
         TuningTitle.Text = T("Rijgedrag", "Handling");
         DriveHint.Text = T("Kies 0 voor normaal uitstappen bij elke snelheid. Alleen harde botsingen geven autoschade. Boven 6 km/u duw je bewakers opzij.",
@@ -94,11 +99,13 @@ internal partial class LogicVehicleWindow : Window
         };
         Create.Click += (_, _) => CreateCopy();
         ProjectName.TextChanged += (_, _) => CheckPath();
-        foreach (var field in LogicVehicle.Tuning.Fields) AddSlider(field);
+        roadHint = DriveHint.Text;
+        roadSteps = NextStep.Text;
         UpdateChassis();
         Chassis.SelectionChanged += (_, _) =>
         {
-            previousTuning[!Truck] = controls.Select(slider => slider.Value).ToArray();
+            previousTuning[previousChassis] = controls.Select(slider => slider.Value).ToArray();
+            previousChassis = Chassis.SelectedIndex;
             UpdateChassis();
         };
         Fit.SelectionChanged += (_, _) => { if (!changing) RefreshPreview(); };
@@ -106,6 +113,21 @@ internal partial class LogicVehicleWindow : Window
         InitCamera();
         ProjectName.Text = SuggestName();
         SourceModel.SelectedIndex = selection == null ? 0 : 1;
+    }
+
+    internal void Configure(LogicVehicleRequest request)
+    {
+        if (selection == null || SourceModel.SelectedIndex != 1 || custom == null)
+            throw new InvalidDataException(T("Het gekozen model ontbreekt.", "The selected model is missing."));
+        Chassis.SelectedIndex = request.Chassis switch { "jetpack" => 2, "truck" => 1, "car" => 0,
+            _ => throw new InvalidDataException("Unknown chassis.") };
+        Fit.SelectedIndex = Flight ? 0 : request.Body ? 1 : 0;
+        turns = request.Turns;
+        for (int i=0; i<Tuning.Fields.Length; i++)
+            if (request.Values.TryGetValue(Tuning.Fields[i].Path, out var value)) controls[i].Value = (double)value;
+        RefreshPreview();
+        if (design == null || GuestWorkspace.Hash(design.Glb) != request.ModelHash)
+            throw new InvalidDataException(modelError ?? T("Het model is veranderd.", "The model changed."));
     }
 
     private string SuggestName()
@@ -146,7 +168,7 @@ internal partial class LogicVehicleWindow : Window
 
     private void ResetControls()
     {
-        double[] defaults = Truck ? [27, 12, 20, 6, 18, 22] : [40, 18, 20, 12, 28, 22];
+        double[] defaults = Flight ? [80,30,26,1200,650] : Truck ? [27, 12, 20, 6, 18, 22] : [40, 18, 20, 12, 28, 22];
         for (int i = 0; i < controls.Count; ++i) controls[i].Value = defaults[i];
     }
 
@@ -155,11 +177,23 @@ internal partial class LogicVehicleWindow : Window
         var placement = Math.Max(0, Fit.SelectedIndex);
         changing = true;
         Fit.Items.Clear();
-        Fit.Items.Add(Truck ? T("Op het dak", "On the roof") : T("Op de motorkap", "On the bonnet"));
-        Fit.Items.Add(Truck ? T("Als cabine", "Replace cab") : T("Als carrosserie", "Replace body"));
-        Fit.SelectedIndex = placement;
+        if (Flight) Fit.Items.Add(T("Als behuizing", "Replace housing"));
+        else
+        {
+            Fit.Items.Add(Truck ? T("Op het dak", "On the roof") : T("Op de motorkap", "On the bonnet"));
+            Fit.Items.Add(Truck ? T("Als cabine", "Replace cab") : T("Als carrosserie", "Replace body"));
+        }
+        Fit.SelectedIndex = Flight ? 0 : placement;
         changing = false;
-        if (previousTuning.TryGetValue(Truck, out var saved))
+        controls.Clear();
+        TuningPanel.Children.Clear();
+        foreach (var field in Tuning.Fields) AddSlider(field);
+        TuningTitle.Text = Flight ? T("Vlucht","Flight") : T("Rijgedrag","Handling");
+        DriveHint.Text = Flight ? T("Stel de stijgkracht en brandstof in. De bevestiging en rotor blijven gekoppeld.",
+            "Tune lift and fuel. The mount and rotor stay linked.") : roadHint;
+        NextStep.Text = Flight ? T("Open de kopie in Studio en test de jetpack als gadget in PAL of USA. Controleer eerst de rechten.",
+            "Open the copy in Studio and test the jetpack as a gadget in PAL or USA. Review its permissions first.") : roadSteps;
+        if (previousTuning.TryGetValue(Chassis.SelectedIndex, out var saved))
             for (int i = 0; i < controls.Count; ++i) controls[i].Value = saved[i];
         else ResetControls();
         if (SourceModel.SelectedIndex >= 0) RefreshPreview();
@@ -220,11 +254,13 @@ internal partial class LogicVehicleWindow : Window
         modelError = null;
         try
         {
-            design = LogicVehicle.Assemble(Truck, custom, body, turns, nl);
+            design = LogicVehicle.Assemble(Truck, custom, body, turns, nl, Flight);
             Vehicle.Content = MainWindow.MobilityPreview(design.Glb);
             PreviewHint.Text = T("Sleep om te draaien", "Drag to orbit") + "  ·  " + (design.Glb.Length + 1023) / 1024 + " KiB";
             Placement.Visibility = custom == null ? Visibility.Collapsed : Visibility.Visible;
-            FitHint.Text = custom == null ? T("De wielen, stoel en bewegende onderdelen zijn gekoppeld.",
+            FitHint.Text = Flight ? T("Draagbaar op de rug. Controleer de vrije ruimte rond de turbine.",
+                "Worn on the back. Check clearance around the turbine.") :
+                custom == null ? T("De wielen, stoel en bewegende onderdelen zijn gekoppeld.",
                 "The wheels, seat and moving parts are linked.") :
                 body ? T("Gebruik een model zonder wielen. Controleer de ruimte rond de stoel in de modelbouwer.",
                     "Use a model without wheels. Check seat clearance in Model Builder.") :
@@ -320,14 +356,20 @@ internal partial class LogicVehicleWindow : Window
         catch (Exception issue) when (issue is not OutOfMemoryException) { Problem.Text = issue.Message; return null; }
     }
 
+    internal ProjectArchive MakeProject()
+    {
+        var settings = Tuning.Fields.Select((field, i) => (field.Path, Value: Math.Round((decimal)controls[i].Value, 1)))
+            .ToDictionary(item => item.Path, item => item.Value);
+        return LogicVehicle.Project(design ?? throw new InvalidDataException(modelError), Truck,
+            ProjectName.Text.Trim(), author, settings, Flight);
+    }
+
     private void CreateCopy()
     {
         if (CheckPath() is not { } path || design == null) return;
         try
         {
-            var settings = LogicVehicle.Tuning.Fields.Select((field, i) => (field.Path, Value: Math.Round((decimal)controls[i].Value, 1)))
-                .ToDictionary(item => item.Path, item => item.Value);
-            var project = LogicVehicle.Project(design, Truck, ProjectName.Text.Trim(), author, settings);
+            var project = MakeProject();
             MobilityWindow.CheckDestination(path);
             checkWrite(path);
             CreatedFile = GuestWorkspace.CreateRecovered(project, path);
