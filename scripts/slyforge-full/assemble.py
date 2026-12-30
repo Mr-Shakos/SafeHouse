@@ -17,7 +17,7 @@ import stage_shaderc
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "slyforge"))
 import workbench as wb
-from bundle import BINARIES, authoring_files, checked, digest, verify_authoring_files
+from bundle import BINARIES, MANAGED_NOTICES, NOTICES, authoring_files, checked, digest, verify_authoring_files
 
 WORK, TEMP = wb.WORK, wb.TEMP
 SHA = os.environ["GITHUB_SHA"]
@@ -77,9 +77,12 @@ VENICE = {
 PACKAGE_IDS = {name: Path(name).stem for name in PACKAGES | {ASTRA}}
 PACKAGE_IDS.update({name: "shader-engine" for name, _ in (SHADERS | VENICE).values()})
 REQUIRED = NATIVE | PROJECTS | {"SlyForge.Project.ico", "GuestSDK/include/sly/sdk.h", "GuestSDK/sly-validate.exe",
-                     "licenses/nlohmann-json.txt",
-                     "licenses/LLVM.txt", "licenses/libxml2.txt", "licenses/MoonSharp.txt",
-                     "licenses/AvalonEdit.txt", "licenses/Survey-Jetpack.md", "BUILD.txt"}
+                     "licenses/nlohmann-json.txt", "licenses/Survey-Jetpack.md", "BUILD.txt",
+                     "licenses/Microsoft.Bcl.Cryptography/THIRD-PARTY-NOTICES.TXT"}
+REQUIRED.update("licenses/" + notice + ".txt" for notice in NOTICES)
+# These assemblies use their exact NuGet package names. Keep the general DLL
+# allowlist closed to other Microsoft packages.
+REQUIRED.update(package + ".dll" for package in MANAGED_NOTICES if package.startswith("Microsoft."))
 for product in ("SlySdk", "SlyForge.Cli"):
     REQUIRED.update(product + suffix for suffix in (".exe", ".dll", ".deps.json", ".runtimeconfig.json"))
 REQUIRED.update("Toolchain/wasm32/bin/" + name for name in BINARIES)
@@ -169,6 +172,8 @@ def validate_studio():
         amd64(files[name])
     for name, expected in BINARIES.items():
         checked(digest(files["Toolchain/wasm32/bin/" + name]) == expected, "compiler " + name)
+    for name, (_, expected) in NOTICES.items():
+        checked(digest(files["licenses/" + name + ".txt"]) == expected, "license " + name)
     for name, file in files.items():
         if name in REQUIRED or name in authoring:
             checked(file.stat().st_size, name)
