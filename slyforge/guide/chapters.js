@@ -6,15 +6,16 @@ function handbook(lang) {
   const indexFile = globalThis.location?.protocol === 'file:' ? 'index.html' : '';
   const site = (path, suffix = '') =>
     '../' + path + (path && !path.endsWith('/') ? '' : indexFile) + '?lang=' + lang + suffix;
-  const docs = 'https://github.com/Mr-Shakos/SafeHouse/blob/slyforge-studio-1.1.0/downloads/slyforge-sdk/';
+  const source = 'https://github.com/Mr-Shakos/SafeHouse/';
+  const docs = source + 'blob/main/downloads/slyforge-sdk/';
   const sdk = hash => site('sdk/', '#' + hash);
   const apiLink = [sdk('api'), t('Game API', 'Spel-API')];
-  const manual = [docs + 'Studio.md', t('Illustrated 1.1.0 manual', 'Handleiding 1.1.0 met beelden')];
+  const manual = [docs + 'Studio.md', t('Studio installation guide', 'Installatiegids voor Studio')];
   const samples = [site('', '#mods'), t('Sample projects', 'Voorbeeldprojecten')];
-  const start = [site('', '#download'), t('Get stable Studio 1.1.0', 'Stabiele Studio 1.1.0 downloaden')];
-  const preview = [site('', '#studio-120'), t('What’s new in Studio 1.2.0', 'Nieuw in Studio 1.2.0')];
-  const online = [site('lab/', '&preset=balanced&sample=studio-v2'), t('Open the online editor','Open de online editor')];
-  const versions = {release:t('Studio 1.1.0 · stable','Studio 1.1.0 · stabiel'), preview:t('Studio 1.2.0 · in development','Studio 1.2.0 · in ontwikkeling'), game:'SafeHouse', both:t('Both versions','Beide versies')};
+  const start = [site('', '#download'), t('Studio 1.2.0 · Downloads', 'Studio 1.2.0 · Downloads')];
+  const features = [site('', '#studio-120'), t('What’s new in Studio 1.2.0', 'Nieuw in Studio 1.2.0')];
+  const online = [site('lab/', '&preset=balanced&sample=studio-v2'), t('Open the online shader editor','Open de online shadereditor')];
+  const versions = {release:'Studio 1.2.0', game:'SafeHouse'};
   const text = s => s.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/\[(.+?)\]/g, '<code>$1</code>');
   const p = s => '<p>' + text(s) + '</p>';
   const h = s => '<h2>' + s + '</h2>';
@@ -28,20 +29,18 @@ function handbook(lang) {
   const content = [];
   const chapter = (id, version, title, lead, tags, html) => content.push({id, version, label:versions[version], title, lead, tags, html});
 
-  chapter('start','both', t('Your first project','Je eerste project'),
-    t('Open a working mod, change one setting and test your copy. You need Studio for editing, SafeHouse for playing and game data from your own disc.',
-      'Open een werkende mod, wijzig één instelling en test je eigen kopie. Je gebruikt Studio om te bewerken, SafeHouse om te spelen en de spelgegevens van je eigen disc.'),
-    'setup install installeren zip 1.0.0 windows .net slyn pal usa 1.2.0 1.1.0',
-    p(t('**Studio 1.2.0 is in development.** Explore the no-code tools in the guide or try Shader Studio online. The installation steps below use the stable Windows release.',
-      '**Studio 1.2.0 is in ontwikkeling.** Ontdek in de gids hoe je zonder code werkt of probeer Shader Studio online. De installatie hieronder geldt voor de stabiele Windows-versie.')) +
-    links(preview, ['#assistant',t('Try the AI assistant','Probeer de AI-assistent')], online, ['#shaders', t('Shader setup by version','Shaders instellen per versie')]) +
+  chapter('start','release', t('Your first project','Je eerste project'),
+    t('Open an editable sample, change one setting and test your copy. Studio edits projects. SafeHouse plays the exported mods with game data from your own disc.',
+      'Open een bewerkbaar voorbeeld, wijzig één instelling en test je eigen kopie. In Studio bewerk je projecten. In SafeHouse speel je de geëxporteerde mods met de spelgegevens van je eigen disc.'),
+    'setup install installeren zip windows .net slyn pal usa 1.2.0 update safehouse',
+    links(start, features, online) +
     '<div class="routes">' +
-      '<a href="#advanced"><small>' + versions.release + '</small><strong>' + t('Write a HUD message','Schrijf een HUD-bericht') + ' →</strong></a>' +
-      '<a href="#easy"><small>' + versions.preview + '</small><strong>' + t('Build without code','Bouw zonder code') + ' →</strong></a></div>' +
-    h(t('Connect Studio 1.1.0 to your game','Koppel Studio 1.1.0 aan je spel')) +
+      '<a href="#easy"><small>Logic Studio</small><strong>' + t('Build without code','Bouw zonder code') + ' →</strong></a>' +
+      '<a href="#advanced"><small>C++ · WebAssembly</small><strong>' + t('Write a HUD message','Schrijf een HUD-bericht') + ' →</strong></a></div>' +
+    h(t('Install Studio 1.2.0 and connect your game','Installeer Studio 1.2.0 en koppel je spel')) +
     steps(
-      t('On Windows x64, extract the **entire** Studio 1.1.0 ZIP. Keep [Setup.exe], [Payload] and [Source] together in [SlyForge]. A clean install works without 1.0.0.',
-        'Pak op Windows x64 de **volledige** ZIP van Studio 1.1.0 uit. Houd [Setup.exe], [Payload] en [Source] samen in [SlyForge]. Je kunt meteen met 1.1.0 beginnen, ook zonder 1.0.0.'),
+      t('Download the Windows x64 ZIP from the Studio 1.2.0 release. A new installation needs no earlier version. Close Studio, Blender and running tests before updating. Extract the **entire** ZIP to a new folder. Keep [Setup.exe], [Payload] and [Source] together.',
+        'Download de Windows x64-ZIP van Studio 1.2.0. Je hebt geen eerdere versie nodig. Sluit Studio, Blender en lopende tests voor je bijwerkt. Pak de **hele** ZIP uit in een nieuwe map. Houd [Setup.exe], [Payload] en [Source] bij elkaar.'),
       t('Run [Setup.exe] and choose **Install** or **Update**. If prompted, install the included .NET 9 Desktop x64 runtime. Keep your work outside the installation folder.',
         'Open [Setup.exe] en kies **Install** of **Update**. Installeer op verzoek de meegeleverde .NET 9 Desktop x64. Bewaar je werk buiten de installatiemap.'),
       t('In **Start → Game data**, select PAL (SCES-53409) or USA (SCUS-97464). If the list is empty, choose the extracted folder containing [extraction_manifest.json]. Set the editor language under **Settings → Language**.',
@@ -56,16 +55,16 @@ function handbook(lang) {
         'Kies **Testwereld** en controleer de testrechten. Houd [F] op de standaardtoetsenindeling of [L1] op de controller ingedrukt. Laat los om af te koelen en land om bij te vullen.')) +
     check(t('Reopen the copy. Does the nozzle still look right during Boost? An editable project ends in [.slyn]. Players install the exported [.sly3mod].',
       'Open de kopie opnieuw. Ziet de straalpijp er tijdens Boost nog goed uit? Een bewerkbaar project eindigt op [.slyn]. Spelers installeren de geëxporteerde [.sly3mod].')) +
-    note(versions.preview, t('Logic Studio, Campaign Studio and the v2 shader workflow below use development builds. A 1.1.0 installation can follow the HUD, level, model and v1 shader lessons.',
-      'Logic Studio, Campaign Studio en de v2-shaderlessen gebruiken ontwikkelversies. Met 1.1.0 kun je de lessen over HUD, levels, modellen en v1-shaders volgen.')) +
-    links(start, manual, samples));
+    note(t('Before sharing','Voor je de mod deelt'), t('The Studio version identifies the editor. Check the target edition and required features in SafeHouse separately. A successful export alone cannot tell you whether another player’s game supports the mod.',
+      'De Studio-versie zegt welke editor je gebruikt. Controleer in SafeHouse ook de doeldisc en de vereiste functies. Een geslaagde export vertelt je nog niet of het spel van een andere speler de mod ondersteunt.')) +
+    links(['#assistant',t('Try the AI assistant','Probeer de AI-assistent')], ['#shaders', t('Test lighting and water','Test licht en water')], manual, samples));
 
-  chapter('assistant','preview',t('AI assistant in Studio','AI-assistent in Studio'),
+  chapter('assistant','release',t('AI assistant in Studio','AI-assistent in Studio'),
     t('Make a beacon award points and update your HUD. Try the local example, then ask for your own variation.',
       'Laat een baken punten geven en je score tonen. Probeer het lokale voorbeeld en vraag daarna je eigen variant.'),
     'ai assistant ai-assistent chatgpt account abonnement codex claude code mcp control studio bedienen lokale demo baken beacon score hud sdk',
-    p(t('In **Studio 1.2.0 Dev**, choose **Tools → AI assistant…** or click **AI** at the bottom right. Studio 1.1.0 lacks this feature.',
-      'Kies in **Studio 1.2.0 Dev** voor **Tools → AI-assistent…** of klik rechtsonder op **AI**. In Studio 1.1.0 ontbreekt deze functie.')) +
+    p(t('In **Studio 1.2.0** choose **Tools → AI assistant…** or click **AI** at the bottom right. Start with the local demo to see how Studio asks you to review an action.',
+      'Kies in **Studio 1.2.0** voor **Tools → AI-assistent…** of klik rechtsonder op **AI**. Begin met de lokale demo om te zien hoe je een actie vooraf controleert.')) +
     h(t('Try the beacon without an account','Probeer het baken zonder account')) +
     steps(
       t('In the main window choose **Control Studio · editors and controls**. Click **Local demo → Play example**. This built-in example sends no data.',
@@ -102,18 +101,18 @@ function handbook(lang) {
         'Zoek met [search_sdk] in het ingebouwde SDK-naslagwerk naar [camera FOV]. Open [api:guest:camera::setFov] met [read_sdk]. Gebruik een getal bij [next] als volgende [offset].')) +
       p(t('[list_editors] shows supported actions. Request [get_context] for the current revision. In Control Studio, [list_controls] shows visible controls and [get_logic] reads the active Logic graph.',
         '[list_editors] toont de ondersteunde acties. Vraag met [get_context] de huidige revisie op. Bij Studio bedienen toont [list_controls] de zichtbare bediening en [get_logic] het actieve Logic-schema.')) +
-      p(t('In Studio 1.2 Dev, [get_rig] reads the open clip, joints and tracks. [validate_plan] checks a proposal without applying it. In Control Studio, open a C++ project in the main window and call [get_context] before [get_level_budget]. It reports saved level sizes, regional counts and pending edits. With both editions linked, ask the assistant to review a [v_ext] lamp move. The [level.reviewTransfer] action opens a local confirmation for one listed move. Review the direction before accepting. Build the project to validate the contents.',
-        'In Studio 1.2 Dev leest [get_rig] de geopende clip, gewrichten en sporen. [validate_plan] controleert een voorstel zonder het toe te passen. Open in Studio bedienen een C++-project in het hoofdvenster en gebruik [get_context] voor [get_level_budget]. Je ziet de opgeslagen levelgroottes, aantallen per regio en of er nog wijzigingen openstaan. Met beide edities gekoppeld kun je de assistent vragen een verplaatste lantaarn in [v_ext] over te nemen. De actie [level.reviewTransfer] opent een bevestiging voor één van de aangeboden verplaatsingen. Controleer de richting voor je bevestigt. Bouw de mod om de inhoud te controleren.')) +
+      p(t('[get_rig] reads the open clip, joints and tracks. [validate_plan] checks a proposal without applying it. In Control Studio, open a C++ project in the main window and call [get_context] before [get_level_budget]. It reports saved level sizes, regional counts and pending edits. With both editions linked, ask the assistant to review a [v_ext] lamp move. The [level.reviewTransfer] action opens a local confirmation for one listed move. Review the direction before accepting. Build the project to validate the contents.',
+        '[get_rig] leest de geopende clip, gewrichten en sporen. [validate_plan] controleert een voorstel zonder het toe te passen. Open in Studio bedienen een C++-project in het hoofdvenster en gebruik [get_context] voor [get_level_budget]. Je ziet de opgeslagen levelgroottes, aantallen per regio en of er nog wijzigingen openstaan. Met beide edities gekoppeld kun je de assistent vragen een verplaatste lantaarn in [v_ext] over te nemen. De actie [level.reviewTransfer] opent een bevestiging voor één van de aangeboden verplaatsingen. Controleer de richting voor je bevestigt. Bouw de mod om de inhoud te controleren.')) +
       p(t('Submit edits with [plan_changes] or a Control Studio sequence with [propose_steps]. You approve in Studio. [proposal_status] tracks review. [get_activity] counts steps sent to the editor. Verify the outcome there.',
         'Met [plan_changes] stelt de app wijzigingen voor en met [propose_steps] een reeks voor Studio bedienen. Jij beslist in Studio. [proposal_status] volgt de beoordeling. [get_activity] telt de stappen die naar de editor zijn gestuurd. Controleer daar het resultaat.'))) +
     links(['#easy',t('Build the beacon by hand','Maak het baken zelf')],['#export',t('Review permissions','Controleer de rechten')]));
 
-  chapter('easy','preview', t('Make a beacon without code','Maak een baken zonder code'),
+  chapter('easy','release', t('Make a beacon without code','Maak een baken zonder code'),
     t('Start with an empty project. Show a message when a player enters the circle, then let them walk out and try again.',
       'Begin met een leeg project. Toon een bericht zodra de speler de cirkel binnenloopt. Laat de speler er weer uit lopen en probeer het opnieuw.'),
     'easy eenvoudig no code trigger logic studio beacon baken radius straal project',
-    note('Logic Studio',t('You need a preview with **Start → No-code mod**. In the 1.1.0 release, try the HUD form in the code chapter. The Advanced template picker there serves a different purpose.',
-      'Je hebt een preview met **Start → Mod zonder code** nodig. Probeer in 1.1.0 het HUD-formulier in het hoofdstuk over code. De uitgebreide sjabloonkeuze van 1.1.0 heeft een andere functie.')) +
+    note('Logic Studio',t('Choose **Start → No-code mod**. **Easy** and **Advanced** edit the same project. Switch views at any time. The **Advanced…** button in the project picker opens the template list.',
+      'Kies **Start → Mod zonder code**. Met **Eenvoudig** en **Uitgebreid** bewerk je hetzelfde project. Je kunt op elk moment wisselen. De knop **Uitgebreid…** in de projectkeuze opent de lijst met sjablonen.')) +
     h(t('Build the trigger','Maak de trigger')) +
     steps(
       t('Open **Start → No-code mod** and stay in **Easy**. In **Project settings**, enter a name and author. Click **+ Beacon** in the left column.',
@@ -127,13 +126,13 @@ function handbook(lang) {
     '<div data-practice></div>' +
     check(t('A visit should show one message. Walk all the way out and back in. The separate **Try example** project starts inside a larger circle and already includes a rotation.',
       'Je krijgt één bericht per bezoek. Loop helemaal naar buiten en weer terug. Bij **Probeer voorbeeld** begin je in een grotere cirkel en is het draaien al toegevoegd.')) +
-    links(['#logic',t('Add a turn after the message','Voeg een draai toe na het bericht')],['#advanced',t('HUD in 1.1.0','HUD in 1.1.0')],['#play','F5']));
+    links(['#logic',t('Add a turn after the message','Voeg een draai toe na het bericht')],['#advanced',t('Create a HUD message','Maak een HUD-bericht')],['#play','F5']));
 
-  chapter('model','both',t('Bring your own model','Gebruik je eigen model'),
+  chapter('model','release',t('Bring your own model','Gebruik je eigen model'),
     t('Make a small marker that is easy to recognise from every side. A coloured cylinder with an offset box makes its rotation visible.',
       'Maak een klein herkenningspunt dat je van alle kanten herkent. Met een blokje op de rand van een gekleurde cilinder zie je meteen welke kant hij op draait.'),
     'model builder modelbouwer blender asset mesh uv texture png glb import gltf meter',
-    h(t('Build it in the local preview','Bouwen in de lokale preview')) +
+    h(t('Build a model in Logic Studio','Bouw een model in Logic Studio')) +
     steps(
       t('Open **Model Builder…** in Logic Studio. The first model starts empty. Add a cylinder and an off-centre box. Set the dimensions in metres. Try a height of [1 m].',
         'Kies in Logic Studio **Model bouwen…**. Het model begint leeg. Voeg een cilinder toe en een blokje naast het midden. Stel de maten in meters in. Probeer een hoogte van [1 m].'),
@@ -153,7 +152,7 @@ function handbook(lang) {
       'Open je project opnieuw en bekijk beide kanten. Een model in de gewone projectbibliotheek heeft een spelkoppeling nodig om in beeld te komen. Logic Studio maakt die koppeling voor ondersteunde statische plaatsingen.')) +
     links([sdk('h/sly/assets.h'),'sly/assets.h'], [docs+'guide/Models.md',t('Model guide','Modelgids')], ['#animation',t('Rigged models','Modellen met een skelet')]));
 
-  chapter('scene','preview', t('Place objects in 3D','Plaats objecten in 3D'),
+  chapter('scene','release', t('Place objects in 3D','Plaats objecten in 3D'),
     t('Give two copies of a model separate positions. Keep the beacon where it is and try moving a second object.',
       'Geef twee exemplaren van een model elk hun eigen plek. Laat het baken staan en probeer een tweede object te verplaatsen.'),
     'hoe plaatsen gizmo slepen drag drop scenes scene snappen shift controls keyboard toetsenbord',
@@ -171,7 +170,7 @@ function handbook(lang) {
       'Verander de hoogte van de kopie. Maak de aanpassing ongedaan en voer ze opnieuw uit. Het eerste object moet blijven staan. Selecteer het juiste object opnieuw voordat je de actie toevoegt.')) +
     links(['#logic',t('Connect actions','Acties verbinden')],['#levels',t('Place a guard','Plaats een bewaker')]));
 
-  chapter('logic','preview', t('Connect nodes and triggers','Verbind knopen en triggers'),
+  chapter('logic','release', t('Connect nodes and triggers','Verbind knopen en triggers'),
     t('Continue with the beacon. Easy and Advanced edit the same graph. Opening the graph reveals the event and action you already made.',
       'Ga verder met het baken. Eenvoudig en Uitgebreid werken op hetzelfde schema. Als je het opent, zie je de gebeurtenis en actie die je eerder maakte.'),
     'graph node nodes logic blueprint logica voorwaarde condition event action kleuren links ctrl z',
@@ -194,25 +193,25 @@ function handbook(lang) {
       ['<span class="blue">●</span> Object',t('Pick the beacon as the target of **In range**, or clear the direct target and wire in an **Object** node that refers to the beacon.',
         'Kies het baken als doel van **Binnen bereik**, of wis dat doel en verbind een **Object**-knoop die naar het baken verwijst.')]
     ]) +
-    check(t('Choose **Validate**. Click the reported node to locate a missing target, an unused node or a cycle. Test L1 on both sides of the boundary. Earlier previews allow 64 nodes and 128 wires. The expanded palette raises these limits.',
-      'Kies **Controleren**. Klik op een gemelde knoop om een ontbrekend doel, een losse knoop of een lus te vinden. Test L1 aan beide kanten van de grens. Eerdere previews laten 64 knopen en 128 verbindingen toe. Het nieuwe palet verhoogt die grenzen.')) +
+    check(t('Choose **Validate**. Click the reported node to locate a missing target, an unused node or a cycle. Press L1 once inside the circle and once outside. You should see a different message each time.',
+      'Kies **Controleren**. Klik op een gemelde knoop om een ontbrekend doel, een losse knoop of een lus te vinden. Druk één keer binnen de cirkel op L1 en één keer erbuiten. Je ziet telkens een ander bericht.')) +
     links(['#triggers',t('Create an alarm','Maak een alarm')],['#nodes',t('Add a score counter','Voeg een scoreteller toe')],['#easy',t('Try the radius exercise','Oefen met de straal')],['#export',t('Check permissions','Controleer de rechten')]));
 
-  chapter('nodes','preview',t('Nodes, variables and HUD','Knopen, variabelen en HUD'),
+  chapter('nodes','release',t('Nodes, variables and HUD','Knopen, variabelen en HUD'),
     t('Browse 127 node types in 11 groups. Search in English or Dutch, open a node to share its link, then try the alarm or score example.',
       'Bekijk 127 knooptypen in 11 groepen. Zoek in het Nederlands of Engels, open een knoop om de link te delen en probeer het alarm of de scoreteller.'),
     'nodes graph types geheugen score gamepad controller knop timer hud voertuig vehicle variable memory alarm intellisense player events speler triggers F7 ctrl+space ctrl+spatie',
     links(['#triggers',t('Alarm and IntelliSense','Alarm en IntelliSense')],['#nodes/SupportsEvents',t('Check game support','Controleer spelondersteuning')]) +
     '<div data-catalog></div>' +
-    note(t('Development preview','Ontwikkelversie'),t('This catalogue describes the development source. Studio 1.1.0 and v17c lack the new game events. The graph accepts 16 placements, 128 nodes and 384 wires.',
-      'Deze lijst beschrijft de ontwikkelcode. Studio 1.1.0 en v17c missen de nieuwe spelgebeurtenissen. Een schema kan 16 plaatsingen, 128 knopen en 384 verbindingen bevatten.')) +
+    note(t('Limits per Logic project','Grenzen per Logic-project'),t('Use up to 16 placements, 128 nodes and 384 wires. You can keep up to 32 models in the project. Reusing the same model still counts as a separate placement each time.',
+      'Gebruik maximaal 16 plaatsingen, 128 knopen en 384 verbindingen. Je kunt tot 32 modellen in het project bewaren. Elke kopie van een model in de scène telt als een aparte plaatsing.')) +
     h(t('Read the ports','Lees de poorten')) +
     p(t('In the editor press [Ctrl+F] to find a node in either language. [Enter] adds the first match. [Esc] clears the filters. The coloured header identifies the group. Edit values on the node or in the inspector. Connecting a wire to a numeric input replaces the local value.',
       'Zoek in de editor met [Ctrl+F] naar een knoop in een van beide talen. Met [Enter] voeg je het eerste resultaat toe. [Esc] wist de filters. De gekleurde kop toont de groep. Bewerk waarden op de knoop of in de inspector. Een verbinding naar een getalingang vervangt het ingevulde getal.')) +
     '<div class="key"><span>▶ '+t('Flow','Volgorde')+'</span><span class="blue">● Object</span><span class="coral">● '+t('Boolean','Ja of nee')+'</span><span class="lime">● '+t('Number','Getal')+'</span></div>' +
     '<section id="triggers" aria-labelledby="triggers-title"><h2 id="triggers-title">'+t('Send an alarm within one mod','Verstuur een alarm binnen één mod')+'</h2>' +
-    p(t('In the new preview, **Player** contains events such as **Jump**, **Land** and **Touch water**. **Triggers** lets you react to a change or send a named signal. Studio 1.1.0 and v17c lack the new events. Use the updated test runtime for player events.',
-      'In de nieuwe preview staan onder **Speler** gebeurtenissen zoals **Springen**, **Landen** en **Water raken**. Met **Triggers** reageer je op een verandering of stuur je een signaal met een naam. Studio 1.1.0 en v17c missen de nieuwe gebeurtenissen. Gebruik voor spelergebeurtenissen de bijgewerkte testversie van het spel.')) +
+    p(t('**Player** includes **Jump**, **Land** and **Touch water**. These events need a compatible game runtime. Under **Triggers**, you can send a named signal between action chains in the same mod. Try it with a button first.',
+      'Onder **Speler** vind je **Springen**, **Landen** en **Water raken**. Die gebeurtenissen vereisen een geschikte spelversie. Met **Triggers** stuur je binnen dezelfde mod een benoemd signaal van de ene actieketen naar de andere. Begin met een knop.')) +
     steps(
       t('In **Logic**, connect **On L1 press → Send trigger**. Enter [alarm] as the trigger name. Use 1–24 lowercase letters, digits or underscores. Start with a letter and avoid double underscores.',
         'Verbind in **Logica** de knopen **L1 ingedrukt → Trigger versturen**. Geef de trigger de naam [alarm]. Gebruik 1–24 kleine letters, cijfers of liggende streepjes. Begin met een letter en vermijd dubbele liggende streepjes.'),
@@ -259,14 +258,14 @@ function handbook(lang) {
           'Kies **Kopie maken en openen**. Er opent een apart voertuigproject. Koppel PAL of USA, druk op [F5] en controleer de rechten. Open in een geschikte proef de garage met [L3 + R3] en stap in met [Driehoek].'))) +
     links(['#logic',t('Back to the beacon','Terug naar het baken')], ['#play','F5']));
 
-  chapter('advanced','both', t('C++, Lua and WebAssembly','C++, Lua en WebAssembly'),
+  chapter('advanced','release', t('C++, Lua and WebAssembly','C++, Lua en WebAssembly'),
     t('Use the same short message for two experiments. C++ builds a WebAssembly module. A Lua world hook runs when the selected level loads.',
       'Gebruik hetzelfde korte bericht voor twee proeven. Studio bouwt C++ om tot een WebAssembly-module. Een Lua-wereldhook wordt uitgevoerd wanneer het gekozen level laadt.'),
     'advanced uitgebreid script hud sdk c++ wasm lua source debugger code compiler api',
-    h(t('C++ in Studio 1.1.0','C++ in Studio 1.1.0')) +
+    h(t('C++ · First message','C++ · Eerste bericht')) +
     steps(
-      t('Press [Ctrl+N], select **C++ · WebAssembly** and name your project [MyHud]. In the local preview, use **C++ mod → First message**.',
-        'Druk op [Ctrl+N], kies **C++ · WebAssembly** en noem je project [MijnHud]. Kies in de lokale preview **C++-mod → Eerste bericht**.'),
+      t('Press [Ctrl+N]. Choose **C++ mod → First message** and name your project [MyHud]. The blank template starts with a different set of files.',
+        'Druk op [Ctrl+N]. Kies **C++-mod → Eerste bericht** en geef je project de naam [MijnHud]. De lege sjabloon begint met een andere set bestanden.'),
       t('Open [src/message.cpp] and replace the text between the quotes. Keep the existing function and its return statement. Inspect [src/main.cpp] to see where the message is called.',
         'Open [src/message.cpp] en vervang de tekst tussen de aanhalingstekens. Behoud de functie en de return-opdracht. Kijk in [src/main.cpp] waar het bericht wordt aangeroepen.')) +
     '<pre><code>return sly::hud::message("' + t('My first mod','Mijn eerste mod') + '");</code></pre>' +
@@ -282,11 +281,11 @@ function handbook(lang) {
       'Gebruik een gewoon C++-project voor eigen broncode. In Logic Studio geeft Uitgebreid toegang tot knopen en projectgegevens. Bij F5 en export maakt Studio de C++-code opnieuw uit het schema.')) +
     links(['#triggers','Logic Studio · IntelliSense'],[sdk('api/sly_hud_set_message'),'sly_hud_set_message'],[sdk('headers'),t('All headers','Alle headers')], apiLink,[docs+'guide/Scripts.md','Lua']));
 
-  chapter('animation','both', t('Motion and animation','Beweging en animatie'),
+  chapter('animation','release', t('Motion and animation','Beweging en animatie'),
     t('Move an entire object, edit the keys of a rigged model or replace a bound animation. Each has a different test.',
       'Verplaats een volledig object, bewerk de sleutels van een model met een skelet of vervang een gekoppelde animatie. Voor elk gebruik je een andere proef.'),
     'motion animation rig pose skeleton blender skeleton aseG auto key clips lift loop animatie bewegen tijdlijn',
-    h(t('Move a prop · local preview','Een voorwerp bewegen · lokale preview')) +
+    h(t('Move a prop','Een voorwerp bewegen')) +
     steps(
       t('In **Logic Studio → Easy**, place a fresh box. Select **Lift and return** and try [100 cm] on Z over [1 s]. A zero duration moves the model instantly.',
         'Plaats in **Logic Studio → Eenvoudig** een nieuw blok. Kies **Omhoog en terug** en probeer [100 cm] langs Z in [1 s]. Met een duur van nul verplaatst het model zich onmiddellijk.'),
@@ -295,7 +294,7 @@ function handbook(lang) {
     h(t('Inspect a rigged GLB','Een GLB met skelet bekijken')) +
     p(t('In a regular project, choose a model with a skeleton and clips. Open the animation editor, choose a clip and enable **Skeleton**. Scrub to a key on a weighted joint. Adjust a local transform, loop the clip and check both neighbouring poses. Save an edited GLB separately. A loose GLB needs playback code in the game.',
       'Kies in een gewoon project een model met een skelet en clips. Open de animatie-editor, kies een clip en toon het **Skelet**. Ga naar een sleutel op een gewricht dat de mesh beïnvloedt. Pas de lokale pose aan, speel de clip in een lus en bekijk beide naastliggende poses. Bewaar een aparte GLB. Voor afspelen van een losse GLB in het spel is code nodig.')) +
-    h(t('Replace a linked clip · local preview','Een gekoppelde clip vervangen · lokale preview')) +
+    h(t('Replace a linked clip','Een gekoppelde clip vervangen')) +
     steps(
       t('Open **Animation Studio → Game characters → All animations…**. Search by character or ASEG number. Match the edition, level and outfit. Some records are read-only.',
         'Open **Animatiestudio → Spelpersonages → Alle animaties…**. Zoek op personage of ASEG-nummer. Controleer regio, level en outfit. Sommige records kun je alleen bekijken.'),
@@ -307,11 +306,11 @@ function handbook(lang) {
       'Kijk op normale snelheid. Controleer of de voeten op de grond blijven en de volgende actie vloeiend begint. Behoud de clipduur en de hiërarchie van de gewrichten.')) +
     links([sdk('h/sly/animation.h'),'sly/animation.h'],[docs+'guide/Animation.md',t('Animate a spawned object','Animeer een geplaatst object')]));
 
-  chapter('levels','both', t('Create or edit a level','Maak of bewerk een level'),
+  chapter('levels','release', t('Create or edit a level','Maak of bewerk een level'),
     t('Draw a small world for an independent test, edit a placement in an existing level or link objectives in a campaign. Start each route in a separate project.',
       'Teken een kleine wereld voor een losse proef, wijzig een bestaande plaatsing of koppel doelen in een campagne. Begin elke route in een apart project.'),
     'nieuw bestaande new existing map terrain levels world guards npc route patrol campaign level designer v_ext v_canal oid blue harbor blue harbour',
-    h(t('A new map in 1.1.0','Een nieuwe kaart in 1.1.0')) +
+    h(t('Draw a new map','Teken een nieuwe kaart')) +
     steps(
       t('Choose **New world → Empty map** or **Water level**. Use **Draw land** to make two connected areas. Place **Spawn** on dry land. Leave space around the starting point.',
         'Kies **Nieuwe wereld → Lege kaart** of **Waterlevel**. Teken met **Land tekenen** twee verbonden vlakken. Zet het **Startpunt** op het droge en houd de plek eromheen vrij.'),
@@ -319,7 +318,7 @@ function handbook(lang) {
         'Kies **NPC’s en routes**. Plaats één bewaker op land. Selecteer zijn stip en klik daarna op land voor twee patrouillepunten. Houd de route weg van water.'),
       t('Save with [Ctrl+S]. Use **Play level (F5)**. Walk from the start to the second area and watch the guard turn at both points. Export the mod from Studio when satisfied. A JSON map export alone is an editing file.',
         'Bewaar met [Ctrl+S]. Kies **Speel level (F5)**. Loop van het startpunt naar het tweede vlak en controleer of de bewaker op beide punten keert. Exporteer daarna de mod in Studio. Een losse JSON-kaart gebruik je om verder te bewerken.')) +
-    h(t('An existing world in 1.1.0','Een bestaande wereld in 1.1.0')) +
+    h(t('Edit an existing world','Bewerk een bestaande wereld')) +
     steps(
       t('In **Levels**, select [v_ext] (Venice hub). Choose **Open top view** for placement properties or open the 3D editor for precise changes. [v_canal] is a separate level.',
         'Kies in **Levels** [v_ext] (de centrale wijk van Venetië). Open het bovenaanzicht voor plaatsingsgegevens of de 3D-editor voor nauwkeurige wijzigingen. [v_canal] is een apart level.'),
@@ -341,17 +340,19 @@ function handbook(lang) {
     steps(
       t('Extract the outer ZIP. In **SafeHouse → Sly 3 → Mods → Import mod…**, select one intact [.sly3mod] from [Venice Canal/Mods]. Enable one of these two at a time. Restart Sly 3 and visit the canal. Older builds can import the file without applying the effect.',
         'Pak de buitenste ZIP uit. Kies in **SafeHouse → Sly 3 → Mods → Importeer mod** één ongeopend [.sly3mod]-bestand uit [Venice Canal/Mods]. Activeer één van de twee tegelijk. Herstart Sly 3 en ga naar het kanaal. Oudere versies kunnen de mod importeren zonder het effect te tonen.'),
-      t('To edit, open a copy of [Projects/Blue Hour.slyn] or [Projects/Afterglow.slyn] in Studio 1.1.0. Link your game data, choose [04 · v_canal] and open **Water and lighting**. Test with [F5]. Check the export region after changing just one edition.',
-        'Open om te bewerken een kopie van [Projects/Blue Hour.slyn] of [Projects/Afterglow.slyn] in Studio 1.1.0. Koppel je spelgegevens, kies [04 · v_canal] en open **Water en licht**. Test met [F5]. Controleer de doelregio bij export als je maar één editie hebt gewijzigd.')) +
+      t('To edit, open a copy of [Projects/Blue Hour.slyn] or [Projects/Afterglow.slyn] in Studio 1.2.0. Link your game data, choose [04 · v_canal] and open **Water and lighting**. Test with [F5]. Check the export region after changing just one edition.',
+        'Open om te bewerken een kopie van [Projects/Blue Hour.slyn] of [Projects/Afterglow.slyn] in Studio 1.2.0. Koppel je spelgegevens, kies [04 · v_canal] en open **Water en licht**. Test met [F5]. Controleer de doelregio bij export als je maar één editie hebt gewijzigd.')) +
+    note(t('A separate template for all levels','Aparte sjabloon voor alle levels'),t('In **New project → Shader Studio → Water and lighting · by level**, **Afterglow · all levels** creates settings for the 38 playable worlds in both editions. Indoor and outdoor levels use different settings. The two mods in the ZIP above still target [v_canal] only.',
+      'Kies bij **Nieuw project → Shader Studio → Water en licht · per level** de optie **Afterglow · alle levels**. Dat maakt instellingen voor de 38 speelbare werelden in beide regio’s. Binnenruimtes en buitenlevels krijgen verschillende instellingen. De twee mods in de ZIP hierboven blijven beperkt tot [v_canal].')) +
     '</section>' +
-    h(t('Campaign Studio · local preview','Campagnestudio · lokale preview')) +
+    h(t('Campaign Studio','Campagnestudio')) +
     p(t('Open **Example**, select a chapter and put an **Objective** on a reachable tile. Use [F5] to start there. Visit the gold target, then the green exit. In a compatible game, hold [R1 + D-pad Down] for 0.7 seconds on foot on clear ground to enter or leave an installed route.',
       'Open **Voorbeeld**, selecteer een hoofdstuk en plaats een doel op een bereikbaar vak. Start met [F5] in dat hoofdstuk. Ga naar het gouden doel en de groene uitgang. Houd in een geschikt spel te voet op een vrije plek [R1 + D-pad omlaag] 0,7 seconde vast om een geïnstalleerde route te starten of te verlaten.')) +
     check(t('Reopen with the same disc edition. A route runs inside the active world. An edit to retail geometry can be region-specific. Check the target listed by the exporter.',
       'Open opnieuw met dezelfde discversie. Een route draait binnen de actieve wereld. Een wijziging aan bestaande geometrie kan regiospecifiek zijn. Controleer het doel dat de export aangeeft.')) +
     links([sdk('h/sly/npc.h'),'sly/npc.h'],[sdk('h/sly/level.h'),'sly/level.h'], [docs+'guide/Worlds.md',t('World editor','Wereldeditor')]));
 
-  chapter('play','both', t('F5 and camera controls','F5 en camerabediening'),
+  chapter('play','release', t('F5 and camera controls','F5 en camerabediening'),
     t('Choose the test that matches your project. The editor view, the play camera and a temporary camera preview each have their own controls.',
       'Kies de test die bij je project past. De editorweergave, de spelcamera en een tijdelijke camerapreview hebben elk hun eigen bediening.'),
     'f5 playtest play live game mouse muis bediening controls camera focus fov shift f1 stop',
@@ -360,12 +361,14 @@ function handbook(lang) {
         'In een tijdelijke Testwereld met de gekozen PAL- of USA-gegevens. Controleer de rechten en de bestandsvingerafdruk voor je start.')],
       [t('Existing level','Bestaand level'),t('In the level you edited. Save before testing. After changes, load the level again.',
         'In het bewerkte level. Bewaar voor de test en laad het level na wijzigingen opnieuw.')],
-      ['C++',t('Usually Venice free roam. In 1.1.0, disable **Build → Free roam in Venice (F5)** for the normal start. In the preview use the arrow next to **Test mod**.',
-        'Doorgaans vrij rondlopen in Venetië. Zet in 1.1.0 **Build → Vrij rondlopen in Venetië (F5)** uit voor de gewone start. Gebruik in de preview het pijltje naast de modtest.')],
+      ['C++',t('If available, open the arrow next to **Test mod**. Choose **Venice · free roam** to move around the hub or **Normal level start** to include the level intro.',
+        'Open indien beschikbaar het pijltje naast de modtest. Kies **Venetië · vrij rondlopen** voor de centrale wereld of **Normale levelstart** om ook de intro te zien.')],
+      ['Shader Studio',t('Use **Visual → Start game** to compare lighting with a fixed camera. For a separate F5 test, review game data, permissions and the chosen renderer first.',
+        'Kies **Visueel → Spel starten** om licht te vergelijken met een vaste camera. Controleer voor een aparte F5-test eerst de spelgegevens, rechten en gekozen renderer.')],
       [t('New world','Nieuwe wereld'),t('Use **Play level (F5)** in the map editor to test the drawn terrain. Temporary inventory placements made while playing last only for this session.',
         'Gebruik **Speel level (F5)** in de kaarteditor voor het getekende terrein. Tijdelijke plaatsingen uit de inventaris tijdens het spelen gelden alleen voor die sessie.')]
     ]) +
-    h(t('Get control back · local preview','Besturing terugnemen · lokale preview')) +
+    h(t('Get control back','Besturing terugnemen')) +
     p(t('In an embedded level test, click the game or press [F5] to take control. [Shift+F1] releases the mouse while play continues. Choose **Stop** or [Shift+F5] to return to the editor camera and selection. Older runtimes may open a separate window. The game uses your SafeHouse control and camera settings.',
       'Klik bij de ingebouwde leveltest in het spel of druk op [F5] om te spelen. Met [Shift+F1] geef je de muis vrij terwijl het spel doorgaat. Kies **Stoppen** of [Shift+F5] om terug te keren naar de editorcamera en selectie. Oudere versies kunnen een apart venster openen. Het spel gebruikt je besturing en camera-instellingen van SafeHouse.')) +
     h(t('Preview a field of view for eight seconds','Bekijk acht seconden een andere beeldhoek')) +
@@ -378,7 +381,7 @@ function handbook(lang) {
         'Kies **Herstel** om eerder terug te keren of wacht op de timer. Bij het sluiten van alleen de Live game-weergave kan de test doorlopen. Beëindig de test voor je opnieuw bouwt.')) +
     links(['#save',t('Save the result','Resultaat bewaren')], [docs+'guide/Debugging.md',t('Debugging tools','Foutopsporing')]));
 
-  chapter('save','both', t('Save and reopen','Bewaar en open opnieuw'),
+  chapter('save','release', t('Save and reopen','Bewaar en open opnieuw'),
     t('Keep the files needed to reproduce a change. Reopen the project before sharing it so you can catch missing assets or a link to the wrong edition.',
       'Bewaar alles wat nodig is om een wijziging te herhalen. Open het project opnieuw voor je het deelt. Zo ontdek je ontbrekende bestanden of een verwijzing naar de verkeerde regio.'),
     'save as openen open herstel backup autosave undo redo bewaren ctrl s slyn recovery git',
@@ -395,11 +398,11 @@ function handbook(lang) {
       'Een [.sly3mod] is een speelbaar pakket. Met een gecompileerde WebAssembly-module kun je het bewerkbare C++-project of schema niet terughalen.')) +
     links(['#export',t('Build a package','Pakket bouwen')],['#fixes',t('Recover from an error','Fouten oplossen')]));
 
-  chapter('export','both', t('Build and review permissions','Bouw en controleer rechten'),
+  chapter('export','release', t('Build and review permissions','Bouw en controleer rechten'),
     t('Export a package to a normal folder. Keep the mod library for the import step so the launcher can check the package and show the review.',
       'Exporteer een pakket naar een gewone map. Laat de launcher het daarna in de modbibliotheek importeren en controleren.'),
     'permissions approvals rechten machtigingen manifest publish release manager .sly3mod ctrl e sha-256 wasm',
-    h(t('Logic Studio · local preview','Logic Studio · lokale preview')) +
+    h('Logic Studio') +
     steps(
       t('In **Advanced → Project settings**, check the author, version and package ID. Keep the generated [logic-] ID for updates. Increase the version, for example from [1.0.0] to [1.0.1].',
         'Controleer bij **Uitgebreid → Projectinstellingen** maker, versie en pakket-ID. Houd bij updates dezelfde gegenereerde ID met [logic-] aan. Verhoog de versie, bijvoorbeeld van [1.0.0] naar [1.0.1].'),
@@ -417,11 +420,11 @@ function handbook(lang) {
     h(t('Other Studio projects','Andere Studio-projecten')) +
     p(t('For C++, build with [Ctrl+Shift+B] and open **Project Overview → Release Manager**. Check dependencies, choose a fresh output folder and inspect the resulting package. For a world project, save the changes and choose **Export mod**. Verify the edition printed in the review.',
       'Bouw C++ met [Ctrl+Shift+B] en open het uitgavebeheer via het projectoverzicht. Controleer afhankelijkheden, kies een nieuwe uitvoermap en inspecteer het pakket. Bewaar bij een wereldproject eerst je werk en kies **Mod exporteren**. Controleer de regio in het overzicht.')) +
-    p(t('For C++ level edits in 1.2 Dev, check **Project Overview** after saving. Right-click a saved [v_ext] edit in Project Explorer and choose **Transfer move to USA** or **Transfer move to PAL**. Studio can copy translations of the 18 standing lamps when both original groups match. Check the result with F5. Rotations, mixed changes and a destination with existing edits need a separate edit per edition.',
-      'Bekijk het projectoverzicht nadat je C++-levelwijzigingen in 1.2 Dev hebt opgeslagen. Klik in de projectverkenner met rechts op de opgeslagen bewerking van [v_ext]. Kies **Zet verplaatsing over naar USA** of **Zet verplaatsing over naar PAL**. Studio kan verplaatsingen van de 18 staande lantaarns overnemen als beide originele groepen overeenkomen. Controleer het resultaat met F5. Bewerk rotaties, gemengde wijzigingen en een bestaande doelbewerking per editie.')) +
+    p(t('For C++ level edits, check **Project Overview** after saving. Right-click a saved [v_ext] edit in Project Explorer and choose **Transfer move to USA** or **Transfer move to PAL**. Studio can copy translations of the 18 standing lamps when both original groups match. Check the result with F5. Rotations, mixed changes and a destination with existing edits need a separate edit per edition.',
+      'Bekijk het projectoverzicht nadat je C++-levelwijzigingen hebt opgeslagen. Klik in de projectverkenner met rechts op de opgeslagen bewerking van [v_ext]. Kies **Zet verplaatsing over naar USA** of **Zet verplaatsing over naar PAL**. Studio kan verplaatsingen van de 18 staande lantaarns overnemen als beide originele groepen overeenkomen. Controleer het resultaat met F5. Bewerk rotaties, gemengde wijzigingen en een bestaande doelbewerking per editie.')) +
     note(t('My level mentions Objects.bin','Mijn level meldt een fout rond Objects.bin'),
-      t('A single move can replace an entire group. Updated 1.2 development builds accept 64 MiB per [Objects.bin], 16 level files and 256 MiB of level data across PAL and USA. The complete C++ package with level edits can reach 288 MiB. Use a matching game build. An older host may reject the package. Split worlds into separate projects if needed. Keep the original binary intact.',
-        'Eén verplaatsing kan een hele groep vervangen. Bijgewerkte ontwikkelversies van 1.2 accepteren 64 MiB per [Objects.bin], 16 levelbestanden en 256 MiB aan leveldata voor PAL en USA samen. Het volledige C++-pakket met levelwijzigingen mag 288 MiB groot zijn. Gebruik een bijpassende spelversie. Een oudere versie kan het pakket weigeren. Verdeel werelden zo nodig over projecten. Laat de originele bestanden intact.')) +
+      t('A single move can replace an entire group. Studio 1.2.0 accepts 64 MiB per [Objects.bin], 16 level files and 256 MiB of level data across PAL and USA. The complete C++ package with level edits can reach 288 MiB. Use a matching game build. An older host may reject the package. Split worlds into separate projects if needed. Keep the original binary intact.',
+        'Eén verplaatsing kan een hele groep vervangen. Studio 1.2.0 accepteert 64 MiB per [Objects.bin], 16 levelbestanden en 256 MiB aan leveldata voor PAL en USA samen. Het volledige C++-pakket met levelwijzigingen mag 288 MiB groot zijn. Gebruik een bijpassende spelversie. Een oudere versie kan het pakket weigeren. Verdeel werelden zo nodig over projecten. Laat de originele bestanden intact.')) +
     check(t('Only include material you can share. Keep your source, game extraction and private test data out of the player download. A successful build still needs a game test.',
       'Lever alleen materiaal mee dat je mag delen. Houd je bronproject, uitgepakte spel en privétestgegevens buiten de spelersdownload. Test ook na een geslaagde build in het spel.')) +
     links([sdk('api/cli'),t('CLI commands','CLI-opdrachten')],apiLink,['#install',t('Install and verify','Installeren en testen')]));
@@ -442,77 +445,91 @@ function handbook(lang) {
     '<div data-review></div>' +
     note(t('Edition matters','De regio telt'),t('PAL may appear as **Europe**. Only repeat with USA if the package supports that edition and you have its data. A regional object patch can target just one edition. A shared package can still require different host capabilities on each platform.',
       'PAL kan als **Europe** verschijnen. Herhaal voor USA als het pakket die editie ondersteunt en je de juiste spelgegevens hebt. Een objectpatch kan voor één regio bedoeld zijn. Ook bij hetzelfde pakket kan de benodigde spelondersteuning per platform verschillen.')) +
-    links(['#shaders',t('After shader import','Na een shaderimport')],['https://github.com/Mr-Shakos/SafeHouse/releases/latest',t('SafeHouse releases','SafeHouse-uitgaven')],[docs+'universal/README.md',t('PAL and USA samples','Voorbeelden voor PAL en USA')],['#fixes',t('Import problems','Importproblemen')]));
+    links(['#shader-import',t('After shader import','Na een shaderimport')],['https://github.com/Mr-Shakos/SafeHouse/releases/latest',t('SafeHouse releases','SafeHouse-uitgaven')],[docs+'universal/README.md',t('PAL and USA samples','Voorbeelden voor PAL en USA')],['#fixes',t('Import problems','Importproblemen')]));
 
   chapter('graphics','game', t('Graphics quality','Grafische kwaliteit'),
-    t('In SafeHouse choose Settings → Graphics → Sly 3 → Graphics preset. Pick a starting point for your device. This keeps your shader choice and mod approvals separate.',
-      'Kies in SafeHouse Instellingen → Grafisch → Sly 3 en open de kwaliteitskeuze. Kies een startpunt voor je apparaat. Je shaderkeuze en modtoestemmingen blijven apart.'),
-    'quality low medium high ultra cinematic custom trial aniso taa msaa fsr pom pbr shadow graphics performance presets resolutie',
-    h(t('Preset targets · 94e3b92','Doelwaarden · 94e3b92')) +
+    t('In SafeHouse, choose Sly 3, then Settings → Graphics → Graphics preset. A preset controls rendering costs. You choose shader styles and enable mods separately.',
+      'Kies Sly 3 in SafeHouse en ga naar Instellingen → Grafisch → Grafische kwaliteit. Een preset bepaalt hoeveel rekenwerk het beeld vraagt. Je kiest shaderstijlen en activeert mods afzonderlijk.'),
+    'quality low medium high ultra cinematic custom details aniso taa msaa fsr pom pbr shadow graphics performance presets resolutie',
+    h(t('Preset targets on compatible builds','Doelwaarden bij een geschikte spelversie')) +
     table([t('Preset','Stand'),t('3D image','3D-beeld'),'MSAA',t('Distance','Afstand'),'POM / PBR'],[
       ['Low','FSR 1 · 59%',t('Off','Uit'),'75%','0% / 0%'],
-      ['Medium','FSR 1 · 77%',t('Off','Uit'),'100%','0% / 75%'],
-      ['High',t('Native','Eigen resolutie'),'2×','150%','50% / 100%'],
-      ['Ultra',t('Native','Eigen resolutie'),'4×','200%','200% / 200%']
+      ['Medium','FSR 1 · 77%',t('Off','Uit'),'100%','25% / 75%'],
+      ['High','Native','2×','150%','50% / 100%'],
+      ['Ultra','Native','4×','200%','200% / 200%'],
+      ['Cinematic','Native','4×','200%','200% / 200%']
     ]) +
-    p(t('FSR percentages apply per axis. Without FSR, Low and Medium use up to 720 and 1080 lines. The GPU limits MSAA. Texture filtering targets 1×, 4×, 8× and 16× respectively for compatible replacement textures with mipmaps.',
-      'De FSR-percentages gelden per as. Zonder FSR gebruiken Low en Medium maximaal 720 en 1080 lijnen. De GPU begrenst MSAA. Het filterdoel is achtereenvolgens 1×, 4×, 8× en 16× voor geschikte vervangende textures met mipmaps.')) +
-    note(t('Why a material can look unchanged','Waarom een materiaal hetzelfde oogt'),t('Parallax (POM) and material response (PBR) are ceilings. High caps 80% parallax at 50% and leaves 30% at 30%. You need a material pack with suitable maps.',
-      'Reliëf (POM) en materiaalreactie (PBR) hebben een bovengrens. High beperkt 80% reliëf tot 50% en laat 30% op 30%. Je hebt een materiaalpakket met passende kaarten nodig.')) +
-    h(t('Advanced graphics · local preview','Geavanceerde instellingen · lokale preview')) +
+    p(t('FSR percentages apply per axis. Where FSR is unavailable, Low and Medium use up to 720 and 1080 lines. The GPU limits MSAA. Compatible textures with mipmaps use up to 1×, 4×, 8× and 16× anisotropic filtering from Low to Ultra. Cinematic also targets 16×.',
+      'De FSR-percentages gelden per as. Zonder FSR gebruiken Low en Medium maximaal 720 en 1080 lijnen. De GPU begrenst MSAA. Geschikte texturen met mipmaps krijgen van Low tot Ultra maximaal 1×, 4×, 8× en 16× anisotrope filtering. Cinematic gebruikt ook maximaal 16×.')) +
+    note(t('Why a material can look unchanged','Waarom een materiaal hetzelfde oogt'),t('Parallax (POM) and material response (PBR) are ceilings. High limits 80% parallax to 50% and leaves 30% unchanged. You need a material pack with suitable maps. Values above 100% require Shader Engine.',
+      'Reliëf (POM) en materiaalreactie (PBR) hebben een bovengrens. High beperkt 80% reliëf tot 50% en laat 30% op 30%. Je hebt een materiaalpakket met passende kaarten nodig. Waarden boven 100% vereisen Shader Engine.')) +
+    h(t('Tune a preset','Een preset aanpassen')) +
     steps(
-      t('Open **Advanced graphics** and choose **Start a trial before editing**. Editing a preset creates **Custom**. Changes apply on the next launch. Begin with **Recommended · Medium** if unsure.',
-        'Open **Advanced graphics** en kies **Start a trial before editing**. Een gewijzigde voorinstelling wordt **Custom**. De wijzigingen gelden bij de volgende start. Begin bij twijfel met **Recommended · Medium**.'),
-      t('Turn off FSR and use **Native** to adjust resolution scale from 50% to 200%. FSR replaces that scale. Keep the same window and camera. Try 100% and 75% before changing MSAA or the 75–300% draw distance.',
-        'Zet FSR uit en kies **Native** om de resolutieschaal van 50% tot 200% te wijzigen. FSR vervangt die schaal. Houd venster en camera gelijk. Probeer 100% en 75% voordat je MSAA of de zichtafstand van 75–300% wijzigt.'),
-      t('Under **Textures and meshes**, compare trilinear filtering on a sloped road. Try a shorter parallax range and a wider fade. **Cinematic** requires a compatible active mesh pack and sufficient capacity. Otherwise SafeHouse falls back to Ultra.',
-        'Vergelijk onder **Textures and meshes** trilineaire filtering op een hellende weg. Probeer een korter reliëfbereik met een geleidelijkere overgang. **Cinematic** vereist een geschikt actief meshpakket en voldoende capaciteit. Anders valt SafeHouse terug op Ultra.'),
-      t('After one trial launch the old settings return. Choose **Keep trial settings** or **Discard trial**. For later changes, use **Restore previous Custom** when offered.',
-        'Na één proefstart keren de oude instellingen terug. Kies **Keep trial settings** of **Discard trial**. Gebruik bij latere wijzigingen **Restore previous Custom** als die optie beschikbaar is.')) +
+      t('Note your current values. Select **Show details** under the preset. Changing a detail switches to **Custom**. Choose **Restore previous custom settings** when available to recover an earlier configuration.',
+        'Noteer je huidige waarden. Kies onder de preset **Details tonen**. Zodra je een instelling wijzigt, verschijnt **Aangepast**. Met **Vorige eigen instellingen herstellen** kun je terug als die optie beschikbaar is.'),
+      t('Set **Internal resolution** to **Native**. Compare **Resolution scale** at 100% and 75% with the same camera. Its range is 50–200%. Selecting FSR 1 replaces that scale. Change MSAA or the 75–300% draw distance in separate tests.',
+        'Zet **Interne resolutie** op **Native**. Vergelijk bij **Resolutieschaal** 100% en 75% met dezelfde camera. Het bereik is 50–200%. FSR 1 vervangt die schaal. Test MSAA en de zichtafstand van 75–300% apart.'),
+      t('Under **Texture pack filtering**, compare trilinear and bilinear filtering on a sloped road. If your pack provides relief, try a shorter parallax range and a wider fade. Start the game again after each change.',
+        'Vergelijk onder **Filtering van textuurpakketten** trilineaire en bilineaire filtering op een hellende weg. Heeft je pakket reliëf, probeer dan een korter parallaxbereik en meer vervaging. Start het spel na elke wijziging opnieuw.')) +
+    note('Cinematic',t('This option appears only with a compatible active mesh pack and sufficient available memory if the budget is known. The pack must provide its own higher-detail models. If a saved Cinematic setting is unavailable, SafeHouse uses Ultra. The Cinematic v2 shader project is independent.',
+      'Deze optie verschijnt alleen bij een actief, geschikt modelpakket en voldoende beschikbaar geheugen als het budget bekend is. Het pakket moet zelf de gedetailleerdere modellen leveren. Is de opgeslagen stand Cinematic niet beschikbaar, dan gebruikt SafeHouse Ultra. Het shaderproject Cinematic v2 staat hier los van.')) +
     check(t('Repeat the same route at the same output resolution. Note frame time and inspect the HUD, distant edges and reflections. A steady 16.7 ms per frame is about 60 fps. Record your own device results.',
       'Herhaal dezelfde route bij dezelfde uitvoerresolutie. Noteer de frametijd en bekijk HUD, verre randen en reflecties. Een stabiele 16,7 ms per beeld komt overeen met ongeveer 60 fps. Noteer je eigen metingen.')) +
     links(['#shaders','Shader Studio'],[site('','#materials'),t('Material examples','Materiaalvoorbeelden')]));
 
-  chapter('shaders','both',t('Shader Studio and Studio Look','Shader Studio en Studio Look'),
+  chapter('shaders','release',t('Shader Studio and Studio Look','Shader Studio en Studio Look'),
     t('Compare one scene with the effect off and on. First use the original textures, then repeat with your material pack. A shader style and a graphics preset do different jobs.',
       'Vergelijk dezelfde scène met het effect uit en aan. Gebruik eerst de gewone textures en herhaal daarna met je materiaalpakket. Een shaderstijl en een kwaliteitsstand hebben elk hun eigen functie.'),
-    'glsl shader studio look luna notte cinematic v1 v2 lut ao ssr taa pbr pom fog water shader-engine laguna quick start snelstart import',
-    links(online, [site('lab/', '&sample=laguna'),t('Edit Laguna','Bewerk Laguna')],preview) +
-    h(t('Quick start after import','Snelstart na import')) +
-    p(t('Keep a copy of the previous [shader-engine] package. In **SafeHouse → Sly 3 → Mods**, import the [.sly3mod] file. Check its author, permissions and replacement warning. Enable it only if you agree.',
-      'Bewaar eerst je vorige [shader-engine]-pakket. Importeer het [.sly3mod]-bestand in **SafeHouse → Sly 3 → Mods**. Controleer maker, rechten en de eventuele vervangingsmelding. Activeer alleen bij akkoord.')) +
-    note(versions.preview,t('The matching Windows launcher opens **Shaders** automatically after import and approval. Select the imported look and save. Start the game to check the result. Laguna needs a build with v2 image support.',
-      'De bijbehorende Windows-launcher opent **Shaders** automatisch na import en goedkeuring. Kies de geïmporteerde stijl, sla op en start het spel. Voor Laguna heb je ondersteuning voor v2-afbeeldingen nodig.')) +
-    note(versions.release,t('Use a v1 shader. Open **Shaders** from **Mods** yourself. Earlier launchers may list the look as **Studio Look**. Select it, save and start the game.',
-      'Gebruik een v1-shader. Open zelf **Shaders** via **Mods**. Een eerdere launcher kan de stijl als **Studio Look** tonen. Kies de stijl, sla op en start het spel.')) +
-    links([site('lab/guide.html','#install'),t('Install Luna Notte','Luna Notte installeren')],[site('lab/guide.html','#rollback'),t('Restore the previous look','Vorige stijl herstellen')],['#canal',t('Venice Canal · Blue Hour and Afterglow without GLSL','Venice Canal · Blue Hour en Afterglow zonder GLSL')]) +
-    h(t('Studio 1.1.0 · edit a v1 project','Studio 1.1.0 · bewerk een v1-project')) +
+    'glsl shader studio look luna notte cinematic v1 v2 lut ao ssr taa pbr pom fog water shader-engine laguna quick start snelstart import live editor stage lens weather lucht wolken weer verkenner explorer',
+    links(['#shader-live',t('Live shader test','Shaders live testen')],['#shader-import',t('Install a shader','Een shader installeren')], online, [site('lab/', '&sample=laguna'),t('Edit Laguna','Bewerk Laguna')]) +
+    h(t('Start with Studio Look v2','Begin met Studio Look v2')) +
     steps(
-      t('Copy [Samples/shader-studio/Studio Look.slyn] with its sources. Open it or choose **New project → Advanced… → Code and HUD → Shader Studio · GLSL**.',
-        'Kopieer [Samples/shader-studio/Studio Look.slyn] met de bronbestanden. Open het project of kies **Nieuw project → Uitgebreid… → Code en HUD → Shader Studio · GLSL**.'),
-      t('In [src/post.frag], adjust [radius]. Keep the [// @sf] parameter lines if you use sliders. Run **Check GLSL**. Select an error to jump to the file and line.',
-        'Wijzig [radius] in [src/post.frag]. Laat de parameterregels met [// @sf] staan als je schuifregelaars gebruikt. Kies **Check GLSL**. Klik op een fout om naar het bestand en de regel te springen.'),
-      t('Press [F5] in Studio to test your copy before exporting it for regular play.',
-        'Test je kopie met [F5] in Studio voordat je de mod voor het gewone spel exporteert.')) +
-    note(t('Compare one variable at a time','Wijzig één ding tegelijk'),t('The browser preview uses an image. Compilation verifies the source. For water or depth, use the actual game. Compare the same camera at [04 · v_canal], then inspect a bright exterior and a dark interior. Watch for bright rims and changes to HUD text.',
-      'De browserpreview gebruikt een afbeelding. Compilatie controleert de bron. Beoordeel water en diepte in het spel. Vergelijk dezelfde camera in [04 · v_canal] en bekijk daarna een lichte buitenruimte en een donker interieur. Let op lichte randen en veranderingen in HUD-tekst.')) +
-    h(t('Studio 1.2.0 · combine v2 effects','Studio 1.2.0 · combineer v2-effecten')) +
+      t('Press [Ctrl+N] and choose **Shader Studio → Studio Look v2**. Save a working copy in your project folder. If the template is missing, look for [Samples/shader-studio/Studio Look v2.slyn] in the full Studio installation.',
+        'Druk op [Ctrl+N] en kies **Shader Studio → Studio Look v2**. Bewaar een werkkopie in je projectmap. Ontbreekt de sjabloon, zoek dan [Samples/shader-studio/Studio Look v2.slyn] in de volledige Studio-installatie.'),
+      t('In **Shaders**, open [post.frag] for the final colour, [common.glsl] for shared functions or [screen.vert] for vertex coordinates. In v2, [pipeline.json] stores the render passes. Search for [post.frag:12] to open line 12. Choose **Full project** to inspect other files and **Shaders only** to return.',
+        'Open in **Shaders** het bestand [post.frag] voor de eindkleur, [common.glsl] voor gedeelde functies of [screen.vert] voor de hoekpuntcoördinaten. In v2 staan de renderstappen in [pipeline.json]. Zoek naar [post.frag:12] voor regel 12. Kies **Volledig project** om de andere bestanden te bekijken en **Alleen shaders** om terug te keren.'),
+      t('Under **Render passes**, start with **Balanced**. Compare **Fast** and **Quality** on the same scene. Set **Game output → Final image** to leave a debug view. Keep the [// @sf] parameter lines when editing GLSL. Use **Check GLSL** and select an error to jump to the source.',
+        'Begin bij **Renderstappen** met **Gebalanceerd**. Vergelijk **Snel** en **Kwaliteit** op dezelfde scène. Kies **Speluitvoer → Eindbeeld** om een debugweergave te verlaten. Laat de parameterregels met [// @sf] staan als je GLSL wijzigt. Kies **Check GLSL** en klik op een fout om de bron te openen.')) +
+    '<section id="shader-live" aria-labelledby="live-title"><h2 id="live-title">' + t('Compare the same camera in the game','Vergelijk dezelfde camera in het spel') + '</h2>' +
     steps(
-      t('Choose **v2 copy…** outside your source folder. The copy adds [src/pipeline.json]. A v2 package needs a matching editor, builder and game. Keep your working v1 project.',
-        'Kies **v2 copy…** buiten je bronmap. De kopie krijgt [src/pipeline.json]. Een v2-pakket vereist een passende editor, bouwer en game. Bewaar je werkende v1-project.'),
-      t('Add one pass, such as **Multiscale glow**, and compare its strength at a fixed time. For **Local lights**, choose the world, enter coordinates in cm with Z up and click **Apply**. Use a technique with depth. Set **Game output → Final image** before export.',
-        'Voeg één effect toe, bijvoorbeeld **Multiscale glow**, en vergelijk de sterkte bij een vaste tijd. Kies bij **Local lights** de wereld en vul coördinaten in cm met Z omhoog in. Kies **Apply** en gebruik een techniek met diepte. Zet voor export **Game output → Final image**.'),
-      t('On supported Windows builds, inspect **Lighting and water** for the lamp limit and optional v2 limits for ambient occlusion (AO) and screen-space reflections (SSR). For TAA in the v2 pause menu, first turn MSAA and FSR off. Check moving edges and camera turns in game.',
-        'Controleer bij geschikte Windows-versies onder **Lighting and water** het lampenbudget en de optionele v2-limieten voor omgevingsschaduw (AO) en schermreflecties (SSR). Zet voor TAA in het v2-pauzemenu eerst MSAA en FSR uit. Controleer bewegende randen en cameradraaiingen in het spel.')) +
-    links([site('lab/'),t('Open the browser editor','Open de browsereditor')], [site('lab/guide.html'),t('Luna Notte and rollback','Luna Notte en herstel')],['#graphics',t('Quality settings','Kwaliteit instellen')]));
+      t('Link your extracted game data. Choose **Visual**, [04 · v_canal] and **Canal and lanterns**. For a repeatable custom camera, enter [600,-1800,163,-84,-5] as X, Y, Z in cm, yaw and pitch in degrees. Use **Game camera** for normal movement.',
+        'Koppel je uitgepakte spelgegevens. Kies **Visueel**, [04 · v_canal] en **Kanaal en lantaarns**. Voor een herhaalbare eigen camera vul je [600,-1800,163,-84,-5] in als X, Y, Z in cm, draaihoek en helling in graden. Met **Spelcamera** beweeg je normaal.'),
+      t('Choose **Start game** and review the test permissions. In the temporary test profile, change one setting and choose **Apply**, or enable **Auto apply** to send validated changes after a short pause. **Revert** restores the starting package for this test and keeps your edits. Choose **Stop** before switching levels.',
+        'Kies **Spel starten** en controleer de testrechten. Wijzig één instelling in het tijdelijke testprofiel en kies **Toepassen**. Met **Automatisch toepassen** stuurt Studio gecontroleerde wijzigingen na een korte pauze door. **Beginstand** herstelt het startpakket voor deze test en bewaart je bewerkingen. Kies **Stoppen** voor je van level wisselt.'),
+      t('For local lights, choose the world, enter coordinates in cm with Z up and apply the change. Use a technique with depth support. Compare the light on a wall and on the water. Also check a bright exterior and a dark interior. Watch for bright rims or changes to HUD text.',
+        'Kies bij lokale lichten de wereld, vul de coördinaten in cm met Z omhoog in en pas de wijziging toe. Gebruik een techniek met diepte. Vergelijk het licht op een muur en op het water. Controleer ook een helder buitenlevel en een donker interieur. Let op lichte randen en veranderingen in HUD-tekst.')) +
+    note(t('When Start game is unavailable','Als Spel starten niet beschikbaar is'),t('The live connection needs the supplied shader launcher code and a compatible manifest. It cannot reload custom C++. Close other tests and turn off replay recording. After changes to the launcher code or intensity, start a new F5 test. **Image…** and the online editor use a still image. Verify depth, reflections and movement in the game.',
+      'De liveverbinding vereist de meegeleverde startcode voor shaders en een geschikt manifest. Je kunt er geen aangepaste C++ mee herladen. Sluit andere tests en zet de opname uit. Begin na wijzigingen in de startcode of intensiteit een nieuwe F5-test. **Foto…** en de online editor gebruiken een stilstaand beeld. Controleer diepte, reflecties en beweging in het spel.')) +
+    '</section>' +
+    h(t('Images, weather and older projects','Afbeeldingen, weer en oudere projecten')) +
+    table([t('Project','Project'),t('Try this','Probeer dit')],[
+      ['Laguna v2',t('Open an existing sky or water image in **Shaders** to reach its image controls. Open [lib/sky.glsl] or [lib/water.glsl] to edit the linked module. To add an image, use **+ → Sky and water…**. The explorer lists only assets present in the project.',
+        'Open in **Shaders** een aanwezige lucht- of waterafbeelding voor de beeldinstellingen. Open [lib/sky.glsl] of [lib/water.glsl] om de gekoppelde module te bewerken. Voeg een beeld toe via **+ → Lucht en water…**. De verkenner toont alleen wat al in het project zit.')],
+      ['Venice Weather v2',t('Inspect [lib/weather.glsl]. If **Lens weather** is available, enable the atmosphere pass. In rain or snow, open the Binocucom to check the glass.',
+        'Bekijk [lib/weather.glsl]. Is **Weer op lens** beschikbaar, schakel dan de sfeerstap in. Open bij regen of sneeuw de Binocucom om het glas te controleren.')],
+      ['GLSL v1',t('Open [Studio Look.slyn] and save your copy. **v2 copy…** creates a separate project with [src/pipeline.json]. Keep v1 for older hosts. A v2 package needs a compatible builder and game.',
+        'Open [Studio Look.slyn] en sla je kopie op. **v2-kopie…** maakt een apart project met [src/pipeline.json]. Bewaar v1 voor oudere spelversies. Een v2-pakket vereist een geschikte bouwer en spelversie.')]
+    ]) +
+    '<section id="shader-import" aria-labelledby="shader-import-title"><h2 id="shader-import-title">' + t('Install the exported look','Installeer de geëxporteerde stijl') + '</h2>' +
+    steps(
+      t('Save your [.slyn] project. Export a [.sly3mod] and keep a copy of your previous [shader-engine] package. Studio Look, Laguna and Luna Notte share this package ID. Installing one can replace another.',
+        'Bewaar je [.slyn]-project. Exporteer een [.sly3mod] en bewaar een kopie van je vorige [shader-engine]-pakket. Studio Look, Laguna en Luna Notte delen deze pakket-ID. Bij installatie kan de ene stijl de andere vervangen.'),
+      t('Import the unopened [.sly3mod] in **SafeHouse → Sly 3 → Mods**. Check the author, permissions and replacement warning. Enable it only if you agree. On a matching Windows launcher, **Shaders** opens automatically after successful approval of a newly imported shader.',
+        'Importeer de ongeopende [.sly3mod] via **SafeHouse → Sly 3 → Mods**. Controleer maker, rechten en eventuele vervangingsmelding. Activeer alleen bij akkoord. In een geschikte Windows-launcher opent **Shaders** automatisch na goedkeuring van de nieuwe shaderimport.'),
+      t('If needed, open **Mods → Shaders** yourself. Check that **Shader Engine** is enabled. Choose the imported look, save and start the game. Compare the same camera with the look off and on. Older launchers can list it as **Studio Look**. Laguna requires v2 image support.',
+        'Open zo nodig zelf **Mods → Shaders**. Controleer of **Shader Engine** aanstaat. Kies de geïmporteerde stijl, sla op en start het spel. Vergelijk dezelfde camera met de stijl uit en aan. Oudere launchers kunnen de stijl **Studio Look** noemen. Laguna vereist v2-beeldondersteuning.')) +
+    '</section>' +
+    note(t('Anti-aliasing in the game','Kartelranden in het spel'),t('Where the v2 menu offers TAA, select a compatible render technique and turn off MSAA and FSR first. Compare moving edges and camera turns. Avoid leaving the output set to a debug buffer.',
+      'Biedt het v2-menu TAA aan, kies dan een geschikte rendertechniek en zet eerst MSAA en FSR uit. Vergelijk bewegende randen en cameradraaien. Controleer of je als uitvoer het eindbeeld hebt gekozen.')) +
+    links([site('lab/guide.html','#install'),t('Install Luna Notte','Luna Notte installeren')],[site('lab/guide.html','#rollback'),t('Restore a previous shader','Vorige shader herstellen')],['#canal',t('Blue Hour and Afterglow without GLSL','Blue Hour en Afterglow zonder GLSL')],['#graphics',t('Graphics settings','Grafische instellingen')]));
 
-  chapter('fixes','both',t('Troubleshooting','Problemen oplossen'),
+  chapter('fixes','release',t('Troubleshooting','Problemen oplossen'),
     t('Start at the first step that fails. Expand a symptom to see what to inspect and what to try next.',
       'Begin bij de eerste stap die mislukt. Open een probleem om te zien wat je kunt controleren en hoe je verder komt.'),
     'troubleshooting error problems fout foutmeldingen installatie toetsen help zwart scherm shaderc ontbreekt stuck',
     details(t('No Easy or Advanced tabs','Geen tabbladen Eenvoudig of Uitgebreid'),
-      p(t('Check the Studio version. The two tabs belong to Logic Studio in the local preview. In 1.1.0, use the HUD form or New world to work without code.',
-        'Controleer je Studio-versie. De twee tabbladen horen bij Logic Studio in de lokale preview. Gebruik in 1.1.0 het HUD-formulier of Nieuwe wereld om zonder code te werken.')) + links(['#advanced','HUD'],['#levels',t('New world','Nieuwe wereld')])) +
+      p(t('Choose **Start → No-code mod** in Studio 1.2.0. Open your Logic project. **Easy** and **Advanced** are views inside Logic Studio. The main project picker also has an **Advanced…** button for templates.',
+        'Kies in Studio 1.2.0 **Start → Mod zonder code** en open je Logic-project. **Eenvoudig** en **Uitgebreid** zijn weergaven binnen Logic Studio. In de algemene projectkeuze opent **Uitgebreid…** de lijst met sjablonen.')) + links(['#easy','Logic Studio'],['#advanced','HUD'])) +
     details(t('F5 is grey or the game window has no input','F5 is grijs of het spel reageert niet'),
       p(t('Connect the extracted game folder, check the selected region and close any previous test. Logic Studio needs a matching runtime with Test World and WebAssembly. In an embedded level test, click the image to regain focus.',
         'Koppel de uitgepakte spelmap, controleer je regio en sluit een vorige test af. Logic Studio heeft een passende versie met Testwereld en WebAssembly nodig. Klik bij de ingebouwde leveltest in het beeld om de besturing terug te krijgen.')) + links(['#start',t('Connect data','Gegevens koppelen')],['#play',t('Test controls','Testbediening')])) +
@@ -529,8 +546,8 @@ function handbook(lang) {
       p(t('Open the same installed or portable copy. Check approval, package version, dependencies, supported region and level. Reimport a higher version after a change. If the launcher reports a conflict, isolate the two packages before changing anything else.',
         'Open dezelfde geïnstalleerde of draagbare versie. Controleer goedkeuring, pakketversie, afhankelijkheden, regio en level. Importeer na een wijziging een hogere versie. Bij een conflict test je eerst de twee betrokken pakketten afzonderlijk.')) + links(['#install',t('Check both editions','Controleer beide regio’s')])) +
     details(t('Black screen or no visible shader change','Zwart scherm of geen zichtbaar shaderverschil'),
-      p(t('Close the game. In the launcher disable the new shader and choose Medium. A one-launch trial restores the previous graphics settings automatically. Confirm a clean picture before trying v1 on [94e3b92]. Check the [shader-engine] slot, active style and Vulkan shader compiler. Compare the same camera and level.',
-        'Sluit het spel. Zet de nieuwe shader in de launcher uit en kies Medium. Na één proefstart keren de vorige instellingen automatisch terug. Controleer eerst of je beeld hebt en probeer dan v1 op [94e3b92]. Controleer [shader-engine], de gekozen stijl en de Vulkan-shadercompiler. Vergelijk dezelfde camera en hetzelfde level.')) + links(['#graphics',t('Graphics settings','Grafische instellingen')],['#shaders','Shader Studio'])) +
+      p(t('Close the game. Disable the new shader and select Medium in the launcher. Check the picture before switching back. Verify the [shader-engine] slot, active style, game support for v1 or v2 and the Vulkan shader compiler. Use your saved settings and previous package to restore the original setup.',
+        'Sluit het spel. Schakel de nieuwe shader uit en kies Gemiddeld in de launcher. Controleer het beeld voor je terugschakelt. Controleer [shader-engine], de actieve stijl, ondersteuning voor v1 of v2 en de Vulkan-shadercompiler. Herstel je vorige pakket en de instellingen die je hebt genoteerd.')) + links(['#shader-import',t('Shader installation','Shaderinstallatie')])) +
     note(t('If you still need help','Als het probleem blijft'),t('Record your Studio and game versions, PAL or USA, the renderer, project type, package ID and the first error in the build log. Include the steps that reproduce it and remove private paths or account data.',
       'Noteer de versies van Studio en het spel, PAL of USA, de renderer, het projecttype, de pakket-ID en de eerste fout in het buildlog. Vermeld hoe je de fout herhaalt. Verwijder privégegevens en persoonlijke bestandspaden.')) +
     links(manual,apiLink,[site('lab/guide.html'),t('Shader recovery','Shaderherstel')]));

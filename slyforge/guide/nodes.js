@@ -1,5 +1,5 @@
 'use strict';
-// Local preview vocabulary from LogicGraph.cs and LogicStudioWindow.Palette.cs.
+// Studio 1.2.0 vocabulary from LogicGraph.cs and LogicStudioWindow.Palette.cs.
 const nodeGroups = {
   "Player": {
     "en": "Player",

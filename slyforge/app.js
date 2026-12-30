@@ -175,8 +175,8 @@
         'Logic Studio verbindt Gebied betreden, Bericht tonen en Draaien voor een baken.'),
       test:t('Shader Studio is ready to start the Streets of Venice level with the Bridge and moon camera.',
         'Shader Studio staat klaar om Straten van Venetië te starten met de camera Brug en maan.'),
-      assistant:t('Local demo of the AI assistant with a three-part crate preview and the options Discard and Apply changes.',
-        'Lokale demo van de AI-assistent met een driedelige kist en de keuzes Verwerpen en Alles toepassen.')
+      assistant:t('Local demo of the AI assistant with a wooden crate with 88 editable parts in the preview and the options Discard and Apply changes.',
+        'Lokale demo van de AI-assistent met een houten kist met 88 bewerkbare delen en de keuzes Verwerpen en Alles toepassen.')
     };
     tabs('#dev-tabs',['Logic Studio',t('Live test','Speltest'),t('AI assistant','AI-assistent')],devAt,'#dev-panel',i=>{
       devAt = i;
@@ -203,7 +203,7 @@
       $('#tool-guide').innerHTML='<span class="number">0'+(i+1)+' / 05</span><h3>'+title+'</h3><p>'+a+'</p><p>'+b+'</p><div class="tags">'+tags.map(x=>'<span>'+x+'</span>').join('')+'</div>'+links(label||t(name+' guide','Handleiding · '+name),url,url===urls.venice?'dl':'ext');
     });
     const data = [
-      ['Studio '+version+' · Windows x64',t('Stable release with compiler, Blender 4.5 and test runtime','Stabiele versie met compiler, Blender 4.5 en testruntime'),urls.studio],
+      [t('Previous release','Vorige versie')+' · '+version+' · Windows x64',t('Stable release with compiler, Blender 4.5 and test runtime','Stabiele versie met compiler, Blender 4.5 en testruntime'),urls.studio],
       ['SafeHouse · Sly 3',t('Game launcher and disc extraction','Spel starten en speldata uitpakken'),play],
       ['Portable CLI · Windows x64',t('Build and inspect packages in a terminal','Pakketten bouwen en controleren in de terminal'),urls.windows],
       ['Portable CLI · Linux x64',t('Command line tools for Ubuntu and Steam Deck','Opdrachtregel voor Ubuntu en Steam Deck'),urls.linux]
@@ -252,7 +252,7 @@
   }
   function render() {
     document.documentElement.lang = language;
-    document.title=t('SlyForge Studio 1.2.0 · In development','SlyForge Studio 1.2.0 · In ontwikkeling');
+    document.title='SlyForge Studio 1.2.0 · Logic Studio & Shader Studio';
     $$('[data-language]').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.language===language)));
     $$('[data-nl]').forEach(el=>{el.dataset.en??=el.textContent;el.textContent=t(el.dataset.en,el.dataset.nl);});
     $$('[data-aria-nl]').forEach(el=>{el.dataset.ariaEn??=el.getAttribute('aria-label');el.setAttribute('aria-label',t(el.dataset.ariaEn,el.dataset.ariaNl));});
@@ -271,7 +271,7 @@
         'Bewerk de kade in Shader Studio of download een project.');
     }
     $('#garage-link').href='garage/'+indexFile+'?lang='+language;
-    if(tag)$('[data-asset="studio"] span').textContent='Download Studio '+version+t(' · stable',' · stabiel');
+    if(tag)$('[data-asset="studio"] span').textContent=t('Previous release · ','Vorige versie · ')+version;
     $('[data-size]').textContent=tag?'ZIP '+Math.ceil(bytes/1000000)+' MB':t('Installer in testing','Installer in test');
     if(!tag){
       const link=$('[data-asset="studio"]');
@@ -382,8 +382,8 @@
       ['Tune water and lighting','Water en licht instellen','#tool-tabs-3','fog mist blue hour afterglow'],
       ['Fix a shader or restore a backup','Een shader herstellen of een back-up terugzetten','lab/guide.html?lang='+language+'#rollback','rollback'],
       ['Troubleshoot Studio','Problemen met Studio oplossen',guide+'#fixes','help hulp'],
-      ['Easy mode · 1.2.0 preview','Easy-modus · preview 1.2.0',guide+'#easy','beginner'],
-      ['Node editor · 1.2.0 preview','Node-editor · preview 1.2.0',guide+'#logic','logic logica']
+      ['Easy mode · 1.2.0','Easy-modus · 1.2.0',guide+'#easy','beginner'],
+      ['Node editor · 1.2.0','Node-editor · 1.2.0',guide+'#logic','logic logica']
     ];
   }
   function filterTasks(){

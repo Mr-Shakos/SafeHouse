@@ -252,7 +252,7 @@ async function quayChecks(page) {
 async function hubChecks(page) {
   await page.goto(home+'?lang=nl#shaders');
   await page.waitForSelector('#luna-link');
-  assert.match(await page.locator('.edition-label').innerText(),/1\.2\.0\s*ontwikkelversie/i);
+  assert.match(await page.locator('.edition-label').innerText(),/1\.2\.0\s*Broncode op GitHub/i);
   const editor = new URL(await page.getAttribute('#open-current','href'),page.url());
   assert.equal(editor.pathname,new URL(lab).pathname);
   assert.equal(editor.searchParams.get('lang'),'nl');

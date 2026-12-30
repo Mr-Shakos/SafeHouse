@@ -4,16 +4,16 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#090f19">
-  <meta name="description" content="Explore SlyForge Studio 1.2.0 in development. Open the online shader editor, learn how to build Sly 3 mods or download the stable Windows edition.">
-  <title>SlyForge Studio 1.2.0 · In development</title>
+  <meta name="description" content="Explore SlyForge Studio 1.2.0. Open the online shader editor, learn how to build Sly 3 mods or download the stable Windows edition.">
+  <title>SlyForge Studio 1.2.0 · Logic Studio &amp; Shader Studio</title>
   <link rel="icon" href="media/mark.ico">
   <link rel="stylesheet" href="style.css?v=studio-3">
   <link rel="canonical" href="https://mr-shakos.github.io/SafeHouse/slyforge/">
   <meta property="og:image" content="https://mr-shakos.github.io/SafeHouse/slyforge/media/astra-venice.png">
   <link rel="stylesheet" href="showcase.css?v=7efe07b">
-  <link rel="stylesheet" href="home.css?v=studio120-tour">
-  <script defer src="release.js?v=7efe07b-1"></script>
-  <script defer src="app.js?v=studio120-tour"></script>
+  <link rel="stylesheet" href="home.css?v=studio120-public">
+  <script defer src="release.js?v=studio120-public"></script>
+  <script defer src="app.js?v=studio120-public"></script>
   <script defer src="model.js?v=7efe07b"></script>
   <script defer src="showcase.js?v=7efe07b"></script>
 </head>
@@ -65,7 +65,7 @@
     </div>
     <div class="wrap hero-inner">
       <div class="intro">
-        <p class="eyebrow edition-label"><span class="dot"></span><strong>1.2.0</strong><span data-nl="Ontwikkelversie">Development build</span></p>
+        <p class="eyebrow edition-label"><span class="dot"></span><strong>1.2.0</strong><span data-nl="Broncode op GitHub">Source on GitHub</span></p>
         <h1>SlyForge <em>Studio</em></h1>
         <p class="lead" data-nl="Maak Sly 3-mods met visuele knopen in Studio 1.2.0. Probeer de nieuwe belichting nu al in de online shadereditor.">Build Sly 3 mods with visual nodes in Studio 1.2.0. Try the new lighting tools now in the online shader editor.</p>
         <div class="actions">
@@ -73,7 +73,10 @@
           <a class="button ghost" href="#studio-120"><span data-nl="Nieuw in 1.2.0">What’s new in 1.2.0</span><svg aria-hidden="true"><use href="#arrow"/></svg></a>
         </div>
         <div class="stable-install">
-          <a class="textlink" href="https://github.com/Mr-Shakos/SafeHouse/releases/tag/slyforge-studio-1.1.0" data-asset="studio"><svg aria-hidden="true"><use href="#dl"/></svg><span data-nl="Download Studio 1.1.0 · stabiel">Download Studio 1.1.0 · stable</span></a>
+          <a class="textlink" href="https://github.com/Mr-Shakos/SafeHouse/actions/workflows/slyforge-workbench.yml" data-nl="1.2.0 · Windows-build volgen">1.2.0 · Windows build status</a>
+        </div>
+        <div class="stable-install">
+          <a class="textlink" href="https://github.com/Mr-Shakos/SafeHouse/releases/tag/slyforge-studio-1.1.0" data-asset="studio"><svg aria-hidden="true"><use href="#dl"/></svg><span data-nl="Vorige versie · 1.1.0">Previous release · 1.1.0</span></a>
           <span class="small platform">Windows x64 <b>·</b> <span data-size>ZIP</span></span>
         </div>
         <div class="inline"><a href="#start" data-nl="Installatiehulp">Setup guide</a><span>·</span><a href="#downloads" data-nl="Meer downloads">More downloads</a><span>·</span><a href="https://github.com/Mr-Shakos/SafeHouse/blob/main/downloads/slyforge-sdk/Windows-signatures.md" data-nl="Controle">Verify download</a></div>
@@ -124,7 +127,7 @@
     </ol>
     <aside id="studio-120" aria-labelledby="preview-title">
       <h2 id="preview-title" data-nl="Nieuw in Studio 1.2.0">What’s new in Studio 1.2.0</h2>
-      <p class="release-note"><span data-nl="Deze beelden komen uit de Windows-ontwikkelversie. De stabiele download blijft">These screenshots show the Windows development build. The stable download is still</span> <a href="#start">Studio 1.1.0</a>.</p>
+      <p class="release-note"><span data-nl="De broncode van 1.2.0 staat op GitHub. Het Windows-installatiepakket wordt nog getest.">The 1.2.0 source is on GitHub. The Windows installer is still being tested.</span> <a href="https://github.com/Mr-Shakos/SafeHouse/tree/main/tools/SlyForgeSDK" data-nl="Bekijk de broncode">View source</a></p>
       <div id="dev-tabs" class="tabs" role="tablist" aria-label="Studio 1.2.0 screenshots" data-aria-nl="Schermbeelden van Studio 1.2.0"></div>
       <div id="dev-panel" role="tabpanel" aria-labelledby="preview-title">
         <a id="dev-full" href="media/studio-120/logic-en.png" target="_blank" rel="noopener">
@@ -134,7 +137,7 @@
           <span class="dev-zoom"><span data-nl="Open afbeelding in nieuw tabblad">Open full image in a new tab</span><svg aria-hidden="true"><use href="#ext"/></svg></span>
         </a>
         <div class="dev-copy">
-          <div class="dev-caption"><span id="dev-index">01 / 03</span> Studio 1.2.0 Dev</div>
+          <div class="dev-caption"><span id="dev-index">01 / 03</span> Studio 1.2.0</div>
           <div data-dev-view="logic">
             <h3 data-nl="Laat een baken reageren">Make a beacon respond</h3>
             <p data-nl="Plaats een baken in Easy en verbind drie knopen in Logic Studio. Zodra de speler binnen 375 cm komt, verschijnt er een bericht en draait het baken 45 graden.">Place a beacon in Easy and connect three nodes in Logic Studio. When the player comes within 375 cm, a message appears and the beacon turns 45 degrees.</p>
@@ -147,7 +150,7 @@
           </div>
           <div data-dev-view="assistant" hidden>
             <h3 data-nl="Bekijk het model vóór je het toevoegt">Review the model before adding it</h3>
-            <p data-nl="De lokale demo van de AI-assistent toont een houten kist met twee metalen banden. Bekijk de drie onderdelen in het voorbeeld en kies of je het voorstel toepast of verwerpt.">The AI assistant’s local demo shows a wooden crate with two metal bands. Inspect the three parts in the preview, then decide whether to apply or discard the proposal.</p>
+            <p data-nl="De lokale demo van de AI-assistent toont een houten kist met twee metalen banden. Bekijk de 88 onderdelen in het voorbeeld en kies of je het voorstel toepast of verwerpt.">The AI assistant’s local demo shows a wooden crate with two metal bands. Inspect the 88 parts in the preview, then decide whether to apply or discard the proposal.</p>
           </div>
         </div>
       </div>
@@ -166,14 +169,14 @@
       <div class="shader-start">
         <h3 data-nl="Na de import van een shadermod">After importing a shader mod</h3>
         <p data-nl="Open in SafeHouse Sly 3 → Mods. Importeer het .sly3mod-bestand, controleer de rechten en activeer de mod als je akkoord gaat.">Open Sly 3 → Mods in SafeHouse. Import the .sly3mod file, review permissions and enable the mod if you agree.</p>
-        <p><strong data-nl="1.2.0 · ontwikkelversie">1.2.0 · development build</strong> <span data-nl="In de bijbehorende launcher opent Shaders automatisch. Kies de stijl, sla op en start het spel.">The matching launcher opens Shaders automatically. Select the look, save and start the game.</span></p>
-        <p><strong data-nl="1.1.0 · stabiel">1.1.0 · stable</strong> <span data-nl="Gebruik een v1-shader. Open Shaders zelf via Mods, kies Studio Look en sla op. Start daarna het spel.">Use a v1 shader. Open Shaders from Mods, select Studio Look and save. Then start the game.</span></p>
+        <p><strong data-nl="Studio 1.2.0">Studio 1.2.0</strong> <span data-nl="In de bijbehorende launcher opent Shaders automatisch. Kies de stijl, sla op en start het spel.">The matching launcher opens Shaders automatically. Select the look, save and start the game.</span></p>
+        <p><strong data-nl="Vorige versie · 1.1.0">Previous release · 1.1.0</strong> <span data-nl="Gebruik een v1-shader. Open Shaders zelf via Mods, kies Studio Look en sla op. Start daarna het spel.">Use a v1 shader. Open Shaders from Mods, select Studio Look and save. Then start the game.</span></p>
         <div class="inline"><a data-site-link href="lab/guide.html#install" data-nl="Luna Notte installeren">Install Luna Notte</a><a data-site-link href="lab/guide.html#rollback" data-nl="Vorige shader herstellen">Restore a previous shader</a></div>
       </div>
     </aside>
   </section>
   <section class="wrap block" id="start">
-    <div class="section-title"><h2 data-nl="Stabiele versie installeren">Install the stable release</h2><div class="tabs" id="start-tabs" role="tablist" aria-label="Quick guide" data-aria-nl="Snel aan de slag"></div></div>
+    <div class="section-title"><h2 data-nl="Studio installeren">Install Studio</h2><div class="tabs" id="start-tabs" role="tablist" aria-label="Quick guide" data-aria-nl="Snel aan de slag"></div></div>
     <div class="guide-grid">
       <div id="steps" role="tabpanel"></div>
       <div class="gallery">
@@ -279,8 +282,8 @@
           <a class="textlink" id="use-frame" href="lab/?preset=luna-notte&amp;strength=65#local" data-site-link><span data-nl="Gebruik spelopname">Use game capture</span><svg aria-hidden="true"><use href="#arrow"/></svg></a>
           <a class="textlink" id="luna-link" href="lab/?preset=luna-notte&amp;strength=65" data-site-link><span data-nl="Bewerk Luna Notte">Edit Luna Notte</span><svg aria-hidden="true"><use href="#arrow"/></svg></a>
         </div>
-        <p class="small" data-nl="Studio 1.2.0 in ontwikkeling ondersteunt v2 met een geschikte SafeHouse-versie. Gebruik v1 bij de stabiele Studio 1.1.0.">Studio 1.2.0 in development supports v2 with a compatible SafeHouse build. Use v1 with the stable Studio 1.1.0 release.</p>
-        <p class="small" data-nl="In de Windows-ontwikkelversie van Studio kies je Voorbeeld → Spelopname opslaan… voor een PNG. Kies in de v2-inspector F5-opname bewaren… en druk in Studio op F5 voor een .sfcapture. Je opname blijft lokaal.">In the Windows development build of Studio, choose Preview → Save game frame… for a PNG. For a .sfcapture, choose Save F5 capture… in the v2 inspector and press F5 in Studio. Your capture stays local.</p>
+        <p class="small" data-nl="Studio 1.2.0 ondersteunt v2 met een geschikte SafeHouse-versie. Gebruik v1 bij de stabiele Studio 1.1.0.">Studio 1.2.0 supports v2 with a compatible SafeHouse build. Use v1 with the stable Studio 1.1.0 release.</p>
+        <p class="small" data-nl="In Studio 1.2.0 voor Windows kies je Voorbeeld → Spelopname opslaan… voor een PNG. Kies in de v2-inspector F5-opname bewaren… en druk in Studio op F5 voor een .sfcapture. Je opname blijft lokaal.">In Studio 1.2.0 for Windows, choose Preview → Save game frame… for a PNG. For a .sfcapture, choose Save F5 capture… in the v2 inspector and press F5 in Studio. Your capture stays local.</p>
         <div class="inline frame-links">
           <a data-site-link href="./guide/#shaders" data-nl="Shaderhandleiding">Shader guide</a>
           <a data-site-link href="lab/?preset=balanced&amp;sample=studio-v2" data-nl="Bewerk Studio Look v2">Edit Studio Look v2</a>
@@ -303,7 +306,7 @@
         <a class="textlink" data-site-link href="lab/guide.html#laguna" data-nl="Werken met eigen bestanden">Use your own files</a>
       </div>
       <div>
-        <h4 data-nl="v2 · Ontwikkelversie">v2 · Development build</h4>
+        <h4 data-nl="v2 · Studio 1.2.0">v2 · Studio 1.2.0</h4>
         <p class="small" data-nl="Vereist Studio en SafeHouse met ondersteuning voor v2-afbeeldingen.">Requires Studio and SafeHouse with v2 image support.</p>
         <div class="luna-downloads">
           <a href="lab/Laguna.sly3mod" download><svg aria-hidden="true"><use href="#dl"/></svg>Mod <code>.sly3mod</code></a>
@@ -328,7 +331,7 @@
       </div>
       <div>
         <h4 data-nl="v2 · Lampen en meerlagige gloed">v2 · Lights and multiscale glow</h4>
-        <p class="small" data-nl="De kadeproef gebruikt alleen kleur en gloed. Voor de volledige mod met lampen heb je een geschikte v2-ontwikkelversie nodig.">The quay test uses colour and glow. The full mod with lights requires a compatible v2 development build.</p>
+        <p class="small" data-nl="De kadeproef gebruikt alleen kleur en gloed. Voor de volledige mod met lampen heb je een spelversie met v2 nodig.">The quay test uses colour and glow. The full mod with lights requires a game build with v2 support.</p>
         <a id="open-sample" class="textlink" data-site-link href="lab/?preset=luna-notte&amp;strength=65&amp;sample=quay-v2"><span data-nl="Bewerk de v2-proef op 65%">Edit the v2 test at 65%</span><svg aria-hidden="true"><use href="#arrow"/></svg></a>
         <div class="luna-downloads">
           <a href="lab/Luna%20Notte%20v2.slyn" download><svg aria-hidden="true"><use href="#dl"/></svg>Project <code>.slyn</code></a>

@@ -16,12 +16,24 @@
     ['play','Test and share','Testen en delen'], ['graphics','Rendering and help','Beeld en hulp']
   ];
 
+  const subtopics = new Map([
+    ['canal','levels'], ['triggers','nodes'], ['shader-live','shaders'], ['shader-import','shaders']
+  ]);
+  const indexFile = location.protocol === 'file:' ? 'index.html' : '';
+  const routeTo = (folder, suffix = '') => '../' + folder + indexFile + '?lang=' + lang + suffix;
+  function keepTopic(url) {
+    const fragment = url.hash.slice(1);
+    if (subtopics.get(fragment) !== selected && !(selected === 'nodes' && fragment.startsWith('nodes/')))
+      url.hash = selected;
+  }
+
   function setup() {
     document.documentElement.lang = lang;
     $('.handbook').textContent = t('Handbook','Handleiding');
     $('#skip').textContent = t('Skip to chapter','Naar hoofdstuk');
-    $('#home').href = '../?lang=' + lang + '#start';
-    for (const id of ['sdk','lab']) $('#' + id).href = '../' + id + '/?lang=' + lang;
+    $('#home').href = routeTo('', '#studio-120');
+    $('#sdk').href = routeTo('sdk/');
+    $('#lab').href = routeTo('lab/', '&preset=balanced&sample=studio-v2');
     document.querySelectorAll('[data-lang]').forEach(button => button.setAttribute('aria-pressed',String(button.dataset.lang === lang)));
     query.placeholder = t('Search the handbook','Zoek in de gids');
     query.setAttribute('aria-label',query.placeholder);
@@ -58,15 +70,19 @@
       if (!words.length && group) links += '<h2>' + t(group[1],group[2]) + '</h2>';
       const canal = chapter.id==='levels' && /blue[ -]?(hour|harbou?r)|afterglow|venice canal|venice-blue-hour/i.test(query.value);
       const triggers = chapter.id==='nodes' && /alarm|intellisense|ctrl\+spa|f7|eigen trigger|custom trigger|send trigger|trigger versturen/i.test(query.value);
-      const route = canal ? 'canal' : triggers ? 'triggers' : chapter.id;
-      const title = canal ? 'Venice Canal' : triggers ? t('Alarm and IntelliSense','Alarm en IntelliSense') : chapter.title;
+      const install = chapter.id==='shaders' && /import|shader-engine|shader.*(install|activer)/i.test(query.value);
+      const live = chapter.id==='shaders' && /live|auto apply|automatisch toepassen|start game|spel starten|fixed camera|vaste camera/i.test(query.value);
+      const route = canal ? 'canal' : triggers ? 'triggers' : install ? 'shader-import' : live ? 'shader-live' : chapter.id;
+      const title = canal ? 'Venice Canal' : triggers ? t('Alarm and IntelliSense','Alarm en IntelliSense') :
+        install ? t('Install a shader','Een shader installeren') : live ? t('Live shader test','Shaders live testen') : chapter.title;
       links += '<a href="#'+route+'"'+(chapter.id===selected?' aria-current="page"':'')+'><span>'+number(i)+'</span>'+title+'</a>';
       count++;
     }
     const label = count ? count + ' ' + (count===1 ? t('chapter','hoofdstuk') : t('chapters','hoofdstukken')) : t('No results','Niets gevonden');
     list.innerHTML = (words.length ? '<h2 role="status">'+label+'</h2>' : '') + links +
       (!count ? '<p>'+ t('Try “F5”, “GLB” or “PAL”.','Probeer “F5”, “GLB” of “PAL”.')+'</p>' : '') +
-      '<div class="more"><a href="../sdk/?lang='+lang+'#api">SDK · API ↗</a><a href="../lab/?lang='+lang+'">Shader Studio ↗</a></div>';
+      '<div class="more"><a href="'+routeTo('sdk/', '#api')+'">SDK · API ↗</a><a href="'+$('#lab').href+'">Shader Studio ↗</a>' +
+      '<a href="../#download">'+t('Studio 1.2.0 · Downloads','Studio 1.2.0 · Downloads')+' ↗</a></div>';
     const current = list.querySelector('[aria-current]');
     if (words.length) list.scrollTop = 0;
     else if (!mobile.matches && current) {
@@ -77,14 +93,14 @@
 
   function page(focus = true) {
     const [id,kind] = location.hash.slice(1).split('/');
-    const section = id==='canal' ? 'levels' : id==='triggers' ? 'nodes' : null;
+    const section = subtopics.get(id);
     index = Math.max(0,chapters.findIndex(c => c.id===(section||id)));
     const chapter = chapters[index];
     selected = chapter.id;
     query.value = '';
     expand(false);
     navigation();
-    document.title = chapter.title + ' · SlyForge Studio';
+    document.title = chapter.title + ' · SlyForge Studio 1.2.0';
     const sibling = (i, label) => '<a href="#'+chapters[i].id+'"><small>'+label+'</small>'+chapters[i].title+'</a>';
     main.innerHTML =
       '<div class="meta"><span>'+number(index)+' / '+chapters.length+'</span><span class="tag '+chapter.version+'">'+chapter.label+'</span>'+
@@ -105,7 +121,7 @@
   async function copyLink() {
     const url = new URL(location.href);
     url.searchParams.set('lang',lang);
-    if (selected !== 'nodes' && url.hash!=='#canal') url.hash = selected;
+    keepTopic(url);
     try {
       await navigator.clipboard.writeText(url.href);
       $('#feedback').textContent = t('Chapter link copied','Hoofdstuklink gekopieerd');
@@ -286,7 +302,7 @@
     write('sf-language',lang);
     const url=new URL(location.href);
     url.searchParams.set('lang',lang);
-    if (selected !== 'nodes' && url.hash!=='#canal') url.hash=selected;
+    keepTopic(url);
     history.replaceState(null,'',url);
     setup(); page();
   });

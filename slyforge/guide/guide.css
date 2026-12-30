@@ -41,17 +41,17 @@ aside{position:sticky;display:flex;flex-direction:column;top:var(--head);height:
 #topics a[aria-current] span{color:inherit}
 #topics p{margin:9px}
 .more{margin-top:16px;border-top:1px solid var(--stroke);padding-top:12px;color:var(--mint)}
+.more a{overflow-wrap:anywhere}
 main{padding:clamp(24px,4.2vw,55px) 0 72px;max-width:780px;width:100%;min-width:0;overflow-wrap:anywhere;outline:none}
 .meta{gap:14px;flex-wrap:wrap;font:500 .825rem var(--mono);color:var(--note);margin-bottom:20px}
 .copy{margin-left:auto;gap:7px;font:500 .88rem/1.5 "Segoe UI",system-ui,sans-serif;padding:4px 0}
 .tag{color:var(--mint);background:#122c33;padding:5px 9px;border-radius:5px}
-.tag.preview{color:var(--amber);background:#332a1c}
 .tag.game{color:#bacaff;background:#172945}
 h1,h2,strong,summary{color:var(--white)}
 h1{font-size:clamp(2rem,4vw,3rem);line-height:1.1;letter-spacing:-.04em;text-wrap:balance}
 .lead{font-size:clamp(1.05rem,2vw,1.22rem);line-height:1.57;margin:17px 0 30px;color:#b9c9df;text-wrap:pretty}
 h2{font-size:1.34rem;letter-spacing:-.022em;line-height:1.32;margin:36px 0 14px}
-#canal,#triggers{scroll-margin-top:20px}
+main section[id]{scroll-margin-top:20px}
 p,li{max-width:76ch;text-wrap:pretty}
 p+p{margin-top:14px}
 strong{font-weight:630}
@@ -150,7 +150,7 @@ legend{font-weight:650;padding:0 5px;color:var(--white)}
   #topics:not(.open){display:none}
   #topics{max-height:calc(100dvh - var(--head) - 74px)}
   #topics a{min-height:41px;padding:10px 12px;font-size:1rem}
-  #canal,#triggers{scroll-margin-top:78px}
+  main section[id]{scroll-margin-top:78px}
   main{margin:0 auto}
 }
 @media(max-width:650px){
