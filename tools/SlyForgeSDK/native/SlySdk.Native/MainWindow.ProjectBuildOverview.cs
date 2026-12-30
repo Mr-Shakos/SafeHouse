@@ -36,7 +36,12 @@ public partial class MainWindow
                 var assets = GuestLibrary.ReadAssets(doc);
                 if (assets.Length > 0) payloadLabel += "\n" + GuestAssetSummary(assets);
                 var levelFiles = archive.Entries.Keys.Where(GuestLevelObjectPath).ToArray();
-                if (GuestLevelParts.MissingLevels(archive) is { Length: > 0 } missing)
+                var budget = GuestLevelBudget.Read(archive);
+                if (budget.Count > 0) payloadLabel += "\n" + LevelBudgetSummary(budget);
+                if (!budget.Fits)
+                    return new(".sly3mod · wasm32 · " + T("Controleer limieten", "Check limits"), payloadLabel, null,
+                        LevelBudgetAdvice(budget), true);
+                if (budget.MissingEditions && GuestLevelParts.MissingLevels(archive) is { Length: > 0 } missing)
                     return new(".sly3mod · wasm32 · " + T("Onvolledig", "Incomplete"), payloadLabel, null,
                         GuestMissingLevelMessage(missing), true);
                 var openEdit = nativeWorldSession is { Ready: true, RuntimeDirty: true } pending && archive == project ? pending : null;

@@ -146,11 +146,13 @@ internal sealed partial class StudioAssistant
         {
             if(name=="list_editors") return JsonSerializer.SerializeToElement(new {mode=Target.ToString(),
                 instructions=ControlsStudio?MainWindow.StudioGuide:host.AssistantContext(Target).Instructions});
-            if(name is "list_controls" or "get_logic" or "get_rig" or "propose_steps")
+            if(name is "list_controls" or "get_logic" or "get_rig" or "get_level_budget" or "propose_steps")
             {
                 if(!ControlsStudio) throw new StudioMcpToolException("The creator needs to select Control Studio before connecting.");
                 if(shared?.Controls==null) throw new StudioMcpToolException("First call get_context for a new view.");
                 shared.CheckCurrent();
+                if(name=="get_level_budget") return JsonSerializer.SerializeToElement(host.AssistantLevelBudget()
+                    ?? throw new StudioMcpToolException("Open a C++ project in the main window and call get_context again."));
                 if(name=="get_rig") return JsonSerializer.SerializeToElement(new {
                     rig=StudioRigTools.Context(host.AssistantScope),schema=StudioRigTools.Instructions});
                 if(name=="list_controls") return JsonSerializer.SerializeToElement(

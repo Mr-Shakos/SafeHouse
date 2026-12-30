@@ -43,8 +43,13 @@ public partial class RigWorkshop
             AutoCommit();
             var channels = doc.Animation.Clips[index].Channels;
             var preferred = channels.FirstOrDefault(c => c.Node == node && c.Path == kind)
-                ?? channels.FirstOrDefault(c => c.Node == node)
-                ?? channels.FirstOrDefault(c => doc.Bones.Any(b => b.Id == c.Node));
+                ?? channels.FirstOrDefault(c => c.Node == node);
+            if (preferred == null && levelSource?.Bound == true && channels.Length > 0)
+            {
+                var visible = doc.Animation.FirstSkinChannel(doc.Animation.Clips[index]);
+                if (doc.Bones.Any(b => b.Id == visible.Node)) preferred = visible;
+            }
+            preferred ??= channels.FirstOrDefault(c => doc.Bones.Any(b => b.Id == c.Node));
             Refresh(Current with { Clip = index, Time = 0, Node = preferred?.Node ?? node, Kind = preferred?.Path ?? kind },doc);
         });
     }

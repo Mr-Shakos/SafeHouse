@@ -25,6 +25,13 @@ public partial class MainWindow
         all logic.* edits in the same list. Do not send studio.open when LogicStudioWindow is already open.
         In empty Blender Studio use blender.create with parts: 1..24 {shape:box|cylinder|wedge|plane,
         position:[x,y,z],size:[x,y,z],rotation?:[x,y,z] degrees,color:"#RRGGBB"}. No replacement of loaded files.
+        For C++ projects levelBudget covers saved level files only. Save pending edits and refresh before
+        reporting limits. Re-save truncated files in the map editor. If a single Objects.bin or Groups.bin
+        exceeds its limit check the original group and reduce new placements. For total size or part count
+        split levels across packages, keeping their editions together. Never discard changes to fit.
+        To review a move into a missing edition use a single action {"op":"level.reviewTransfer",
+        "world":"v_ext","from":"PAL","to":"USA"} with the exact fields listed in levelBudget.reviewableTransfers.
+        This opens the creator's confirmation. Wait for a fresh context to verify the result.
         MainWindow routes:
         """ + "\n" + StudioRoutes + "\n" + """
         For controls in the CURRENT window use ui.press + id for press, ui.set + id + value for toggle (boolean),
@@ -160,7 +167,7 @@ public partial class MainWindow
         string page=current;
         string revision=Guid.NewGuid().ToString("N");
         string context=JsonSerializer.Serialize(new {
-            revision, language=T("nl","en"), kind="studio", page, routes, ui=controls.List(limit:160),
+            revision, language=T("nl","en"), kind="studio", page, routes, levelBudget=AssistantLevelBudget(), ui=controls.List(limit:160),
             logic=logic.Length is >0 and <30000 ? JsonSerializer.Deserialize<JsonElement>(logic) : (JsonElement?)null,
             rig=rig.Length is >0 and <30000 ? JsonSerializer.Deserialize<JsonElement>(rig) : (JsonElement?)null,
             logicTooLarge=logic.Length>=30000, emptyBlender=view is BlenderStudioWindow {AssistantEmpty:true}
@@ -233,6 +240,21 @@ public partial class MainWindow
                     opening=editor;
                     Append(op,T("Openen","Open")+" · "+(editor=="logic-studio" ? "Logic Studio" : editor),()=> (null,()=>{
                         Check(); destination=null; InvokeStudioRoute(editor);
+                    }));
+                }
+                else if (op=="level.reviewTransfer")
+                {
+                    if (actions.Length != 1 || view != this || startProject == null) throw AiInvalid();
+                    AiProperties(step,"op","world","from","to");
+                    var review = AssistantMoveReviews(GuestLevelBudget.Read(startProject)).SingleOrDefault(x =>
+                        x.Level.Code == step.GetProperty("world").GetString() &&
+                        EditionLabel(x.Source) == step.GetProperty("from").GetString() &&
+                        EditionLabel(x.Target) == step.GetProperty("to").GetString()) ?? throw AiInvalid();
+                    var direction = $"{review.Level.Code} · {EditionLabel(review.Source)} → {EditionLabel(review.Target)}";
+                    Append(op,T("Overdracht controleren","Review move")+" · "+direction,()=> (null,()=>{
+                        Check();
+                        if (!AssistantMoveReviews(GuestLevelBudget.Read(startProject)).Contains(review)) throw AiStale();
+                        _ = EditGuestEdition(review.Source,review.Level,review.Target,true);
                     }));
                 }
                 else if (op=="blender.create")

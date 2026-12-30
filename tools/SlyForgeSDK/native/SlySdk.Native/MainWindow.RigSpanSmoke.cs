@@ -239,6 +239,50 @@ public partial class MainWindow
                 File.WriteAllText(Path.Combine(output,"range.txt"),
                     $"{region} {world} {number} {center} · {editor.ModelLabel} · {package.Id} · {package.Regions}");
             });
+            if (world == "v_ext" && number == 8212)
+            {
+                // Reopen the editable project through the same command as File > Open.
+                // Keep both original files immutable. A runtime package only carries additive changes.
+                var projectFile = Path.Combine(output,"range.slyn");
+                var originalFile = Path.Combine(output,"range.sly3mod");
+                var copyFile = Path.Combine(output,"range-reopened.sly3mod");
+                var originalBytes = File.ReadAllBytes(originalFile);
+                var disk = ProjectDisk.Open(projectFile);
+                var saved = MotionProject.Read(disk);
+                var edited = saved.Clips.Single();
+                var lane = edited.Tracks.Single();
+                CheckRigSource(edited.Aseg == number && edited.Offset == saved.ActiveOffset &&
+                    saved.Joint == saved.Source.First+73 && lane.Joint == 73 &&
+                    saved.Path == PathKind.Translation && lane.Path == saved.Path &&
+                    Math.Abs(saved.Time-center/60f)<1e-5, "project slot, selected channel and cursor");
+                await DriveReopenedMotion(() => Open(projectFile),async (window,dialog) =>
+                {
+                    var editor = window ?? throw new InvalidOperationException(dialog?.Message.Text);
+                    var doc = new RigWorkshopDocument(editor.Data);
+                    var restored = doc.Animation.Clips[editor.ActiveClip];
+                    CheckRigSource(!editor.UnsavedMotionProject && editor.ActiveNode == saved.Joint &&
+                        editor.Kind.SelectedIndex == (int)saved.Path && editor.Timeline.Seconds == saved.Time &&
+                        editor.Snap.IsChecked == saved.Snap && editor.AutoKey.IsChecked == saved.AutoKey &&
+                        editor.Timeline.Fps == saved.Fps && MotionProject.Revision(restored) == edited.RevisionHash,
+                        "restored active clip, all keys, selection, cursor and editing settings");
+                    var package = await editor.BuildMotionPackage(CancellationToken.None);
+                    CheckRigSource(package.Aseg == number && package.TrackCount == 1 && !File.Exists(copyFile),
+                        "expected a single new re-export");
+                    package.Save(copyFile);
+                    using var original = System.IO.Compression.ZipFile.OpenRead(originalFile);
+                    using var copy = System.IO.Compression.ZipFile.OpenRead(copyFile);
+                    using var first = original.GetEntry(package.Entry)?.Open() ?? throw MotionProject.Invalid();
+                    using var second = copy.GetEntry(package.Entry)?.Open() ?? throw MotionProject.Invalid();
+                    CheckRigSource(original.Entries.Count == 2 && copy.Entries.Count == 2 &&
+                        System.Security.Cryptography.SHA256.HashData(first)
+                            .SequenceEqual(System.Security.Cryptography.SHA256.HashData(second)) &&
+                        !editor.UnsavedMotionProject,"reopened overlay payload or saved state changed");
+                });
+                CheckRigSource(ProjectDisk.Matches(projectFile,disk.Revision,false) &&
+                    File.ReadAllBytes(originalFile).SequenceEqual(originalBytes),"reopen changed the source files");
+                File.WriteAllText(Path.Combine(output,"range-reopened.txt"),
+                    $"{region} {world} {number} {center} · joint 73 · identical motion payload · original files preserved");
+            }
         }
         finally {activeInstallation=old;characterCacheRoot=previous;}
     }

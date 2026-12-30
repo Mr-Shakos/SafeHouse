@@ -64,6 +64,46 @@ public partial class MainWindow
             Test(ReferenceEquals(animated.FirstSkinChannel(mix with { Channels=[helper] }),helper),
                 "helper-only clips remain accessible");
         }
+        {
+            // Include the helper in the joint palette, with a real track but no vertex weights.
+            // Equal rotation key counts used to make the helper win a direct catalogue open.
+            var fixture = GltfMaterialEdit.ReadDocument(model,out var length);
+            fixture["nodes"]!.AsArray().Add(new JsonObject { ["name"] = "Helper" });
+            fixture["nodes"]![1]!["children"]!.AsArray().Add(5);
+            fixture["skins"]![0]!["joints"]!.AsArray().Add(5);
+            fixture["skins"]![0]!.AsObject().Remove("inverseBindMatrices");
+            var animations = fixture["animations"]!.AsArray();
+            var other = animations[0]!.DeepClone();
+            other["name"] = "Other";
+            var tracks = other["channels"]!.AsArray();
+            tracks.RemoveAt(0);
+            tracks.RemoveAt(0);
+            animations.Add(other);
+            var first = animations[0]!["channels"]!.AsArray();
+            first.RemoveAt(2);
+            first.RemoveAt(1);
+            var helper = first[0]!.DeepClone();
+            helper["target"]!["node"] = 5;
+            first.Insert(0,helper);
+            var bytes = GltfMaterialEdit.WriteDocument(model,length,fixture);
+            var catalog = new RigWorkshop.LevelSource(["Orbit","Other"],2,-1,true,
+                (_,_) => throw new InvalidOperationException("Unexpected external decode"));
+            foreach (var explicitJoint in new[] { -1,5 })
+            {
+                var view = new RigWorkshop(bytes,"Test",false,true,CreateSurfaceBrush,0,explicitJoint,levels:catalog);
+                try
+                {
+                    Test(view.ActiveNode == (explicitJoint < 0 ? 2 : 5),
+                        "direct level selection prefers real weights and keeps an explicit helper selection");
+                    view.Clips.SelectedIndex = 1;
+                    Test(view.ActiveNode == 4,"second clip with a different joint");
+                    view.Clips.SelectedIndex = 0;
+                    Test(view.ActiveNode == 2 && view.Data.SequenceEqual(bytes),
+                        "switching back selects the weighted channel and preserves all input bytes");
+                }
+                finally { view.CloseTest(); }
+            }
+        }
         var source = rig.NewMotion("Wave · 201",2,4,RigWorkshopDocument.Preset.Spin,1);
         var requested = new List<int>();
         var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

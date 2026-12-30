@@ -217,6 +217,24 @@ public partial class MainWindow
             modified=false;
             // Opening a standalone guest .slyn asks the user to select a parent.
             // Publish a complete, uniquely identified checkout per language first.
+            var capacity = fixture.Snapshot();
+            const string samplePal = GuestLevelParts.Root + "Europe/003/files/Worlds/v_ext/World/";
+            const string sampleUsa = GuestLevelParts.Root + "USA/003/files/Worlds/v_ext/World/";
+            capacity.Entries.Add(samplePal + "329 v_ext/Objects.bin", [0,0]);
+            capacity.Entries.Add(sampleUsa + "328 v_ext/Objects.bin", [0,0]);
+            capacity.Entries.Add(samplePal + "Groups.bin", new byte[GuestLevelParts.TableBytes]);
+            var measured = GuestLevelBudget.Read(capacity);
+            Check(measured is { Count:3, Pal:2, Usa:1, Fits:true, MissingEditions:false }
+                && measured.Bytes == 4 + GuestLevelParts.TableBytes, "saved edition budgets");
+            Check(!JsonSerializer.Serialize(measured.Report(true)).Contains("v_ext"), "level budget omits saved file names");
+            capacity.Entries[samplePal+"Groups.bin"] = new byte[GuestLevelParts.TableBytes + 1];
+            Check(!GuestLevelBudget.Read(capacity).Fits, "oversized group table");
+            capacity.Entries.Add(samplePal.Replace("v_ext","v_canal")+"333 v_canal/Objects.bin", []);
+            Check(GuestLevelBudget.Read(capacity) is { Truncated:true, MissingEditions:true }, "incomplete level preflight");
+            Check((measured with { LargestObject=GuestLevelParts.MaxBytes, Bytes=GuestLevelParts.MaxTotalBytes, Pal=15 }).Fits
+                && !(measured with { LargestObject=GuestLevelParts.MaxBytes+1 }).Fits
+                && !(measured with { Bytes=GuestLevelParts.MaxTotalBytes+1L }).Fits
+                && !(measured with { Pal=16 }).Fits, "level file, count and total boundaries");
             Step("create shader checkout");
             var shaderRoot = Path.Combine(output, id + "shader");
             var shaderFile = GuestWorkspace.CreateRecovered(fixture, Path.Combine(shaderRoot, id + "shader.slyn"));
@@ -226,6 +244,47 @@ public partial class MainWindow
             Check(projectPath == shaderFile && guestWorkspace?.Root == shaderRoot &&
                 Guid.TryParse(project?.Manifest["projectGuid"]?.ToString(), out var copyId)
                 && guids.Add(copyId.ToString("D")), "independent shader checkout");
+            // Exercise the real Control Studio proposal and stale-selection guard without
+            // opening a dialog or reading a game installation in the offline test.
+            var live = project ?? throw new InvalidDataException();
+            var known = installedGames;
+            var active = activeInstallation;
+            var reviewProject = live.Snapshot();
+            try
+            {
+                reviewProject.Manifest["regions"] = new System.Text.Json.Nodes.JsonArray("Europe","USA");
+                reviewProject.Entries.Add(samplePal+"329 v_ext/Objects.bin",[0,0]);
+                reviewProject.Entries.Add(GuestLevelParts.Root+"Europe/003/mod.json",[123,125]);
+                var transferLevel = new SafeHouseInstallations.World(3,"v_ext");
+                var eu = new SafeHouseInstallations.Installation("","", "Europe",null,[transferLevel]);
+                var us = new SafeHouseInstallations.Installation("","", "USA",null,[transferLevel]);
+                installedGames = [eu,us];
+                activeInstallation = eu;
+                project = reviewProject;
+                var transferReview = StudioContext();
+                using var details = JsonDocument.Parse(transferReview.Context);
+                var offered = details.RootElement.GetProperty("levelBudget").GetProperty("reviewableTransfers");
+                Check(offered.GetArrayLength()==1 && offered[0].GetProperty("to").GetString()=="USA",
+                    "level review offers only a missing region");
+                const string askMove = "[{\"op\":\"level.reviewTransfer\",\"world\":\"v_ext\",\"from\":\"PAL\",\"to\":\"USA\"}]";
+                var transferMove = transferReview.Preview(Ask(transferReview,askMove));
+                Check(transferMove.Steps.Count==1 && transferMove.Walk!=null,"review opens via one visible step");
+                Refused(()=>transferReview.Preview(Ask(transferReview,askMove.Replace("v_ext","m_ext"))));
+                Refused(()=>transferReview.Preview(Ask(transferReview,askMove.Replace("USA","PAL"))));
+                Refused(()=>transferReview.Preview(Ask(transferReview,askMove.Replace("}]",",\"force\":true}]"))));
+                transferMove.Walk!.Start();
+                installedGames = [eu];
+                Refused(transferMove.Walk.Prepare(0).Run);
+                installedGames = [eu,us];
+                reviewProject.Entries.Add(sampleUsa+"328 v_ext/Objects.bin",[0,0]);
+                Check(!AssistantMoveReviews(GuestLevelBudget.Read(reviewProject)).Any(),"occupied region stays unavailable");
+            }
+            finally
+            {
+                project = live;
+                installedGames = known;
+                activeInstallation = active;
+            }
             Step("open shader fragment");
             OpenText(GuestShaders.Fragment);
             await Pump();

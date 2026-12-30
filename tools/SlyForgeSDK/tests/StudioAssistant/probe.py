@@ -14,7 +14,7 @@ LEGACY = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 VERSION = "2026-07-28"
 MOCK = "Offline-Client\n\u202eunknown"
 DEAD = "2147483647-" + "0" * 32
-NAMES = ["get_context", "plan_changes", "proposal_status", "search_sdk", "read_sdk", "list_editors", "list_controls", "get_logic", "get_rig", "validate_plan", "propose_steps", "get_activity"]
+NAMES = ["get_context", "plan_changes", "proposal_status", "search_sdk", "read_sdk", "list_editors", "list_controls", "get_logic", "get_level_budget", "get_rig", "validate_plan", "propose_steps", "get_activity"]
 
 
 def meta(version=VERSION):
@@ -147,7 +147,7 @@ def stdio(exe):
             ("search_sdk", {"query": "x", "limit": 99}), ("read_sdk", {"id": "test", "offset": -1}),
             ("list_controls", {"query": "y" * 122}), ("get_activity", {"id":"../../file"}),
             ("propose_steps", {"revision": "x", "summary": "x", "steps": ["exit"]}),
-            ("get_rig", {"id": 1}), ("validate_plan", {"plan": {}}), ("validate_plan", {"plan":{"x":1}, "apply":True}),
+            ("get_level_budget", {"id": 1}), ("get_rig", {"id": 1}), ("validate_plan", {"plan": {}}), ("validate_plan", {"plan":{"x":1}, "apply":True}),
             ("get_context", {"path": "x"}), ("plan_changes", {}), ("plan_changes", {"plan": {}}),
             ("plan_changes", {"plan": {"a": 1}, "apply": True}),
             ("proposal_status", {"id": "../unknown"}), ("proposal_status", {"id": "a" * 97}),

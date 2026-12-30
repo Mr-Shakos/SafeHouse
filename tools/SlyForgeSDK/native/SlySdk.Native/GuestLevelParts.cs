@@ -17,7 +17,7 @@ internal static class GuestLevelParts
     // the host's objectFileLimit for both edits and new shared placements.
     private const int MaxMiB = 64;
     internal const int MaxBytes = MaxMiB * 1024 * 1024;
-    private const int TableBytes = 256 * 1024;
+    internal const int TableBytes = 256 * 1024;
     internal const int MaxTotalMiB = 256;
     internal const int MaxTotalBytes = MaxTotalMiB * 1024 * 1024;
     internal const string Root = "editor/native-worlds/";

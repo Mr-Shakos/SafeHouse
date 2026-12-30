@@ -129,7 +129,7 @@ public partial class RigWorkshop : Window
             Stop();
             if (!discard && DialogResult != true && Changed && !ConfirmDiscard()) e.Cancel = true;
         };
-        LoadModel(data,label,replace,initialClip,initialNode);
+        LoadModel(data,label,replace,initialClip,initialNode,levels?.Bound == true);
         InitMotionExport();
         InitMotionProject();
         if (bound)
@@ -242,7 +242,8 @@ public partial class RigWorkshop : Window
         Status.Foreground = (Brush)FindResource(error ? "Failure" : "Muted");
     }
 
-    private void LoadModel(byte[] bytes, string label, bool replace, int index = -1, int joint = -1)
+    private void LoadModel(byte[] bytes, string label, bool replace, int index = -1, int joint = -1,
+        bool boundLevel = false)
     {
         var next = new RigWorkshopDocument(bytes);
         if ((uint)index >= next.Animation.Clips.Length || next.Animation.Clips[index].Error != null)
@@ -251,7 +252,11 @@ public partial class RigWorkshop : Window
         if (!next.Bones.Any(b => b.Id == joint))
         {
             var nodes = next.Bones.ToDictionary(b => b.Id);
-            joint = next.Animation.Clips[index].Channels.Where(c => nodes.ContainsKey(c.Node))
+            var selected = next.Animation.Clips[index];
+            // Direct catalogue opens bypass OpenLibrarySelection. Respect an explicit source joint.
+            var visible = boundLevel && selected.Channels.Length > 0 ? next.Animation.FirstSkinChannel(selected) : null;
+            joint = visible != null && nodes.ContainsKey(visible.Node) ? visible.Node :
+                selected.Channels.Where(c => nodes.ContainsKey(c.Node))
                 .OrderByDescending(c => nodes[c.Node].Joint)
                 .ThenByDescending(c => c.Path == PathKind.Rotation)
                 .ThenByDescending(c => c.Times.Length).FirstOrDefault()?.Node ?? next.Bones[0].Id;

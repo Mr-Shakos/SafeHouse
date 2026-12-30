@@ -136,13 +136,13 @@ internal static class StudioMcpWire
         v.TryGetInt32(out int n) && n>=min && n<=max);
 
     internal static bool ValidTool(string? name) => name is "get_context" or "plan_changes" or "proposal_status" or
-        "search_sdk" or "read_sdk" or "list_editors" or "list_controls" or "get_logic" or "get_rig" or "validate_plan" or "propose_steps" or "get_activity";
+        "search_sdk" or "read_sdk" or "list_editors" or "list_controls" or "get_logic" or "get_rig" or "get_level_budget" or "validate_plan" or "propose_steps" or "get_activity";
 
     // Match the static MCP schemas at both trust boundaries. Studio performs
     // the semantic validation against the approved, current project snapshot.
     internal static bool ValidArgs(string name, JsonElement args) => name switch
     {
-        "get_context" or "list_editors" or "get_logic" or "get_rig" => Only(args),
+        "get_context" or "list_editors" or "get_logic" or "get_rig" or "get_level_budget" => Only(args),
         "list_controls" => Only(args,"query","offset") && IntArg(args,"offset",0,4096) &&
             (!args.TryGetProperty("query",out _) || Field(args,"query") == "" || TextArg(args,"query",120)),
         "search_sdk" => Only(args,"query","limit") && TextArg(args,"query",180) && IntArg(args,"limit",1,12),
