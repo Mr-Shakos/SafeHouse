@@ -75,6 +75,40 @@ public partial class MainWindow
                     Require(Equals(panel.ValidateAction.Tag, "buildGuest") && panel.ValidateAction.IsVisible &&
                         panel.PlaytestAction.IsVisible && panel.ExportAction.IsVisible && panel.ExportAction.IsEnabled &&
                         panel.BuildPayload.Text.Contains("GLSL") == shader, "Wrong build or shader status.");
+                    if (!shader)
+                    {
+                        // Transient in-memory entries exercise the same overview and command state
+                        // as saved edits. Do not write a dummy level or package to the project.
+                        var items = project!.Entries;
+                        const string pal = GuestLevelParts.Root+"Europe/003/files/Worlds/v_ext/World/329 v_ext/Objects.bin";
+                        const string usa = GuestLevelParts.Root+"USA/003/files/Worlds/v_ext/World/328 v_ext/Objects.bin";
+                        const string groups = GuestLevelParts.Root+"Europe/003/files/Worlds/v_ext/World/Groups.bin";
+                        try
+                        {
+                            items.Add(pal,new byte[9*1024*1024]);
+                            items.Add(usa,items[pal]);
+                            RefreshProjectOverview();
+                            await Check("level-budget", action);
+                            Require(panel.BuildPayload.Text.Contains($"2/{GuestLevelParts.MaxCount}") &&
+                                panel.BuildPayload.Text.Contains("PAL 1 · USA 1") &&
+                                panel.BuildPayload.Text.Contains($"18/{GuestLevelParts.MaxTotalMiB} MiB") &&
+                                panel.ExportAction.IsEnabled,"Saved C++ level totals or export state are incorrect.");
+                            items.Add(groups,new byte[GuestLevelParts.TableBytes+1]);
+                            RefreshProjectOverview();
+                            await Check("level-budget-error", action);
+                            Require(!panel.ExportAction.IsEnabled && panel.BuildIssue.IsVisible &&
+                                panel.BuildIssue.Text.Contains("Groups.bin"),"Group table issue needs a visible reason.");
+                        }
+                        finally
+                        {
+                            items.Remove(groups);
+                            items.Remove(usa);
+                            items.Remove(pal);
+                            RefreshProjectOverview();
+                        }
+                        Require(panel.ExportAction.IsEnabled && panel.BuildIssue.Text.Length==0,
+                            "The C++ project did not recover after removing oversize edits.");
+                    }
                     Click(action);
                     Require(current == "scripts" && sourcePath == (shader ? GuestShaders.Fragment : GuestWorkspace.CppMain),
                         "The overview did not open the correct source.");

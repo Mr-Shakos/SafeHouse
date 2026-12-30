@@ -56,12 +56,15 @@ public partial class MainWindow
 
     private string LevelBudgetSummary(GuestLevelBudget used)
     {
+        // A single extra byte already blocks export. Round up so an oversize part
+        // never looks as if it fits exactly.
+        static string Size(long bytes, int unit) => (Math.Ceiling(bytes * 100d / unit) / 100d).ToString("0.##");
         var summary = T("Opgeslagen levelbestanden", "Saved level files") +
             $" · {used.Count}/{GuestLevelParts.MaxCount} (PAL {used.Pal} · USA {used.Usa})" +
-            $" · {used.Bytes / 1048576d:0.##}/{GuestLevelParts.MaxTotalMiB} MiB";
+            $" · {Size(used.Bytes,1048576)}/{GuestLevelParts.MaxTotalMiB} MiB";
         return summary + "\n" + T("Grootste Objects.bin", "Largest Objects.bin") +
-            $" · {used.LargestObject / 1048576d:0.##}/{GuestLevelParts.MaxBytes / 1048576} MiB" +
-            (used.LargestTable == 0 ? "" : $" · Groups.bin {used.LargestTable / 1024d:0.##}/{GuestLevelParts.TableBytes / 1024} KiB");
+            $" · {Size(used.LargestObject,1048576)}/{GuestLevelParts.MaxBytes / 1048576} MiB" +
+            (used.LargestTable == 0 ? "" : $" · Groups.bin {Size(used.LargestTable,1024)}/{GuestLevelParts.TableBytes / 1024} KiB");
     }
 
     private string LevelBudgetAdvice(GuestLevelBudget used)

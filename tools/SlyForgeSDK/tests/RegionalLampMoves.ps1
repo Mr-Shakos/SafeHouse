@@ -24,7 +24,6 @@ function Read-LampData($root,$edition,$id,$group,$indexHash,$editorSave) {
     $game=$gameType.GetConstructors()[0].Invoke([object[]]@([string]$manifest,[string]$root,[string]$edition,$null,$worlds,$null))
     $key="Worlds/v_ext/World/$id v_ext/Objects.bin"
     $original=[IO.File]::ReadAllBytes((Join-Path $root $key))
-    $hash=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($original))
     $index='Worlds/v_ext/v_ext.world.json'
     $meta=@{format='safehouse-mod';format_version=1;game='sly3';files_format=3;regions=@($edition)
         worlds=@(@{record=3;path=$index;fnv64=$indexHash});dependencies=@()}
@@ -54,7 +53,7 @@ function Read-LampData($root,$edition,$id,$group,$indexHash,$editorSave) {
         } finally {$zip.Dispose()}
     }
     $folder="editor/native-worlds/$edition/003/"
-    return @{game=$game;original=$original;hash=$hash;actual=$actual;at=$positions;root=$folder;path=$folder+"files/$key"
+    return @{game=$game;original=$original;actual=$actual;at=$positions;root=$folder;path=$folder+"files/$key"
         metadata=[Text.Encoding]::UTF8.GetBytes(($meta|ConvertTo-Json -Compress -Depth 6))}
 }
 $eu=Read-LampData $Pal 'Europe' 329 155707 'cd379d81af131f1d' $PalEdit
