@@ -65,11 +65,13 @@ public:
     // fVisible false: an invisible window (headless screenshots).
     bool FInit(int width, int height, bool fVisible, const char* title, std::string& error,
                bool forceOpenGL = false, bool embedded = false);
+    bool FStart(int width, int height, bool fVisible, const char* title, std::string& error,
+               bool forceOpenGL, bool embedded);   // (FInit: one try)
     void CreateFramebuffers(int w, int h);
     // The scene target to draw into this frame.
     GLuint FboScene() const { return fboMsaa ? fboMsaa : fbo; }
     // Resolves MSAA and copies the scene to the window.
-    void Present();
+    void Present(bool applyShader = true);
     // (upscaling, fsr.h; display.h fUpscale) after the scene, before the HUD: the scene (fScene; else nothing, for the
     // overlay's frames that draw only it) upscaled into a target of the picture's size, which then stands in for the
     // scene target until EndNativeUi (fbo / fbc / rbo, renderWidth / renderHeight its, no MSAA), so the HUD, the menus,

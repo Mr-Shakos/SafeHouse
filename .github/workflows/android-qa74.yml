@@ -2,7 +2,6 @@ name: Android device check
 on:
   push:
     branches: [feature/sly3-android-memory-shadows]
-    paths: ['Sly3-Release/skipcut.cpp', 'Sly3-Release/binoc3.cpp', 'android/**', 'platform/vulkan/**', 'platform/installer/**', 'scripts/android/**']
 permissions:
   contents: read
 jobs:
@@ -11,8 +10,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     env:
-      SAFEHOUSE_ANDROID_APP_ID: org.safehouse.android.qa74
-      SAFEHOUSE_ANDROID_APP_LABEL: SafeHouse Test
+      SAFEHOUSE_ANDROID_APP_ID: org.safehouse.android.laguna
+      SAFEHOUSE_ANDROID_APP_LABEL: SafeHouse Laguna
       SAFEHOUSE_BUILD_NUMBER: ${{ github.run_number }}
       CANE_GIT_HASH: ${{ github.sha }}
     steps:
