@@ -15,6 +15,7 @@ bool g_fMovieTouchContext = false;   // (fmv.cpp: a movie plays; its layout stay
 #include "display.h"
 #include "frontend.h"
 #include "codepanel3.h"
+#include "diver_input.h"
 #include "game/dial3.h"
 #include "game/viewer3.h"
 #include "hackmouse.h"
@@ -27,9 +28,14 @@ bool g_fMovieTouchContext = false;   // (fmv.cpp: a movie plays; its layout stay
 #include "game/ship3.h"
 #endif
 #include "shop.h"
+#include "trophies.h"
 #include "debugmenu.h"
 
 #include <GLFW/glfw3.h>
+#ifdef __ANDROID__
+#include "binoc_touch.h"
+#endif
+#include "studio_input.h"
 
 #include "../platform/button_prompts.h"
 #include "../platform/platform.h"
@@ -203,6 +209,7 @@ void ApplyPcInputEnv()
             else if (k.rfind("key", 0) == 0 && std::atoi(k.c_str() + 3) >= 0 && std::atoi(k.c_str() + 3) < PCA_Max)
                 g_pcinput.keyboard[size_t(std::atoi(k.c_str() + 3))] = n;
             else if (k == "mousecamera") g_pcinput.fMouseCamera = n != 0;
+            else if (k == "tunnelstick") g_saveopts.fTunnelStick = n != 0;
             else if (k == "hackmouse") g_pcinput.fHackMouseAim = n != 0;
             else if (k == "debugkeys") g_pcinput.fDebugKeys = n != 0;
             else if (k == "invcx") g_pcinput.fMouseInvertX = n != 0;
@@ -301,11 +308,11 @@ bool FWantCapture(GLFWwindow* window)
 {
 #ifdef SLY_RUNTIME_BEHAVIOR
     if (sly3::FTestInventoryCapture())
-        return !sly3::FTestInventoryOpen() && glfwGetWindowAttrib(window, GLFW_FOCUSED) == GLFW_TRUE &&
+        return !sly3::FTestInventoryOpen() && slyforge::InputFocused(window) &&
                glfwGetWindowAttrib(window, GLFW_ICONIFIED) != GLFW_TRUE;
 #endif
     if (!g_pcinput.fMouseCamera) return false;
-    if (glfwGetWindowAttrib(window, GLFW_FOCUSED) != GLFW_TRUE || glfwGetWindowAttrib(window, GLFW_ICONIFIED) == GLFW_TRUE)
+    if (!slyforge::InputFocused(window) || glfwGetWindowAttrib(window, GLFW_ICONIFIED) == GLFW_TRUE)
         return false;
     return !FPcMenuMode() && !FHackMouseMode();
 }
@@ -313,7 +320,7 @@ bool FWantCapture(GLFWwindow* window)
 // (hackmouse.h) the cursor moves freely in the window while the game draws its own
 bool FWantFreeHidden(GLFWwindow* window)
 {
-    return glfwGetWindowAttrib(window, GLFW_FOCUSED) == GLFW_TRUE && glfwGetWindowAttrib(window, GLFW_ICONIFIED) != GLFW_TRUE &&
+    return slyforge::InputFocused(window) && glfwGetWindowAttrib(window, GLFW_ICONIFIED) != GLFW_TRUE &&
            FHackMouseMode();
 }
 
@@ -328,6 +335,14 @@ bool s_fMenuTarget = false, s_fMenuTargetUsed = false, s_fMenuClick = false;
 
 void SetCapture(GLFWwindow* window, bool fCapture, bool fFreeHidden, bool fShown)
 {
+#ifdef _WIN32
+    if (auto* view = slyforge::StudioInput::forWindow(window))
+    {
+        glfwSetInputMode(window, GLFW_CURSOR, fCapture || fFreeHidden || !fShown ? GLFW_CURSOR_HIDDEN : GLFW_CURSOR_NORMAL);
+        view->capture(fCapture, g_pcinput.fMouseRaw);
+    }
+    else
+#endif
     if (fCapture)
     {
         glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
@@ -389,7 +404,7 @@ void UpdateMouse(GLFWwindow* window, double& dyUp, double& dyDown)
         s_pwindowHooked = window;
     }
     s_dxCounts = s_dyCounts = 0.0f;
-    const bool fFocused = glfwGetWindowAttrib(window, GLFW_FOCUSED) == GLFW_TRUE;
+    const bool fFocused = slyforge::InputFocused(window);
     const auto notches = [](double dy) {
         const int rounded = int(std::lround(dy));
         return rounded == 0 && dy != 0.0 ? (dy > 0.0 ? 1 : -1) : rounded;
@@ -471,6 +486,11 @@ void UpdateMouse(GLFWwindow* window, double& dyUp, double& dyDown)
             s_fCursor = true;
         }
     }
+#ifdef _WIN32
+    if (auto* view = slyforge::StudioInput::forWindow(window); view && s_fCaptured)
+        view->sample(g_pcinput.fMouseRaw, s_dxCounts, s_dyCounts);
+    else
+#endif
     if (s_fHaveLast)
     {
         const double dx = x - s_xLast, dy = y - s_yLast;
@@ -544,7 +564,9 @@ uint64_t GrfKeyboardHeld(GLFWwindow* window)
         if (FKeyHeld(window, g_pcinput.cameraKeys[size_t(i)])) grf |= 1ull << (PCA_Max + i);
     for (int i = 0; i < 2; ++i)
         if (FKeyHeld(window, g_pcinput.tankKeys[size_t(i)])) grf |= 1ull << (PCA_Max + 6 + i);
+#if !defined(__ANDROID__)   // (there it is Android's Back: no keyboard, so the prompts stay)
     if (!s_fSplitNoKeys && glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS) grf |= 1ull << (PCA_Max + 4);
+#endif
     if (!s_fSplitNoKeys && glfwGetKey(window, GLFW_KEY_ENTER) == GLFW_PRESS) grf |= 1ull << (PCA_Max + 5);
     return grf;
 }
@@ -557,11 +579,22 @@ constexpr uint16_t s_abtnAction[PCA_Max] = {
 float Deadzone(float g) { return std::fabs(g) < std::min(0.15f, g_pcinput.deadZone) ? 0.0f : g; }
 int s_jidPad = -1;
 int s_safeDialKeyboardTurn = 0;
+uint32_t s_diverKeyboardStrokes = 0;
+int s_diverKeyboardFrame = -1;
 bool s_fVrPadLast = false;   // (the VR controllers were the pad last step)
 uint64_t s_grfKeyboardPrev = 0;
 }  // namespace
 
 int sly3::NSafeDialKeyboardTurn() { return s_safeDialKeyboardTurn; }
+uint32_t sly3::DiverKeyboardStrokes3() { return s_diverKeyboardFrame == g_frameJoy ? s_diverKeyboardStrokes : 0; }
+
+bool FPadBindingHeld(const GLFWgamepadstate& pad, int binding)
+{
+    if (binding >= 0 && binding <= GLFW_GAMEPAD_BUTTON_LAST) return pad.buttons[binding] == GLFW_PRESS;
+    if (binding == st::kGamepadLeftTrigger) return pad.axes[GLFW_GAMEPAD_AXIS_LEFT_TRIGGER] > 0.5f;
+    if (binding == st::kGamepadRightTrigger) return pad.axes[GLFW_GAMEPAD_AXIS_RIGHT_TRIGGER] > 0.5f;
+    return false;
+}
 
 void ReadPcInput(GLFWwindow* window, uint16_t* pgrf, float* pxl, float* pyl, float* pxr, float* pyr, bool* pfPad)
 {
@@ -574,6 +607,14 @@ void ReadPcInput(GLFWwindow* window, uint16_t* pgrf, float* pxl, float* pyl, flo
     s_fMenuClick = false;
     double dyUp, dyDown;
     UpdateMouse(window, dyUp, dyDown);
+#ifdef _WIN32
+    static const bool traceViewport = std::getenv("SLY2N_CURSORPRINT") != nullptr;
+    if (traceViewport && slyforge::StudioInput::forWindow(window)) {
+        std::printf("studio-input: focus=%d captured=%d mouse=%.2f,%.2f\n",
+            int(slyforge::InputFocused(window)), int(s_fCaptured), double(s_dxCounts), double(s_dyCounts));
+        std::fflush(stdout);
+    }
+#endif
 #ifdef SLY_RUNTIME_BEHAVIOR
     sly3::PollTestInventory(window);
     if (sly3::FTestInventoryCapture())
@@ -585,8 +626,23 @@ void ReadPcInput(GLFWwindow* window, uint16_t* pgrf, float* pxl, float* pyl, flo
         return;
     }
 #endif
-    const bool fFocused = glfwGetWindowAttrib(window, GLFW_FOCUSED) == GLFW_TRUE;
+    const bool fFocused = slyforge::InputFocused(window);
+#ifdef _WIN32
+    // Releasing play mode must also release gamepad actions, even if ordinary
+    // standalone gameplay is configured to read controllers in the background.
+    if (!fFocused && slyforge::StudioInput::forWindow(window))
+    {
+        s_menuWheel = {};
+        sly2actions::Sample({}, {}, false);
+        *pgrf = 0;
+        *pxl = *pyl = *pxr = *pyr = 0;
+        return;
+    }
+#endif
     const bool fMenu = FPcMenuMode();
+#ifdef __ANDROID__
+    bool touchRecon = false;
+#endif
 #if defined(__ANDROID__) || defined(CANE_IOS)
     // the on-screen pad's layout (platform/android TouchLayout; iOS: platform/touch_layout.h): the D-pad and menu keys
     // in menus, the stick in play (movies set the cinematic layout themselves, fmv.cpp); Java is told only when it
@@ -607,6 +663,12 @@ void ReadPcInput(GLFWwindow* window, uint16_t* pgrf, float* pxl, float* pyl, flo
 #endif
             else if (FCutsceneActive() && !FSkipCutWaitsForButton()) context = TouchContext::Cinematic;
         }
+        if (FTrophyPageOpen()) context = TouchContext::Page;   // (a finger beside the buttons is the page's)
+#ifdef __ANDROID__
+        touchRecon = context == TouchContext::Gameplay && !fMenu && !sly2actions::profile.enabled &&
+                     sly2actions::PlayerReconActive();
+        if (touchRecon) context = TouchContext::Recon;
+#endif
         cane::mobile::setTouchContext(context);
     }
 #endif
@@ -639,24 +701,7 @@ void ReadPcInput(GLFWwindow* window, uint16_t* pgrf, float* pxl, float* pyl, flo
     if (devSplit >= 0)
     {
         s_jidPad = cane::input::readGamepadState(devSplit, &gp) ? devSplit : -1;
-        if (s_jidPad >= 0)
-        {
-            *pfPad = true;
-            for (int a = 0; a < PCA_Max; ++a)
-            {
-                const int b = bindingFor(a, true);
-                bool fHeld = false;
-                if (b >= 0 && b <= GLFW_GAMEPAD_BUTTON_LAST) fHeld = gp.buttons[b] == GLFW_PRESS;
-                else if (b == st::kGamepadLeftTrigger) fHeld = gp.axes[GLFW_GAMEPAD_AXIS_LEFT_TRIGGER] > 0.5f;
-                else if (b == st::kGamepadRightTrigger) fHeld = gp.axes[GLFW_GAMEPAD_AXIS_RIGHT_TRIGGER] > 0.5f;
-                if (fHeld) grf |= s_abtnAction[a];
-            }
-            grfPad = grf;
-            xl = Deadzone(gp.axes[GLFW_GAMEPAD_AXIS_LEFT_X]);
-            yl = -Deadzone(gp.axes[GLFW_GAMEPAD_AXIS_LEFT_Y]);
-            xr = Deadzone(gp.axes[GLFW_GAMEPAD_AXIS_RIGHT_X]);
-            yr = -Deadzone(gp.axes[GLFW_GAMEPAD_AXIS_RIGHT_Y]);
-        }
+        *pfPad = s_jidPad >= 0;
     }
     else if (devSplit != -2) s_jidPad = -1;
     else if (!g_pcinput.fDisableUnfocusedPad || fFocused)
@@ -681,45 +726,31 @@ void ReadPcInput(GLFWwindow* window, uint16_t* pgrf, float* pxl, float* pyl, flo
         }
         s_fVrPadLast = fVrPad;
         if (fVrPad) s_jidPad = -1, gp = gpVr;
-        if (s_jidPad >= 0 || fVrPad)
-        {
-            *pfPad = true;
-            for (int a = 0; a < PCA_Max; ++a)
-            {
-                const int b = bindingFor(a, true);
-                bool fHeld = false;
-                if (b >= 0 && b <= GLFW_GAMEPAD_BUTTON_LAST) fHeld = gp.buttons[b] == GLFW_PRESS;
-                else if (b == st::kGamepadLeftTrigger) fHeld = gp.axes[GLFW_GAMEPAD_AXIS_LEFT_TRIGGER] > 0.5f;
-                else if (b == st::kGamepadRightTrigger) fHeld = gp.axes[GLFW_GAMEPAD_AXIS_RIGHT_TRIGGER] > 0.5f;
-                if (fHeld) grf |= s_abtnAction[a];
-            }
-            grfPad = grf;
-            xl = Deadzone(gp.axes[GLFW_GAMEPAD_AXIS_LEFT_X]);
-            yl = -Deadzone(gp.axes[GLFW_GAMEPAD_AXIS_LEFT_Y]);
-            xr = Deadzone(gp.axes[GLFW_GAMEPAD_AXIS_RIGHT_X]);
-            yr = -Deadzone(gp.axes[GLFW_GAMEPAD_AXIS_RIGHT_Y]);
-        }
+        *pfPad = s_jidPad >= 0 || fVrPad;
     }
     else s_jidPad = -1;
-    SetRumblePad(s_jidPad, true);   // (rumble.h: the pad the motors are driven on; -1 none)
+#ifdef __ANDROID__
+    // Both pad selection paths now have a raw sample. Capture touch zoom
+    // before applying bindings. The advanced profile owns its own zoom keys.
+    static sly3::BinocTouchZoom touchZoom;
+    touchZoom.update(FTouchPadActive() && !sly2actions::profile.enabled, touchRecon, gp);
+#endif
+    if (*pfPad)
     {
-        std::array<bool, cane::sly2input::kActionCount> keys{}, pad{};
-        for (size_t i = 0; i < keys.size(); ++i) {
-            keys[i] = fFocused && FBindingHeld(window, sly2actions::profile.keyboard[i]);
-            const int b = sly2actions::profile.gamepad[i];
-            pad[i] = *pfPad && ((b >= 0 && b <= GLFW_GAMEPAD_BUTTON_LAST && gp.buttons[b] == GLFW_PRESS) ||
-                (b == st::kGamepadLeftTrigger && gp.axes[GLFW_GAMEPAD_AXIS_LEFT_TRIGGER] > 0.5f) ||
-                (b == st::kGamepadRightTrigger && gp.axes[GLFW_GAMEPAD_AXIS_RIGHT_TRIGGER] > 0.5f) ||
-                (b == st::kGamepadRightStick && (xr != 0.0f || yr != 0.0f)));   // (the right stick out of its dead zone)
-        }
-        sly2actions::Sample(keys, pad, !fMenu && !FDebugMenuOpen(), fGadgetMenuBindings);
+        for (int a = 0; a < PCA_Max; ++a)
+            if (FPadBindingHeld(gp, bindingFor(a, true))) grf |= s_abtnAction[a];
+        grfPad = grf;
+        xl = Deadzone(gp.axes[GLFW_GAMEPAD_AXIS_LEFT_X]);
+        yl = -Deadzone(gp.axes[GLFW_GAMEPAD_AXIS_LEFT_Y]);
+        xr = Deadzone(gp.axes[GLFW_GAMEPAD_AXIS_RIGHT_X]);
+        yr = -Deadzone(gp.axes[GLFW_GAMEPAD_AXIS_RIGHT_Y]);
     }
-
+    SetRumblePad(s_jidPad, true);   // (rumble.h: the pad the motors are driven on; -1 none)
     // the keyboard (and mouse bindings): the movement actions move the left stick, the others are buttons
     // (in a menu with "Mouse in Menus" on, the left / right buttons only confirm / go back: an action bound to
     // them, Square / R3 by default, is not sent there)
     const bool fMenuMouse = fMenu && g_pcinput.fMouseMenus && !s_fSplitNoKeys;
-    bool afKey[PCA_Max] = {};
+    std::array<bool, PCA_Max> afKey{};
     for (int a = 0; a < PCA_Max; ++a)
     {
         const int binding = bindingFor(a, false);
@@ -727,6 +758,26 @@ void ReadPcInput(GLFWwindow* window, uint16_t* pgrf, float* pxl, float* pyl, flo
                            binding == st::kMouseBindingBase + GLFW_MOUSE_BUTTON_RIGHT))
             continue;
         afKey[a] = FBindingHeld(window, binding);
+    }
+    const bool fDiver = !fMenu && !s_fSplitNoKeys && !sly3::FModVehicleMenuOpen() && sly3::FDiverKeyboardActive3();
+    {
+        std::array<bool, cane::sly2input::kActionCount> keys{}, pad{};
+        for (size_t i = 0; i < keys.size(); ++i) {
+            keys[i] = fFocused && FBindingHeld(window, sly2actions::profile.keyboard[i]);
+            const int b = sly2actions::profile.gamepad[i];
+            pad[i] = *pfPad && (FPadBindingHeld(gp, b) ||
+                (b == st::kGamepadRightStick && (xr != 0.0f || yr != 0.0f)));   // (the right stick out of its dead zone)
+        }
+        if (fDiver)
+        {
+            if (!fFocused && TestKeys().empty()) afKey.fill(false);
+            sly3::MapDiverKeyboard3(afKey, keys);
+            s_diverKeyboardFrame = g_frameJoy;
+            s_diverKeyboardStrokes = 0;
+            for (int a = PCA_Square; a <= PCA_Triangle; ++a)
+                if (afKey[a]) s_diverKeyboardStrokes |= GrfbtnPs2FromLibpad(s_abtnAction[a]);
+        }
+        sly2actions::Sample(keys, pad, !fMenu && !FDebugMenuOpen(), fGadgetMenuBindings);
     }
     // (hackmouse.h) while the hack's cursor is up, left click fires the ship's guns: its own action is not sent
     if (FHackMouseMode())
@@ -756,7 +807,7 @@ void ReadPcInput(GLFWwindow* window, uint16_t* pgrf, float* pxl, float* pyl, flo
     // (PC) the tank (FTankSticks: a script drives one track by each stick's Y): with the keyboard, the left / right track
     // keys (A / D) drive their track forward, both together; forward alone drives both, back reverses the held tracks
     // (or both). The controller keeps its sticks.
-    if (!fDial && !sly2actions::profile.enabled && FTankSticks() && !fMenu && !cane::input::tracker().lastWasGamepad())
+    if (!fDial && !fDiver && !sly2actions::profile.enabled && FTankSticks() && !fMenu && !cane::input::tracker().lastWasGamepad())
     {
         const bool fL = FKeyHeld(window, g_pcinput.tankKeys[0]), fR = FKeyHeld(window, g_pcinput.tankKeys[1]);
         const bool fFwd = afKey[PCA_Up], fBack = afKey[PCA_Down];
@@ -887,6 +938,13 @@ void ReadPcInput(GLFWwindow* window, uint16_t* pgrf, float* pxl, float* pyl, flo
     *pyl = yl;
     *pxr = xr;
     *pyr = yr;
+#ifdef _WIN32
+    if (traceViewport && slyforge::StudioInput::forWindow(window)) {
+        std::printf("studio-input: move=%.2f,%.2f look=%.2f,%.2f\n",
+            double(xl), double(yl), double(xr), double(yr));
+        std::fflush(stdout);
+    }
+#endif
 }
 
 bool FMouseCaptured() { return s_fCaptured; }
@@ -911,6 +969,7 @@ bool FMenuCursor(float* pxCanvas, float* pyCanvas)
 bool FMenuCursorMoved() { return s_fMenuCursor && s_fFreeMoved; }
 void SetMenuMouseTarget() { s_fMenuTarget = true; }
 bool FMenuClick() { return s_fMenuClick; }
+bool FMenuHeld() { return s_fMenuCursor && s_afButton[GLFW_MOUSE_BUTTON_LEFT]; }
 
 bool FCursorPicture(float* pxNdc, float* pyNdc, bool* pfLeft)
 {

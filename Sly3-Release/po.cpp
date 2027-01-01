@@ -270,8 +270,12 @@ void SetSafeHouseState(SW* psw, LO* plo, int n)
     }
     sh.nState = n;
     if (n != 1) return;
-    // a job running (and not +0x74) ends
-    if (JOB* pjob = psw->tasks.pjobCur; pjob && !pjob->f74) EndJob(psw, pjob);  // 0x162E38
+    // orig3 0x2134A8: jobs can explicitly allow safe house access (e.g. to change character).
+    if (FScripts3Active())
+    {
+        if (JOB3* job = g_tasks3.pjobCur; job && !job->keepAtSafeHouse) AbandonJob3(psw, job);
+    }
+    else if (JOB* pjob = psw->tasks.pjobCur; pjob && !pjob->f74) EndJob(psw, pjob);
     // the players (0x15E9C8(G, 5, 0x34, 0, 3): the first three of class 0x34): a carried booty put back (0x1433C8:
     // the save's slot, the booty out, the HUD timer stopped), their health / power refilled (0x1440D0(p, 1))
     {
@@ -483,6 +487,26 @@ void UpdateAllPadctls()
 
 LO* PloPoCurrent(SW*) { return s_ploOverride ? s_ploOverride : s_ploCur; }
 
+namespace {
+thread_local bool s_debugHandoff = false;
+}
+
+bool FCanDebugHandoff3() { return !s_ploOverride && !g_transition.fPending; }
+
+bool FDebugHandoff3(SW* psw, LO* plo)
+{
+    if (!psw || !plo || !FCanDebugHandoff3()) return false;
+    // Keep the campaign's selection for checkpoint retries and the next map.
+    struct ScopedFlag
+    {
+        bool previous = s_debugHandoff;
+        ScopedFlag() { s_debugHandoff = true; }
+        ~ScopedFlag() { s_debugHandoff = previous; }
+    } flag;
+    SetPlayer0Character3(psw, plo);
+    return PloPoCurrent(psw) == plo && NPoEnabled(plo) == 1;
+}
+
 void SetPoCurrent(SW* psw, LO* plo)
 {
     if (std::getenv("SLY2N_POPRINT")) std::printf("po current: %d\n", plo ? plo->oid : -1);
@@ -492,7 +516,7 @@ void SetPoCurrent(SW* psw, LO* plo)
     s_ploCur = plo;
     g_transition.ploPlayer = plo;
     if (pcur != pnew && pnew) SetCmFocusObject(pnew, true);   // vt slot 78 (1)
-    if (plo && FCidDerivedFrom(plo->Cid(), S3CID(0x34)))
+    if (!s_debugHandoff && plo && FCidDerivedFrom(plo->Cid(), S3CID(0x34)))
     {
         CRef ref;
         ref.SetS32(plo->oid);
@@ -501,7 +525,7 @@ void SetPoCurrent(SW* psw, LO* plo)
     // orig3: 0x1F4B38 (a player's character set): an actor (cid 0x33) that becomes player 0's character while no world
     // change is under way (0x25AE28) is the game's value (0x1856E0(GAME, 0, its oid): GAME +0x10), which the next world
     // start's player selection takes (0x25B9C0, transition.cpp). SLY3_NOPLAYERWRITE=1: only a task's start sets it.
-    if (plo && FCidDerivedFrom(plo->Cid(), S3CID(0x34)) && !g_transition.fPending && !std::getenv("SLY3_NOPLAYERWRITE"))
+    if (!s_debugHandoff && plo && FCidDerivedFrom(plo->Cid(), S3CID(0x34)) && !g_transition.fPending && !std::getenv("SLY3_NOPLAYERWRITE"))
         g_gametasks3.aoidPlayer[0] = plo->oid;
     // 0x194F70(psw, 0, 0, 0): the tracked interaction targets dropped (R58: the safe house's door kept the previous
     // player's aura, e.g. Murray's emblem with Bentley at the door, because it stayed tracked across the switch)

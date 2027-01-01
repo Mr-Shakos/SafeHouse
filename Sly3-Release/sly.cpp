@@ -3,6 +3,7 @@
 // and the actor's 0x13FF70..0x144E20.
 #include "gauge3.h"
 #include "sly.h"
+#include "debug_cast.h"
 #include "splitscreen3.h"
 #include "jt.h"
 #include "game/sly3.h"
@@ -805,6 +806,8 @@ void InitSlyCopy3(LO* plo)
     // (his own health: the world's Sly's is the save's (damage.cpp), a copy keeps its own, full, and the template's
     // capacity; the gadget power is the actor's in Sly 3 already)
     static std::unordered_map<const LO*, int> s_mpnHealth;   // (stable references: one per copy, never freed)
+    // An inert donor in another world has no live player state to borrow.
+    if (debugcast::detail::startingPlayer == plo) return;
     SLY* const ptmpl = palo->ploCloneOf ? PslyFromLo(palo->ploCloneOf) : nullptr;
     if (ptmpl) SetDmgCapacity(p, DmgCapacityOf(ptmpl));
     int& nHealth = s_mpnHealth[plo];
@@ -853,6 +856,12 @@ void StartPlayerCounters(ACTOR* pa, bool fReset)
     const char* psz = FIsLoDerivedFrom(pa->palo, S3CID(0x35)) ? "sly" : FIsLoDerivedFrom(pa->palo, S3CID(0x37)) ? "bentley"
                     : FIsLoDerivedFrom(pa->palo, S3CID(0x36)) ? "murray" : nullptr;
     if (!psz) return;
+    if (debugcast::detail::startingPlayer == pa->palo)
+    {
+        SetDmgCounter(pa, &pa->dmg.cLocalHealth);
+        RefillPlayerCounters(pa);
+        return;
+    }
     if (int32_t* pn = PnProgressSlot({psz, "hpCur"})) SetDmgCounter(pa, pn);
     int* pc = DmgCounterOf(pa);
     if (std::getenv("SLY2N_HITDEBUG"))
@@ -1866,7 +1875,8 @@ void UpdateSlyInput(SLY* p)
     // (PC addition: Carmelita's moveset rates only the objects to use (0x80): no ledges, hooks, spires, ropes, poles;
     // Triangle held: her aim mode, pccharacter.h)
     const bool fCarmAim = FPcCarm(p->palo) && PcCarmAimInput(p->palo, (GrfbtnHeld(p) & BTN_TRIANGLE) != 0, p->jts);
-    UpdateJtCandidates(p, FPcCarm(p->palo) ? 0x80 : 0xFFFF);  // (Sly 2's 0x194A40 here)
+    // Suppress only the pipe candidate, leaving talk and passage prompts.
+    UpdateJtCandidates(p, FPcCarm(p->palo) ? 0x80 : FDisguiseBlocksPipe3(p->palo) ? 0xFFFD : 0xFFFF);
     UpdateActorBinoc(p, 0x4F0);  // 0x1ACCA8 (+0xF60; 0x410 with the talk prompt's state 7 (+0x1D40): TODO)
     UpdateSlyTransitions(p);     // 0x1AC098
     UpdateSlyButtons(p);         // (the PC addition only)
@@ -2471,6 +2481,7 @@ void UpdateSlyHook(SLY* p)
     if (p->mode != 0 || !p->reach.ploTarget) return;
     LO* plo = p->reach.ploTarget;
     const CRV* pcrv = FIsLoDerivedFrom(plo, S3CID(0x0B)) ? PcrvJtPipe(plo) : nullptr;
+    if (pcrv && FDisguiseBlocksPipe3(p->palo)) return;
     glm::vec3 anp[3];
     if (pcrv)
     {

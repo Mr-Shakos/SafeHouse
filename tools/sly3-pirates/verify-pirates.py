@@ -183,7 +183,10 @@ RC_MARKER = (
     "flow: world 31 p_ext loaded ",
     "route: step 1's player 38546 current ",
     "route: step 3 at frame ",
-    "markers: L3 at ",  # The same action as the on-foot stick reveal.
+    "RC waypoint selected",
+    "active objective marker",
+    "route: step 5 at frame ",
+    "RC waypoint selected",
     "active objective marker",
 )
 
@@ -257,10 +260,24 @@ DIVE_RETURN = (
     "task3: state 4118 -> 3 (state -1)",
 )
 
+# Enter the shark area with the pad and wait without firing. A lunge
+# alone isn't enough: check contact, recovery and a second damaging bite.
+SHARK_BITES = (
+    "flow: world 33 p_dive loaded ",
+    "task3: state 4116 -> 1 ",
+    *(event for hp in (30, 20) for event in (
+        "dive3: creature {shark} state 0 -> 1 (hp 40,",
+        "dive3: creature {shark} state 1 -> 2 (hp 40,",
+        f"dive3: 27666 hit by {{shark}} (10): hp {hp} ",
+        "dive3: creature {shark} state 2 -> 3 (hp 40,",
+    )),
+)
+
+SHARK_KO = "shark defeated"
 DIVE = (
     "flow: world 33 p_dive loaded ",
     "task3: state 4116 -> 1 (state 0)",
-    *(f"dive3: creature 54519 state {state} -> 4 (hp -10," for state in (1, 3, 1, 2, 2)),
+    *(SHARK_KO for _ in range(5)),
     *DIVE_RETURN,
 )
 
@@ -865,12 +882,15 @@ SCENARIOS = {
     "water-recovery": ("31:4062", 1650, dict(SLY3_DEATHPRINT="1", SLY2N_DMGSTATE="1"), WATER_RECOVERY),
     "dive-intro": ("32:4102", 4230, {}, DIVE_INTRO),
     "ext-sail": ("31:4005", 6000, dict(SLY2_LANGUAGE="dutch"), EXT_SAIL),
+    "shark-bites": ("33:4116", 2460, dict(SLY3_DIVEPRINT="1"), SHARK_BITES),
     "dive": ("33:4116", 7200, dict(SLY3_DIVEPRINT="1", SLY2_LANGUAGE="dutch"), DIVE),
     "deck": ("32:4121", 1500, dict(SLY3_SHIPPRINT="2", SLY2N_INTERPRINT="1"), DECK),
 }
 
 
 def verify(lines, expected, *, usa=False):
+    if expected is SHARK_BITES:
+        expected = tuple(event.format(shark=54516 if usa else 54519) for event in expected)
     if expected is JOLLY_BOARD:
         lines = verify_boarding(lines)
     if expected is SEA_CHEST:
@@ -880,8 +900,10 @@ def verify(lines, expected, *, usa=False):
     if expected is RC_SENTRY:
         lines = verify_sentry(lines)
     if expected is RC_MARKER:
-        # A stick click alone is insufficient if no job objective is live.
-        lines = ("active objective marker" if line.startswith("  marker ") and
+        # A reveal can list live discs yet fail to select one (waypoint -1).
+        # Exercise each stick independently after the previous reveal expires.
+        lines = ("RC waypoint selected" if re.match(r"^markers: L3 at \S+ waypoint \d+\s*$", line)
+                 else "active objective marker" if line.startswith("  marker ") and
                  " kind 1 inworld 1 removed 0 " in line else line for line in lines)
     triggers = escort_triggers(usa)
     if expected is ESCORT or expected is ESCORT_ROUTE:
@@ -905,6 +927,13 @@ def verify(lines, expected, *, usa=False):
     if usa and (expected is ESCORT or expected is ESCORT_ROUTE):
         names = dict(zip(ESCORT_TRIGGERS, triggers))
         expected = tuple(names.get(event, event) for event in expected)
+    if expected is DIVE:
+        # The shot can land while the shark turns, lunges or returns.
+        # Only the five 40 HP sharks finish at -10. Fish start at 1 HP.
+        shark = 54516 if usa else 54519
+        ko = re.compile(rf"^dive3: creature {shark} state [0-3] -> 4 \(hp -10,")
+        lines = (SHARK_KO if ko.match(line) else line for line in lines)
+        strict_events = (SHARK_KO,)
     if expected is SQUID_TAR_HIGH:
         lines = verify_tar_damage(lines, 4082, 31)
     if expected is SQUID_REDUX_HIGH:
@@ -919,4 +948,4 @@ def verify(lines, expected, *, usa=False):
 
 if __name__ == "__main__":
     replay["run"](HERE, SCENARIOS, verify, __doc__, sizes={"rings": "800x450", "dive-retry": "800x450"},
-                  usa_scenarios={"escort", "escort-route", "recon-meet", "duo-keep", "jolly-board", "jolly-wheels", "sea-chart", "rc-marker", "rc-sentry"})
+                  usa_scenarios={"dive", "shark-bites", "escort", "escort-route", "recon-meet", "duo-keep", "jolly-board", "jolly-wheels", "sea-chart", "rc-marker", "rc-sentry"})

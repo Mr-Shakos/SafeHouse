@@ -242,7 +242,6 @@ void JOBRIDE3::Init()
     AIJOB::Init();
     st = -1;
     ploRider = nullptr;
-    waypointTask = -1;
     if (!pguard) return;
     AddGuardState(pguard, IstateGuard2FromIstate3(0x41));
     u164 = pguard->palo->U32Field3(0, 0x164, 0);
@@ -279,11 +278,15 @@ void JOBRIDE3::Exit()
 void JOBRIDE3::GiveRiderPad()
 {
     if (!pguard || !ploRider || !g_psw) return;
-    waypointTask = -1;
     ALO* palo = pguard->palo;
     palo->SetField3(0, 0x130, ploRider->U32Field3(0, 0x130, 0));
     if (PloPoCurrent(g_psw) == ploRider) SetPoCurrent(g_psw, palo);
     if (NPoEnabled(palo) != 1) EnablePo(g_psw, palo, 1);
+    // SetPoCurrent above bypasses EnablePo's usual old-pad handoff. Clear
+    // the Guru's input only after the mount has successfully taken it.
+    if (sly3::FIsGuru3(ploRider) && PloPoCurrent(g_psw) == palo &&
+        NPoEnabled(palo) == 1 && NPoEnabled(ploRider) == 1)
+        EnablePo(g_psw, ploRider, 0);
     ++pguard->watchA.cOff3;
     pguard->watchA.fOn = 0;
     if (NMode(pguard) == 3) SetStepMotionKind3(palo, 1);
@@ -379,25 +382,7 @@ void JOBRIDE3::Update()
     if (ploRider && ppc && ppc->nControl == 1 && g_psw && PloPoCurrent(g_psw) == pg->palo)
     {
         // USA 0x1F5D90: the mount owns the pad, but L3 belongs to its rider.
-        // Kaine's m_macro 58 swaps the outgoing and returning waypoints on a
-        // task change. Give one quiet cue for the new leg, even after remount.
-        // ptaskActive can still be the introductory camera task. The return
-        // trip does not always claim it. Read the same eight legs as module 58.
-        int leg = -1;
-        if (pg->palo->oid == 15763 && NMode(pg) == 3 && ploRider->oid == 29 &&
-            g_tasks3.pjobCur && g_tasks3.pjobCur->oid == 4369)
-        {
-            for (int id : {4377, 4379, 4383, 4384, 4387, 4388, 4391, 4392})
-                if (const TASK3* t = PtaskFind3(id); t && t->pjob == g_tasks3.pjobCur && t->nState == 1)
-                {
-                    leg = id;
-                    break;
-                }
-        }
-        const bool cue = leg != -1 && leg != waypointTask;
-        if (cue) waypointTask = leg;
         if (GrfPadctlTakePressed(ppc, BTN3_L3, 0.0f)) ShowWorldStats(ploRider);
-        else if (cue) RevealWorldMarkers(ploRider);
     }
     int old;
     int cguard = 0;
@@ -458,7 +443,7 @@ void JOBRIDE3::Update()
         default: break;
         }
     } while (st != old && ++cguard < 8);
-    // 0x257D78: the rider sets the walking heading and deflection here. SteerRide3 applies the swim branch.
+    // 0x257D78: ground steering sets the heading only. SteerRide3 applies the swim branch.
     fSteer = fHeading = false;
     if (st == 3)
     {
@@ -487,7 +472,6 @@ void JOBRIDE3::Update()
         fHeading = true;
         radHeading = rad;
         fSteer = true;
-        uStick = 1.0f;
         vecJumpFeet = -(glm::transpose(St(pg).matHeading) * w);
     }
     else if (ploRider && ppc && (st == 2 || st == 5 || st == 6))
@@ -498,7 +482,9 @@ void JOBRIDE3::Update()
             radHeading = ppc->radJoy;
         }
         fSteer = st == 2;
-        uStick = ppc->uJoy;
+        // PAL 0x1F6508 / 0x2584A0: even a neutral stick keeps the
+        // walk moving. Mode 2 can idle via state 1, handled above.
+        if (fSteer) St(pg).uTurn = 1.0f;
     }
     else if (st == 2 && !ploRider)
     {
@@ -642,9 +628,7 @@ void SteerRide3(GUARD* pg)
     }
     if (p->fSteer)
     {
-        // the walk's root velocity scaled by the stick (none: a walk of 400 a second at full deflection)
-        glm::vec3 v = St(pg).vecVel;
-        if (glm::length(v) < 1.0f) v = VecForward() * -400.0f;
-        St(pg).vecVel = v * p->uStick;
+        // Keep the walk's authored speed. Only missing root motion needs a fallback.
+        if (glm::length(St(pg).vecVel) < 1.0f) St(pg).vecVel = VecForward() * -400.0f;
     }
 }

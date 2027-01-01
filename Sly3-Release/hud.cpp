@@ -221,9 +221,11 @@ void CHud::DrawSprite(const SELEM& elem, const HUDSTATE& st, bool panelArt)
     if (elem.kind != SELEMK_Sprite || (panelArt && cloudBinoc)) return;
     glm::vec2 loArt, hiArt;
     const bool native = panelArt && reflowBinoc;
-    const float extra = native && FWideExtent(loArt,hiArt) ? std::max(0.f,-loArt.x) : 0.f;
+    const bool diver = oidObj == sly3ui::OID_DIVER_MASK && !band2p.f && !fWhole2p && !fCenter2p;
+    const float extra = (native || diver) && FWideExtent(loArt,hiArt) ? std::max(0.f,-loArt.x) : 0.f;
+    const auto diveArt = sly3::binocart::Layout::dive(extra, elem.idx, m_mode == 3);
     const float ink = native ? binocInk * .01f : 0.f;
-    const bool redraw = extra > 0 || ink > 0;
+    const bool redraw = (diver ? diveArt.extra : extra) > 0 || ink > 0;
     // (band2p) the element's place: its polygons but the backdrops over both bands and the view boxes
     ADJ2P adj2p;
     bool fPerPoly2p = false;
@@ -382,7 +384,7 @@ void CHud::DrawSprite(const SELEM& elem, const HUDSTATE& st, bool panelArt)
             }
             // (the wipe's Sly mask: its strips overshoot the canvas when it grows; only its rectangles (the black
             // backdrop) are widened, the mask keeps its shape)
-            if (fSpan && !fWideEdgesObj && !(fWideRectsOnlyObj && av.size() > 5))
+            if (fSpan && !redraw && !fWideEdgesObj && !(fWideRectsOnlyObj && av.size() > 5))
                 for (VTX& v : av) v.pos = WidenToPicture(v.pos);
         }
         // a hair-thin bar (a 4-vertex strip less than one output pixel across, e.g. the recon view's crosshair, 0.3 canvas
@@ -433,7 +435,7 @@ void CHud::DrawSprite(const SELEM& elem, const HUDSTATE& st, bool panelArt)
         // Most of the lower rail is occupied by the caption tray. The
         // live text and the two video panels have separate display lists.
         const bool tray = !av.empty() && av.front().pos.y >= 300.f;
-        const sly3::binocart::Layout art{extra,ink,tray ? 186.f : 104.f,tray ? 212.f : 204.f};
+        const auto art = diver ? diveArt : sly3::binocart::Layout::panel(extra, ink, tray, bentleyBinoc);
         const size_t n = std::min<size_t>(av.size(), size_t(std::max(cvtxLeft, 0)));
         cvtxLeft -= int(av.size());
         if (poly.primitive != 3) OpenTriBatch();
@@ -465,9 +467,13 @@ void CHud::DrawSprite(const SELEM& elem, const HUDSTATE& st, bool panelArt)
                 const VTX& va = poly.primitive == 1 ? av[0] : av[i - 2];
                 if (fClipCanvasObj && FClipTriangleToCanvas(va, av[i - 1], av[i])) continue;
                 if (redraw) {
-                    art.triangle(va,av[i-1],av[i],[&](const VTX& a,const VTX& b,const VTX& d) {
+                    auto emit = [&](const VTX& a,const VTX& b,const VTX& d) {
                         m_atri.push_back(a); m_atri.push_back(b); m_atri.push_back(d);
                         ++ctri;
+                    };
+                    art.triangle(va,av[i-1],av[i],[&](const VTX& a,const VTX& b,const VTX& d) {
+                        if (diver && elem.idx == 3) art.hoseBand(a,b,d,emit);
+                        else emit(a,b,d);
                     });
                     continue;
                 }
@@ -796,7 +802,7 @@ void CHud::DrawRing(float cx, float cy, float rOuter, float rInner, float u, glm
     if (u <= 0.0f) return;
     if (m_abatch.empty() || m_abatch.back().mode != m_mode || m_fBreakBatch)
         { m_abatch.push_back({m_mode, m_atri.size(), 0, m_aline.size(), 0}); m_fBreakBatch = false; }
-    const float kx = 448.0f / 480.0f;   // (a canvas pixel is 480 / 448 as wide as high)
+    const float kx = 480.0f / 448.0f;   // (a canvas pixel is 448 / 480 as wide as high: 640 x 448 on a 4:3 picture)
     const int cseg = std::max(2, int(std::ceil(64.0f * u)));
     auto pt = [&](float a, float r) { return glm::vec2(cx + std::sin(a) * r * kx, cy - std::cos(a) * r); };
     for (int i = 0; i < cseg; ++i)
@@ -902,6 +908,19 @@ void CHud::FillScreenLine(glm::vec2 a, glm::vec2 b, float w, glm::vec4 rgba, flo
     FillScreenTris(apos, 6, rgba, z);
 }
 
+void CHud::DrawModel(const std::vector<ModelPoint>& triangles)
+{
+    if (triangles.empty() || triangles.size() % 3) return;
+    if (m_abatch.empty() || m_abatch.back().mode != m_mode || m_fBreakBatch)
+    {
+        m_abatch.push_back({m_mode, m_atri.size(), 0, m_aline.size(), 0});
+        m_fBreakBatch = false;
+    }
+    m_atri.reserve(m_atri.size() + triangles.size());
+    for (const auto& v : triangles) m_atri.push_back({v.pos, v.color, v.z});
+    ctri += int(triangles.size()/3);
+}
+
 void CHud::FillScreenTris(const glm::vec2* apos, int cpos, glm::vec4 rgba, float z)
 {
     if (m_abatch.empty() || m_abatch.back().mode != m_mode || m_fBreakBatch)
@@ -980,6 +999,47 @@ glm::vec4 LensMist(float x,float y,float t)
     return glm::vec4(color/std::max(.0001f,a),a*123.f);
 }
 } // namespace
+
+// Some maps have Penelope as a mission actor but no frame attached to her.
+// Draw a compact instrument in that case, without borrowing another actor's
+// live panel, passenger portraits or camera controls.
+void CHud::DrawPenelopeScope(float zoom, float depth)
+{
+    float l, r, t, b;
+    PictureExtent(l, r, t, b);
+    if (!(l < r && t < b)) return;
+    const glm::vec4 ink(12, 9, 25, 122), shell(77, 32, 66, 122), gold(228, 172, 65, 122);
+    const glm::vec4 lens(138, 243, 244, 98);
+    const float cx = (l + r) * .5f, cy = (t + b) * .5f;
+    for (float sx : {-1.f, 1.f}) {
+        const float x = sx < 0 ? r : l;
+        for (float sy : {-1.f, 1.f}) {
+            const float y = sy < 0 ? b : t;
+            auto rail = [&](float offset, float width, glm::vec4 color) {
+                const glm::vec2 a{x + sx * offset, y + sy * 59.f};
+                const glm::vec2 c{x + sx * 63.f, y + sy * offset};
+                FillScreenLine({a.x, cy}, a, width, color, depth);
+                FillScreenLine(a, c, width, color, depth);
+                FillScreenLine(c, {cx, c.y}, width, color, depth);
+            };
+            rail(5, 23, ink);
+            rail(4, 17, shell);
+            rail(12, 2, gold);
+            for (int i = 0; i < 3; ++i) {
+                const float u = 25.f + i * 6.f;
+                FillScreenLine({x + sx*u, y + sy*(57-u)}, {x + sx*(u+6), y + sy*(63-u)}, 2, gold, depth);
+            }
+        }
+        FillScreenLine({cx + sx*7, cy}, {cx + sx*18, cy}, 1.6f, lens, depth);
+        FillScreenLine({cx, cy + sx*6.5f}, {cx, cy + sx*17}, 1.6f, lens, depth);
+    }
+    // The central gauge stays the same physical size on wide displays.
+    FillScreenRect(cx-69, t, cx+69, t+23, ink, depth);
+    for (int i = 0; i < 16; ++i) {
+        const float x = cx-63 + i * 8;
+        FillScreenRect(x, t + (i % 5 == 0 ? 5.f : 9.f), x+5, t+17, i < zoom*16.f ? lens : shell, depth);
+    }
+}
 
 void CHud::DrawOptics(unsigned texture, int owner, bool talk, bool mist, float depth)
 {

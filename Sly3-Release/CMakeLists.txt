@@ -97,6 +97,7 @@ if(SLY_RUNTIME)
     include("${CMAKE_CURRENT_SOURCE_DIR}/runtime/command_sources.cmake")
     target_sources(Sly3-Release PRIVATE ${sly3_command_sources})
     set(sly3_behavior_sources ${sly3_command_sources} po.cpp cheat.cpp frontend.cpp game/task3.cpp hudwidget.cpp screenrt.cpp render.cpp emitter.cpp gl.cpp modcharacter3.cpp cmworld.cpp cplcy.cpp gadget.cpp gadget_attachment.cpp game/rccar3.cpp game/ship3.cpp mod_vehicle_appearance.cpp
+        damage.cpp jump.cpp water.cpp
         mod_vehicle_driver.cpp mod_vehicle_feedback.cpp mod_vehicle_headlights.cpp mod_vehicle_menu.cpp
         mod_vehicle_ragdoll.cpp
         mod_vehicle_scale.cpp vehicle_host.cpp mod_test_object.cpp mod_test_world.cpp mod_test_world_floor.cpp mod_test_water.cpp
@@ -290,6 +291,15 @@ endif()
 target_compile_definitions(Sly3-Release PRIVATE CANE_SDL_RUMBLE)
 find_package(Threads REQUIRED)
 target_link_libraries(Sly3-Release PRIVATE Threads::Threads)
+# ShadowNet (shadownet/: the save side files, Cross-Saves on the data access pages, speedrunner mode); the top level
+# includes cmake/shadownet.cmake first, a configure of this folder alone here
+if(NOT TARGET cane_shadownet)
+  include("${CMAKE_CURRENT_SOURCE_DIR}/../cmake/shadownet.cmake")
+endif()
+target_link_libraries(Sly3-Release PRIVATE cane_shadownet)
+# The trophies (docs/TROPHIES.md; trophies.cpp)
+include("${CMAKE_CURRENT_SOURCE_DIR}/../cmake/trophies.cmake")
+cane_trophies(Sly3-Release sly3)
 
 # Controller prompt atlases (Kenney Input Prompts 1.5A, CC0: licenses/kenney-input-prompts) and SDL_GameControllerDB,
 # embedded as cmake/prompts.cmake does for the launcher (platform/button_prompts.h, gamepad_mappings.h): the dynamic
@@ -368,7 +378,11 @@ if(SLY3_SDK_EDITOR_MODULE)
   endif()
   # Windows COFF objects from the regular game can be linked into the module directly.
   # Only the SDK entry/exports are separate. The game executable is not a DLL dependency.
-  add_library(SlyForgeWorldEditor MODULE "${slyforge_editor_entry}" $<TARGET_OBJECTS:Sly3-Release>)
+  # TARGET_OBJECTS only exports objects compiled directly by the game target.
+  # Its trophies.cpp also needs the two object libraries added by cane_trophies.
+  add_library(SlyForgeWorldEditor MODULE "${slyforge_editor_entry}" $<TARGET_OBJECTS:Sly3-Release>
+    $<TARGET_OBJECTS:cane_trophy_sets_Sly3-Release>
+    $<TARGET_OBJECTS:cane_trophy_module_Sly3-Release>)
   set_target_properties(SlyForgeWorldEditor PROPERTIES
     PREFIX "" LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/sdk-module"
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/sdk-module")

@@ -160,6 +160,40 @@ public class TouchLayoutTest {
         assertFalse(buttons[TouchLayout.B]);
     }
 
+    @Test public void reconTriggersDoNotPressTheShutterOrCloseButton() {
+        for (int width : new int[] {1920, 2340, 2400}) {
+            for (float scale : new float[] {TouchLayout.MIN_SCALE, 1f, TouchLayout.MAX_SCALE}) {
+                TouchLayout l = new TouchLayout();
+                l.setScale(scale);
+                l.layout(width, 1080, 0, 0, 0, 0);
+                l.down(1, l.x[TouchLayout.R3], l.y[TouchLayout.R3]);
+                l.setContext(TouchLayout.CONTEXT_RECON);
+                assertEquals(TouchLayout.CONTEXT_RECON, l.context());
+                l.up(1);
+                for (int key : new int[] {TouchLayout.R2, TouchLayout.L2}) {
+                    assertEquals(key, l.down(2, l.x[key], l.y[key]));
+                    l.compute(axes, buttons);
+                    assertEquals(key == TouchLayout.L2 ? 1f : -1f, axes[4], EPSILON);
+                    assertEquals(key == TouchLayout.R2 ? 1f : -1f, axes[5], EPSILON);
+                    for (boolean pressed : buttons) assertFalse(pressed);
+                    l.up(2);
+                }
+                l.down(3, l.x[TouchLayout.R2], l.y[TouchLayout.R2]);
+                l.down(4, l.x[TouchLayout.R3], l.y[TouchLayout.R3]);
+                l.compute(axes, buttons);
+                assertTrue(buttons[TouchLayout.R3_BUTTON]);
+                l.up(4);
+                l.setContext(TouchLayout.CONTEXT_GAMEPLAY);
+                l.compute(axes, buttons);
+                assertEquals(1f, axes[5], EPSILON); // native capture lasts until the actual release
+                assertFalse(buttons[TouchLayout.R3_BUTTON]);
+                l.up(3);
+                l.compute(axes, buttons);
+                assertEquals(-1f, axes[5], EPSILON);
+            }
+        }
+    }
+
     @Test public void shouldersTriggersAndSystemKeys() {
         TouchLayout l = phone();
         tap(l, l.x[TouchLayout.L1], l.y[TouchLayout.L1]); assertTrue(buttons[TouchLayout.LB]); l.cancelAll();
@@ -314,5 +348,30 @@ public class TouchLayoutTest {
         l.setOpacity(0); assertEquals(TouchLayout.MIN_OPACITY, l.opacity, EPSILON);
         l.resetCustomization(); l.layout(2400, 1080, 0, 0, 0, 0);
         assertEquals(phone().x[TouchLayout.FACE], l.x[TouchLayout.FACE], EPSILON);
+    }
+
+    @Test public void aFingerBesideThePageButtonsIsThePages() {
+        TouchLayout l = phone();
+        l.setContext(TouchLayout.CONTEXT_PAGE);
+        assertTrue(l.visible(TouchLayout.DPAD)); assertTrue(l.visible(TouchLayout.FACE));
+        assertFalse(l.visible(TouchLayout.STICK)); assertFalse(l.visible(TouchLayout.PAGE));
+        tap(l, l.dpadX(2), l.dpadY(2));
+        assertTrue(buttons[TouchLayout.DOWN]); assertFalse(l.held(TouchLayout.PAGE));
+        l.cancelAll();
+        for (float at : new float[] {.4f, .6f}) { // the stick's half and the camera's
+            assertEquals(TouchLayout.PAGE, l.down(1, l.width * at, l.height * .6f));
+            l.move(1, l.width * at + 40, l.height * .3f);
+            l.compute(axes, buttons);
+            assertEquals(l.width * at + 40, l.pointerX(TouchLayout.PAGE), EPSILON);
+            assertEquals(l.height * .3f, l.pointerY(TouchLayout.PAGE), EPSILON);
+            for (int a = 0; a < 4; a++) assertEquals(0, axes[a], EPSILON);
+            for (boolean button : buttons) assertFalse(button);
+            assertTrue(l.down(2, l.width * .5f, l.height * .5f) != TouchLayout.PAGE);
+            l.up(2); assertTrue(l.held(TouchLayout.PAGE));
+            l.up(1); assertFalse(l.held(TouchLayout.PAGE));
+        }
+        tap(l, l.width * .5f, l.height * .5f);
+        l.setContext(TouchLayout.CONTEXT_MENU);
+        assertFalse(l.held(TouchLayout.PAGE));
     }
 }

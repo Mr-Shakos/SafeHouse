@@ -60,6 +60,8 @@ struct BENTLEY : ACTOR
     float g1A0 = 0.0f;             // +0x1A0 (the gait's phase kept)
     int state = -1;                // +0x13D0
     float tState = 0.0f;           // +0x13D4
+    bool airBombUsed = false;
+    ASEGA* airBombClip = nullptr;
     int n16B0 = -1;                // +0x16B0 state 6's (the mine: 0 the summon, 1 held, 2 falling; 0x136040)
     struct ABILITY* pabil16B4 = nullptr;  // +0x16B4 the ability of state 6 (0x136A28)
     LO* ploCarried = nullptr;      // +0x186C the carried object (cid 0x64)
@@ -167,6 +169,7 @@ MURRAY* PmurrayFromLo(LO* plo);    // null outside 0x36
 STEP* PstepNewGang(ALO* palo);
 
 // The world's start (transition.cpp, after InitWorldActors): Bentley's and Murray's inits and post-loads.
+void InitGangMember3(LO* plo);   // one newly cloned Bentley or Murray
 void InitWorldGang(SW* psw);
 
 // orig: 0x00135248 (Bentley's state change)

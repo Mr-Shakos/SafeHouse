@@ -74,7 +74,6 @@
 #include "../regionids.h"
 
 #include <algorithm>
-#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -424,30 +423,11 @@ struct GAMESCPTHOST3 : SCPTHOST3
     }
     void StartRunCamera(RUN3& run, const SCPTCMD3& key, const SCPTCMD3* pnext, const SCPTCMD3* pnext2, float dtKey, float dtNext) override
     {
-        const auto readKey = [&run](const SCPTCMD3& cmd) {
-            CMKEY3 k = KeyFromCmd3(cmd, PloFindOid);
-            // Kaine rescue: the fixed reverse shots aim at Carmelita's waist.
-            // At the last zoom even her eyes are behind the upper matte in
-            // PS2 widescreen. Dolly back and raise both ends of each shot,
-            // keeping her screen-left lead, the lens and Dr. M's cuts intact.
-            if (run.pscpt && run.pscpt->oid == 4368 && cmd.an.size() == 16 &&
-                cmd.an[10] == -1 && cmd.an[11] == -1)
-            {
-                switch (cmd.an[15])   // camera marker, shared by PAL and USA
-                {
-                case 15675: case 15676: case 15679: case 15680:
-                case 15683: case 15684: case 15687: case 15688:
-                    k.pos += glm::vec3(-64.0f * std::cos(k.eul.z), -64.0f * std::sin(k.eul.z), 48.0f);
-                    break;
-                }
-            }
-            return k;
-        };
-        CMKEY3 k = readKey(key);
+        CMKEY3 k = KeyFromCmd3(key, PloFindOid);
         if (dtKey >= 0.0f) k.dtMove = dtKey;
-        CMKEY3 kn = pnext ? readKey(*pnext) : k;
+        CMKEY3 kn = pnext ? KeyFromCmd3(*pnext, PloFindOid) : k;
         if (pnext && dtNext >= 0.0f) kn.dtMove = dtNext;
-        const CMKEY3 kn2 = pnext2 ? readKey(*pnext2) : kn;
+        const CMKEY3 kn2 = pnext2 ? KeyFromCmd3(*pnext2, PloFindOid) : kn;
         const bool fReal = run.pscpt && (run.pscpt->grf & 0x200);
         if (static const bool s_f = std::getenv("SLY3_CAMPRINT") != nullptr; s_f)
             std::printf("scpt3: frame %d camera key start of %d: pos %.1f %.1f %.1f eul %.3f %.3f %.3f fov %.3f delay %.2f move %.2f grf 0x%X frame %d (%d) look %d (%d) posLook %.1f %.1f %.1f\n",
@@ -1604,13 +1584,7 @@ void RegisterTaskMethods3()
         JOB3* pj = PjobOfLo3(plo);
         if (!pj || NJobEndState3(pj) != 0) return CRef(TAGK_Void);
         if (FPrint()) std::printf("scpt3: frame %d job %d quit (current job %d)\n", s_cframe, pj->oid, g_tasks3.pjobCur ? g_tasks3.pjobCur->oid : -1);
-        if (!g_transition.fPending && s_psw && FChallengeRunning3()) EndChallenge3(s_psw);   // (0x283F70)
-        else if (!g_transition.fPending && s_psw)
-        {
-            if (plo->U32Field(0, 0x40, 0) == 2) RequestWorldWarp(s_psw, 0, sly3::POINT_DEFAULT, -1);
-            else StartEpisode3(s_psw, IepisodeCur());
-        }
-        JobEndQuit3(pj);
+        AbandonJob3(s_psw, pj);
         return CRef(TAGK_Void);
     });
     // the getters: 1373 (+0x7C), 1374 its last task done (0x187CD0), 1375 current (0x187CB8), 1376 / 1377 mode /

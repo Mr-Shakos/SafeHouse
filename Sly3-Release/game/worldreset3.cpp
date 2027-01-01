@@ -50,6 +50,7 @@
 #include "../binoc.h"
 #include "../cls.h"
 #include "../damage.h"
+#include "../debug_encounters.h"
 #include "../actor.h"
 #include "../guard.h"
 #include "../jobend3.h"
@@ -180,7 +181,8 @@ void ReleaseObjects3(SW* psw)
         // (the native ALO slot 27 tells the children itself: called on the tree's roots)
         if (!plo->paloParent)
             if (PFN27 pfn = reinterpret_cast<PFN27>(PvNativeVt(plo, 27))) pfn(plo, nullptr);
-        HandleLoSpliceEvent(plo, SPLICEEV3_RELEASE, false, 1, &refNone);
+        // (a proxy's 0x1FC7D0 sends itself no 18: only a detached row's does)
+        if (!FCidDerivedFrom(plo->Cid(), sly3::CID_PROXY)) HandleLoSpliceEvent(plo, SPLICEEV3_RELEASE, false, 1, &refNone);
     }
 }
 }  // namespace
@@ -203,6 +205,7 @@ void ResetSwInPlace3(SW* psw)
     for (const auto& pl : psw->aploAll)
         if (pl && IPlayerCarm3(pl.get()) >= 0) SetCarmPlayer3(pl.get(), -1);
     SetPoCurrent(psw, nullptr);
+    debug_encounters::onRetry(psw);
     // Option 846 can temporarily override the selected character. Clear it after the
     // real player so the failed attempt cannot keep camera focus on a scripted object.
     SetPoForced(psw, nullptr);
@@ -259,7 +262,7 @@ void ResetSwInPlace3(SW* psw)
         for (const auto& pl : psw->aploAll)
         {
             LO* plo = pl.get();
-            if (!plo || !plo->fSpareNs || !plo->fInWorld) continue;
+            if (!plo || !plo->fSpareNs || !plo->fInWorld || FCidDerivedFrom(plo->Cid(), sly3::CID_PROXY)) continue;   // (a proxy: 0x1FC8D0)
             if (PguardFromLo(plo)) ResetGuard(plo, nullptr);
             HandleLoSpliceEvent(plo, SPLICEEV3_ATTACH, false, 1, &refNone);
         }

@@ -46,6 +46,7 @@
 #include "../frame.h"
 #include "../sidebag.h"
 #include "../projectile.h"
+#include "../debug_ordnance.h"
 #include "../ref.h"
 #include "../routetele.h"
 #include "../screenrt.h"
@@ -64,6 +65,7 @@
 #include "../xf.h"
 #include "../xfphys.h"
 #include "biplane3.h"
+#include "../debug_ride.h"
 #include "../aicarm3.h"
 #include "sly3.h"
 #include "task3.h"
@@ -849,7 +851,7 @@ void UpdateMan(PLANE3& p)   // 0x143628
         {
         case 0:
         {
-            if (Bands().ceiling < PosOf(p.palo).z)
+            if (!sly3::debugprops::owns(p.palo) && Bands().ceiling < PosOf(p.palo).z)
             {
                 SetState(p, 3);
                 break;
@@ -1007,6 +1009,12 @@ float g_dfT = 0.0f;
 void Shoot(PLANE3& p)   // 0x144E40
 {
     if (!FCanFire(p)) return;
+    if (sly3::debugprops::owns(p.palo))
+    {
+        debug_encounters::fire(p.palo, debug_encounters::Weapon::Plane, FwdOf(p.palo));
+        p.tShot = g_clock.t + 1.f / (p.rate > .1f ? p.rate : 10.f);
+        return;
+    }
     if (p.gunResource && p.launcher && !p.aguns.empty())
     {
         PLANEGUN& g = p.aguns[std::min<size_t>(p.igun, p.aguns.size() - 1)];
@@ -1047,7 +1055,9 @@ bool FOutOfRange(PLANE3& p)
     const glm::vec3 pos = PosOf(p.palo);
     switch (p.mode)
     {
-    case 0: return std::sqrt(pos.x * pos.x + pos.y * pos.y) > Bands().rangePlayer;
+    // Outside h_dogfight both flight limits default to zero. A menu copy
+    // must not enter the mission's fade/warp loop.
+    case 0: return !sly3::debugprops::owns(p.palo) && std::sqrt(pos.x * pos.x + pos.y * pos.y) > Bands().rangePlayer;
     case 1: return glm::length(pos) > Bands().rangeAi;
     default: return false;
     }
@@ -1231,6 +1241,7 @@ void SetState(PLANE3& p, int st)
         if (p.sndEngine) { p.sndEngine->Stop(0.0f); p.sndEngine = CSndRef(); }   // (out of the world: 0x146360 not run)
         if (p.peDeath) TriggerPe(p.peDeath);
         Remove(p.palo);
+        if (sly3::debugprops::owns(p.palo)) break;
         if (!p.mode) Broadcast3(0xC, p.palo);
         else if (p.k190 == 1) Broadcast3(0x53, p.palo);
         break;
@@ -1891,6 +1902,16 @@ void UpdatePlane(LO* plo)
     p.eul = cmm::DecomposeEulerMatrix(glm::mat3(MatObj(p.palo)));
     UpdatePlaneState(p);
     if (p.state != 5) UpdateContacts(p);
+    if (p.state != 5 && sly3::debugprops::owns(p.palo) && g_clock.dt > 0.f)
+    {
+        const auto v = VelAloPos(p.palo);
+        const auto swept = debug_encounters::clipFlight(PosOf(p.palo), v, g_clock.dt);
+        if (glm::length(swept-v) > 1.f)
+        {
+            SetVelWorld(p,swept);
+            if (g_clock.t - p.tHit > .25f) { TriggerJoyRumbleRumk(1,.2f); p.tHit = g_clock.t; }
+        }
+    }
     UpdateLooks(p);
     UpdateEngineSound(p);   // 0x146360 (the update 0x141500's last call)
     WakeAlo(p.palo);
@@ -2719,6 +2740,33 @@ void SyncPlaneCameraView3(LO* plo, CM* pcm)
     pcp->vel = glm::vec3(0.0f);
     SetCmPolicy(pcm, 7, pcp.get(), plo, nullptr);
     if (NPrint()) std::printf("plane3: %d view camera on\n", plo->oid);
+}
+
+void sly3::debugprops::beginFlight(LO* plo)
+{
+    if (!owns(plo)) return;
+    if (PLANE3* p = Pplane(plo))
+    {
+        p->mode = 0;
+        p->fFadeHit = 0;
+        p->fInfinite = true;
+        p->ploFade = p->fadeHit = nullptr;
+        ResetPlane(*p);
+        SetVelWorld(*p, p->spd * FwdOf(p->palo));
+    }
+}
+
+void sly3::debugprops::endFlight(LO* plo)
+{
+    if (!owns(plo)) return;
+    if (PLANE3* p = PplaneFind(plo))
+    {
+        // Removing the plane also stops UpdatePlane, so revoke its
+        // camera and engine loop here, once the pilot has the pad back.
+        SyncCamera(*p);
+        if (p->sndEngine) p->sndEngine->Stop(0.1f);
+        p->sndEngine = CSndRef();
+    }
 }
 
 void RestorePlane3(LO* plo)

@@ -1,6 +1,9 @@
 // Sly2-Release: Sly 2: Band of Thieves as a native PC port (see PLAN.md).
 // Development commands for now; the game loop comes with milestone M2/M3.
 
+#include "speedrun.h"
+#include "trophies.h"
+#include "../platform/gpu_choice.h"
 #ifdef SLY_RUNTIME_BEHAVIOR
 #include "mod_test_object.h"
 #include "level_design.h"
@@ -518,16 +521,18 @@ int PhysCheckMain(const std::vector<std::string>& args);  // physcheck.cpp
 #include "../platform/gl_context.h"
 #if defined(_WIN32) && SLY3_EDITOR && defined(CANE_VULKAN) && defined(SLY_RUNTIME_WASM)
 #include "shader_compile.h"
-// Offline Studio check. Read the three named stages from a temporary working
-// directory. No renderer, mod activation, game data or user profile is needed.
+// Offline Studio check. Read the named stages and optional v2 pipeline from
+// a private directory. No renderer, mod activation, data or profile is needed.
 static int CheckStudioGLSL()
 {
     namespace packs = slyforge::packs;
     try {
-        const packs::Sources files{
-            packs::read("screen.vert", 16384), packs::read("common.glsl", 16384),
-            packs::read("post.frag", 16384)
-        };
+        const auto files = packs::loadSources(".", true);
+        if (!files.pipeline.empty()) {
+            packs::validateProgram(files);
+            std::puts("slyforge-glsl/2");
+            return 0;
+        }
         auto code = packs::prepare(files, true);
         packs::Compiler compiler;
         compiler.build(code.vs, 0);
@@ -741,6 +746,7 @@ int main(int argc, char** argv)
 #ifdef _WIN32
     if (argc == 2 && !std::strcmp(argv[1], "--mod-editor-preview-support")) {
         std::puts("slyforge-editor-preview/1");
+        std::puts("slyforge-editor-input/1");
         return 0;
     }
 #endif
@@ -977,6 +983,9 @@ int main(int argc, char** argv)
         else if (!std::strcmp(argv[i], "--settings-selftest")) command = "settings-selftest";
         else if (!std::strcmp(argv[i], "--renderer-selftest")) command = "renderer-selftest";
         else if (!std::strcmp(argv[i], "--gl-selftest")) command = "gl-selftest";
+#if defined(_WIN32) && defined(SLY_RUNTIME_BEHAVIOR)
+        else if (!std::strcmp(argv[i], "--studio-selftest")) command = "studio-selftest";
+#endif
         else if (!std::strcmp(argv[i], "--rumble-selftest")) command = "rumble-selftest";
         else if (!std::strcmp(argv[i], "--audio-selftest")) { command = "audio-selftest"; if (i + 1 < argc && argv[i + 1][0] != '-') arg = argv[++i]; }
         else if (!std::strcmp(argv[i], "--list-audio-devices")) command = "list-audio-devices";
@@ -1326,6 +1335,14 @@ int main(int argc, char** argv)
         }
         cane::prepareSeriesSaveProfile(cane::GameId::Sly3, 0x6808, 0x5408);
     }
+#if defined(_WIN32) && defined(SLY_RUNTIME_BEHAVIOR)
+    if (command && !std::strcmp(command, "studio-selftest"))
+    {
+        if (fRendererArg) g_rendererWanted = rendererArg;
+        int ShaderStudioSelfTest(const std::string&);
+        return ShaderStudioSelfTest(out);
+    }
+#endif
     if (command && !std::strcmp(command, "gl-selftest"))   // (no disc; --renderer as for play)
     {
         if (fRendererArg) g_rendererWanted = rendererArg;
@@ -1676,7 +1693,11 @@ int main(int argc, char** argv)
         go.height = vo.height;
         go.loadmaps = vo.loadmaps;
         for (JOYPRESS& press : go.apress) press.frame -= go.vbBase;  // (--press-vblank-base: the reference's vblanks)
-        return RunGame(go);
+        SpeedrunInit();   // (speedrun.h: the launcher's speedrunner mode)
+        TrophiesStart();
+        const int nExit = RunGame(go);
+        TrophiesStop();
+        return nExit;
     }
     std::fprintf(stderr,
                  "usage: Sly2-Release [--disc disc.iso | --data-dir dir] --list-keys | --dump-world VA|SECTOR:CB [--out file]\n"
@@ -1690,6 +1711,7 @@ int main(int argc, char** argv)
 
 #ifdef __SWITCH__
 #undef main
+#include "../ape-common/trophies/sly_trophies.h"
 #include "../platform/switch/image_install.h"
 namespace
 {
@@ -1710,5 +1732,5 @@ bool FInstalled(const std::string& data) { return CaneSwitch::DiscImageInstalled
 // installer, then Sly3Main with the installation and the user folder, as the PC launcher starts it). The only global
 // symbol of the game's object (cmake/Switch.cmake).
 extern "C" const CaneSwitch::Game cane_game_sly3;
-const CaneSwitch::Game cane_game_sly3 = {"sly3", "Sly 3: Honor Among Thieves", FInstalled, &s_install, Sly3Main};
+const CaneSwitch::Game cane_game_sly3 = {"sly3", "Sly 3: Honor Among Thieves", FInstalled, &s_install, Sly3Main, nullptr, cane::trophies::SetOf};
 #endif

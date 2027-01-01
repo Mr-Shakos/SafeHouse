@@ -69,6 +69,13 @@ bool FHaveWorldLights();
 uint32_t WorldLightsVersion();      // changes whenever a light, the world shader or the set changes
 const LIGHTSET& WorldLights();      // the active lights in the order they were first set
 
+// Read-only game-thread traversal for the optional tiled post pass. The registration
+// slot identifies a source until the next reset, including across transform updates.
+// Each enabled point is reported once, before the independent bake/context limits.
+uint32_t WorldLightsGeneration();
+using WorldPointVisitor = void (*)(void*, uint32_t slot, const LIGHTREC&, bool baked, bool context);
+void VisitWorldPointLights(void* user, WorldPointVisitor visit);
+
 // P_M for one static group: colours of every vertex the light bake owns (VTXGLOB::fUnbaked).
 // matWorld: the group's world matrix; posSphere/sRadius: its bounding sphere in world space.
 // What a bake at this place depends on (the matrix, the lights that reach the sphere, the world shader colour): equal
@@ -92,7 +99,7 @@ bool FBakeLightsUnchangedForAll(uint32_t v, const LIGHTSET& lights);
 #include <vector>
 // palSel: the four SelectLights(lights, posCenter) chose, when the caller has them (else chosen here).
 void ForwardGlobLighting(GLOB& glob, const glm::mat4& matWorld, const glm::vec3& posCenter, const LIGHTSET& lights,
-                         const std::vector<glm::mat4>* pamatBone = nullptr, const LIGHTREC* palSel = nullptr);
+                         const std::vector<glm::mat4>* pamatBone = nullptr, const LIGHTREC* palSel = nullptr, bool fCoin = false);
 
 // The four lights 0x1A4478 / 0x1A3F78 would choose at a point (strongest contribution first). sRadius: the light
 // context's radius (Sly 3, orig3 0x1C5E98: a light's strength is taken at max(distance - radius, 0); the context's

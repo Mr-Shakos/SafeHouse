@@ -36,6 +36,7 @@ public:
     bool fWideEdgesObj = false;
     // Only the active actor's panel artwork. Font glyphs and video windows have their own transforms.
     bool reflowBinoc = false;
+    bool bentleyBinoc = false;
     bool cloudBinoc = false;
     int binocInk = 0;
     // (QoL) the object being drawn is the episode menu: its pictures are cut at the 4:3 canvas's left / right border
@@ -106,6 +107,7 @@ public:
     // (the width corrected for the canvas's 480 / 448 pixel aspect); rgba in GS units, z 0..1 (1 on top).
     void DrawRing(float cx, float cy, float rOuter, float rInner, float u, glm::vec4 rgba, float z = 1.0f);
     void DrawOptics(unsigned texture, int owner, bool talk, bool mist, float depth);
+    void DrawPenelopeScope(float zoom, float depth);
     // An icon-font glyph (dynamic: promptglyph.h) centred at (cx, cy) canvas pixels, h pixels high, at a depth
     void DrawIconGlyph(const FONTBRX& icons, char ch, float cx, float cy, float h, float depth);
     // An icon-font glyph's box in PS2 frame pixels as it would be drawn with st (false: no polygons)
@@ -115,6 +117,10 @@ public:
     void FillScreenRect(float x0, float y0, float x1, float y1, glm::vec4 rgba, float z = 1.0f);
     // Triangles (every three points one) in PS2 frame pixels, in one colour (GS units), drawn over what is queued so far
     // (hackmouse.cpp's crosshair).
+    // A solid, depth-tested model in canvas coordinates. Uses the normal HUD batch
+    // on every renderer, including consoles without custom shader support.
+    struct ModelPoint { glm::vec2 pos; glm::vec4 color; float z; };
+    void DrawModel(const std::vector<ModelPoint>& triangles);
     void FillScreenTris(const glm::vec2* apos, int cpos, glm::vec4 rgba, float z = 1.0f);
     // (QoL, controlspage.cpp) a sprite's polygons as DrawSprite would place them: PS2 frame pixels, colours in GS
     // units after the state's scale / offset, depth 0..1

@@ -150,11 +150,12 @@ final class TouchControls extends View implements InputManager.InputDeviceListen
         if (context == layout.context()) return;
         if (context == TouchLayout.CONTEXT_NATIVE) { layout.cancelAll(); java.util.Arrays.fill(pressedBefore, false); }
         layout.setContext(context);
-        publish(); invalidate();
+        publishPage(); publish(); invalidate();
     }
     void close() { release(); if (manager != null) manager.unregisterInputDeviceListener(this); }
     void release() {
         layout.cancelAll(); editDrag = DRAG_NONE; editPointer = -1;
+        publishPage();
         layout.compute(axes, buttons);
         java.util.Arrays.fill(pressedBefore, false);
         NativeBridge.nativeTouch(!physical, axes, buttons, -1);
@@ -345,9 +346,10 @@ final class TouchControls extends View implements InputManager.InputDeviceListen
                 disc(canvas, layout.faceX(b), layout.faceY(b), layout.faceRadius, pressed, alpha);
                 symbol(canvas, b, layout.faceX(b), layout.faceY(b), layout.faceRadius, pressed ? 1 : alpha * 1.15f);
             }
-        if (shown(TouchLayout.L2)) pill(canvas, TouchLayout.L2, "L2", axes[4] > 0, alpha, false);
+        final boolean zoom = layout.context() == TouchLayout.CONTEXT_RECON && !editing;
+        if (shown(TouchLayout.L2)) pill(canvas, TouchLayout.L2, zoom ? "L2 −" : "L2", axes[4] > 0, alpha, zoom);
         if (shown(TouchLayout.L1)) pill(canvas, TouchLayout.L1, "L1", buttons[TouchLayout.LB], alpha, false);
-        if (shown(TouchLayout.R2)) pill(canvas, TouchLayout.R2, "R2", axes[5] > 0, alpha, false);
+        if (shown(TouchLayout.R2)) pill(canvas, TouchLayout.R2, zoom ? "R2 +" : "R2", axes[5] > 0, alpha, zoom);
         if (shown(TouchLayout.R1)) pill(canvas, TouchLayout.R1, "R1", buttons[TouchLayout.RB], alpha, false);
         if (shown(TouchLayout.SELECT)) pill(canvas, TouchLayout.SELECT, "SELECT", buttons[TouchLayout.BACK], alpha, false);
         if (shown(TouchLayout.START_KEY)) pill(canvas, TouchLayout.START_KEY, "START", buttons[TouchLayout.START], alpha, false);
@@ -430,7 +432,7 @@ final class TouchControls extends View implements InputManager.InputDeviceListen
         return Math.abs(px - cx) <= pu() * .15f && Math.abs(py - buttonY()) <= pu() * .05f;
     }
     void startEditing() {
-        layout.cancelAll(); publish();
+        layout.cancelAll(); publishPage(); publish();
         editing = true; editDrag = DRAG_NONE; editPointer = -1; invalidate();
     }
     private void finishEditing() { save(); editing = false; editDrag = DRAG_NONE; editPointer = -1; invalidate(); }
@@ -488,6 +490,15 @@ final class TouchControls extends View implements InputManager.InputDeviceListen
     }
 
     // ---- Input ---------------------------------------------------------
+    // The finger on the game's page (TouchLayout.PAGE), at every change: a tap can be shorter than a frame.
+    private boolean pageHeld;
+    private void publishPage() {
+        final boolean held = layout.held(TouchLayout.PAGE) && getWidth() > 0 && getHeight() > 0;
+        if (!held && !pageHeld) return;
+        pageHeld = held;
+        NativeBridge.nativePageFinger(held, held ? layout.pointerX(TouchLayout.PAGE) / getWidth() : 0,
+            held ? layout.pointerY(TouchLayout.PAGE) / getHeight() : 0);
+    }
     private void publish() {
         if (!layout.compute(axes, buttons) || physical) return;
         NativeBridge.nativeTouch(true, axes, buttons, layout.context());
@@ -520,7 +531,7 @@ final class TouchControls extends View implements InputManager.InputDeviceListen
         for (int i = 0; i < event.getPointerCount(); ++i)
             if (!(i == index && (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP)))
                 layout.move(event.getPointerId(i), event.getX(i), event.getY(i));
-        publish();
+        publishPage(); publish();
         if (layout.held(TouchLayout.STICK) || layout.held(TouchLayout.CAMERA)) invalidate();
         return true;
     }

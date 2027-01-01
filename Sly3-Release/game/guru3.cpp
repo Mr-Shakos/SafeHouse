@@ -42,6 +42,8 @@
 #include "game/scptgame3.h"
 #include "cm.h"
 #include "splitscreen3.h"
+#include "../debug_ordnance.h"
+#include "../debug_cast.h"
 
 #include <algorithm>
 #include <cmath>
@@ -554,6 +556,16 @@ bool FPkFwCanFire(GURU* p)
 void SetPkFwState(GURU* p, int n)
 {
     if (p->stateFw == n) return;
+    // The donor's launch script refers to mission proxies. Only supply the
+    // missing shot on a menu import, after the actual charge animation.
+    if (g_psw && debugcast::detail::pandaSerial == g_psw->serial &&
+        debugcast::detail::importedPanda == p->palo && n == 2 &&
+        (p->stateFw == 0 || p->stateFw == 1) && p->cCharge > 0) {
+        auto aim = glm::vec3(g_cm.mat[0]);
+        if (p->ctarget && p->atarget[0].ploOwner && p->atarget[0].ploOwner->fInWorld)
+            aim = PosLoWorld(p->atarget[0].ploOwner) - PosLoWorld(p->palo);
+        debug_encounters::fire(p->palo, debug_encounters::Weapon::Firework, aim, p->cCharge);
+    }
     switch (p->stateFw)
     {
     case -1:
@@ -1232,27 +1244,28 @@ GURU* PguruFromLo(LO* plo)
 
 STEP* PstepNewGuru3(ALO* palo) { return FIsGuru3(palo) || FIsPenelope3(palo) || FIsPandaKing3(palo) ? new GURU() : nullptr; }
 
-void InitWorldGuru3(SW* psw)
+void InitGuruMember3(LO* plo)
 {
-    for (CID cid : {CID(CID_GURU), CID(CID_PENELOPE)})
-    for (LO* plo : psw->mpcidaplo[cid])
+    StepPhysOf(static_cast<ALO*>(plo));
+    if (GURU* p = PguruFromLo(plo))
     {
-        StepPhysOf(static_cast<ALO*>(plo));
-        if (GURU* p = PguruFromLo(plo))
+        if (plo->Cid() == CID_PANDA_KING)
+        {
+            InitPandaKing(p);
+            PostLoadPandaKing(p);
+        }
+        else
         {
             InitGuru(p);
             PostLoadGuru(p);
         }
     }
-    for (LO* plo : psw->mpcidaplo[CID_PANDA_KING])
-    {
-        StepPhysOf(static_cast<ALO*>(plo));
-        if (GURU* p = PguruFromLo(plo))
-        {
-            InitPandaKing(p);
-            PostLoadPandaKing(p);
-        }
-    }
+}
+
+void InitWorldGuru3(SW* psw)
+{
+    for (CID cid : {CID(CID_GURU), CID(CID_PENELOPE), CID(CID_PANDA_KING)})
+        for (LO* plo : psw->mpcidaplo[cid]) InitGuruMember3(plo);
 }
 
 // orig3 0x22D080 (vt slot 101, Sly 2's 90: the step's second mesh by the state)

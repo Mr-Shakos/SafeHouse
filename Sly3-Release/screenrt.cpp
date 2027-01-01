@@ -973,8 +973,31 @@ void DrawAlternateControllerGuide(const CScreenPlayer& player, const FONTBRX* ic
 }
 }  // namespace
 
+namespace
+{
+bool s_fKeepBoxes = false;
+std::vector<std::pair<glm::vec2, glm::vec2>> s_abox;   // (KeepHudBoxes)
+void KeepBox(const CHud::MARK& mark)
+{
+    glm::vec2 lo, hi;
+    if (s_fKeepBoxes && g_hud.FBoundsSince(mark, lo, hi)) s_abox.emplace_back(lo, hi);
+}
+}  // namespace
+void KeepHudBoxes(bool fKeep)
+{
+    s_fKeepBoxes = fKeep;
+    if (!fKeep) s_abox.clear();
+}
+bool FHudBoxIn(glm::vec2 lo, glm::vec2 hi)
+{
+    return std::any_of(s_abox.begin(), s_abox.end(), [&](const auto& b) {
+        return b.first.x < hi.x && b.second.x > lo.x && b.first.y < hi.y && b.second.y > lo.y;
+    });
+}
+
 void DrawScreenObjs(SW* psw)
 {
+    s_abox.clear();
     if (!psw) return;
     std::vector<std::shared_ptr<SCREENOBJ>> aso;
     for (LO* plo : AploOfClass(psw, S3CID(0x7E)))
@@ -1094,6 +1117,7 @@ void DrawScreenObjs(SW* psw)
         // (the binocucom's full-screen pieces: screen3.h FWideEdgesScreen3)
         g_hud.fWideEdgesObj = FWideEdgesScreen3(plo);
         g_hud.reflowBinoc = g_hud.fWideEdgesObj && owner && !guru && !lens.texture;
+        g_hud.bentleyBinoc = g_hud.reflowBinoc && owner->Cid() == sly3::CID_BENTLEY;
         g_hud.cloudBinoc = cloud && plo->oid == 1038;
         g_hud.binocInk = g_hud.reflowBinoc ? lens.ink : 0;
         g_hud.oidObj = plo->oid;
@@ -1116,6 +1140,7 @@ void DrawScreenObjs(SW* psw)
                 g_hud.ShiftSince(mark, delta);
             }
         }
+        KeepBox(mark);
         if (plo == lastRim && owner)
         {
             if (s_fDbg)
@@ -1125,7 +1150,7 @@ void DrawScreenObjs(SW* psw)
                 g_hud.DrawOptics(cloud ? 0u : lens.texture, owner->oid, talk, cloud,
                                  (g_zScreenBase + 261900.0f) / 16777216.0f);
         }
-        g_hud.reflowBinoc = g_hud.cloudBinoc = false;
+        g_hud.reflowBinoc = g_hud.cloudBinoc = g_hud.bentleyBinoc = false;
         g_hud.binocInk = 0;
         if (fFourThree) g_hud.Pillarbox(glm::vec4(0, 0, 0, 128), (g_zScreenBase + 262000.0f) / 16777216.0f);   // (over the world, under higher priorities)
         g_hud.fWideRectsOnlyObj = false;
@@ -1146,6 +1171,20 @@ void DrawScreenObjs(SW* psw)
         g_zScreenBase = 0.0f;
         g_pfnScriptString = pfnOld;
         return;
+    }
+    if (!g_hud.band2p.f && !split3::FActive() && !FMenuShown() && !FSkipCutFastForward() &&
+        FActiveCplcy(&g_cmpolicies.cprecon))
+    {
+        LO* player = PloPoCurrent(psw);
+        if (player && player->Cid() == sly3::CID_PENELOPE &&
+            std::none_of(adraw.begin(), adraw.end(), [](const auto& entry) {
+                const int oid = entry.first->oid;
+                return oid == 1038 || oid == 1039 || oid == 1042;
+            }))
+        {
+            if (ACTOR* actor = PactorFromLo(player); actor && actor->nF20 == 0 && actor->nF04 == 1)
+                g_hud.DrawPenelopeScope(g_cmpolicies.cprecon.uZoom, g_zScreenBase / 16777216.0f);
+        }
     }
     if (hangarDirections) DrawHangarDirections3(picons);
     DrawGadgetIcons(pfont, picons);   // (the gadget widget's draw, 0x1DAC58)
@@ -1223,6 +1262,8 @@ bool FCounterText3(const LO* plo, int i, std::string* pstr)
     *pstr = it->second[size_t(i)];
     return true;
 }
+
+int IdScreenScriptText(int id) { return IdScreenScriptText3(id, s_psrtDrawing ? s_psrtDrawing->aarg : nullptr); }
 
 std::string StrScreenScript(int id)
 {

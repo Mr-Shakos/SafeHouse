@@ -5,6 +5,8 @@
 //   Sly2-Release [--world W] [--frames N] [--headless] [--fixed-dt] [--press BTN@frame+n,...]
 //               [--frame-dump file] [--screenshot file]
 
+#include "speedrun.h"
+#include "trophies.h"
 #include "texmod.h"
 #include "renderer.h"
 #include "fastpaths.h"
@@ -124,6 +126,11 @@ extern uint32_t g_uRandState;  // xfmath.cpp
 #include <optional>
 #if defined(_WIN32) || defined(SLY3_ANDROID_SHADERC)
 #include "shader_engine.h"
+#ifdef _WIN32
+#include "shader_live_menu.h"
+#include "shader_studio_test.h"
+int ShaderStudioSelfTest(const std::string& path) { return slyforge::packs::selfTest(path); }
+#endif
 #endif
 #endif
 #include "mod_vehicle_appearance.h"
@@ -179,6 +186,7 @@ const char* SzConvertWorldName(int iwrec);   // convert.cpp
 #include "sea_loading.h"
 #include "sea_intro_approved.h"
 #include "studio_viewport.h"
+#include "shader_live_camera.h"
 #endif
 #ifndef CLOCK_THREAD_CPUTIME_ID
 #define CLOCK_THREAD_CPUTIME_ID 3   // (newlib on the Switch: the FPS log's thread CPU column; clock_gettime fails for it)
@@ -923,12 +931,13 @@ void DebugUnlockAll(SW* psw)   // (also the debug menu's Player page, debugmenu.
     refTrue.SetBool(1);
     for (int i = 0; i < 64; ++i)
         if (FSetProgress({"powerUps", "mppukfAcquired", std::to_string(i)}, refTrue)) ++c;
+    const CRef refHad = RefGetProgress({"loot", "ccoin"});
     CRef refCoins;
-    refCoins.SetS32(9999);
+    refCoins.SetS32(std::max(refHad.m_tagk == TAGK_S32 ? refHad.m_n : 0, 9999));   // (never fewer than the player had)
     FSetProgress({"loot", "ccoin"}, refCoins);
     const int csh = UnlockSafeHouseCharacters(psw);
     NotifyPlayersPowerups(psw);
-    std::printf("F6: %d powerups acquired, 9999 coins, Sly / Bentley / Murray selectable at the safe house "
+    std::printf("F6: %d powerups acquired, at least 9999 coins, Sly / Bentley / Murray selectable at the safe house "
                 "(%d safe house%s here updated; others as they load)\n", c, csh, csh == 1 ? "" : "s");
 }
 void ReportSlyHarness();
@@ -1005,6 +1014,7 @@ int RunGame(const GAMEOPTS& go)
         {
             std::printf("save: %s\n", path.c_str());
             ReadModSave(path);   // (mod packages' custom tasks, modsave.h)
+            TrophiesSaveLoaded();
         }
         else std::printf("save: none (%s)\n", error.c_str());
     }
@@ -1281,9 +1291,9 @@ int RunGame(const GAMEOPTS& go)
         CBuildSceneFromSw(psw.get(), scene, &apalo);
         // the world's lights natively (lightsw.h: the lights' records from their options and transforms)
         if (UpdateWorldLightsFromSw(psw.get()) > 0) ApplyLighting(scene, WorldLights());
+        else ApproximateBakeLighting(scene);
         // (debug: SLY3_LIGHTCHECK=ram: the world's light records against a reference RAM dump's, lightsw.h)
         if (const char* sz = std::getenv("SLY3_LIGHTCHECK"); sz) CheckLightsAgainstRam(psw.get(), sz, std::getenv("SLY3_LIGHTCHECKV") != nullptr);
-        else ApproximateBakeLighting(scene);
         // (test aid: SLY2N_HIDDENWINDOW=1: a windowed run (input, pacing, VR) with its window never shown)
         static const bool s_fHidden = std::getenv("SLY2N_HIDDENWINDOW") != nullptr;
 #if defined(_WIN32) && defined(SLY_RUNTIME_BEHAVIOR)
@@ -2878,7 +2888,13 @@ int RunGame(const GAMEOPTS& go)
                 }
                 scene.nForeground = s_fAnyForeground ? 1 : 0;
             }
+#if defined(_WIN32) && defined(SLY_RUNTIME_BEHAVIOR)
+            const auto beforeGadget = scene.aglobset.size();
+#endif
             const sly3::GadgetAttachmentDrawScope drawGadgetAttachment(scene, apalo, psw.get());
+#if defined(_WIN32) && defined(SLY_RUNTIME_BEHAVIOR)
+            const auto afterGadget = scene.aglobset.size();
+#endif
             const sly3::ModVehicleAppearanceDrawScope drawVehicleAppearances(scene, apalo, psw.get());
 #ifdef SLY_RUNTIME_BEHAVIOR
             const slyforge::TestObjectDrawScope drawTestObject(scene, psw.get(), apalo);
@@ -2968,13 +2984,20 @@ int RunGame(const GAMEOPTS& go)
                 if (go.fModTestWorld && sly3::FModTestWorld(psw.get()))
                     sly3::ApplyModTestCamera(psw.get(), cam);
             }
+#if defined(_WIN32)
+            // Only the main view can borrow the actor's eyes. The authored
+            // camera above remains authoritative for simulation and input.
+            slyforge::live::view::Visibility visibility(scene);
+            slyforge::live::view::apply(psw.get(), cam, nativeCamera, scene, apalo, visibility,
+                beforeGadget, afterGadget, fFreeCam || (fWindow && vr::FActive()) ||
+                !go.cameraRam.empty() || !go.camera.empty() || std::getenv("SLY3_CAMAT"));
+#endif
 #endif
             // Align glare and shaft cross-sections with the final view, including
             // the editor camera, while light origins stay on the authored lenses.
             const sly3::ModVehicleHeadlightDrawScope drawVehicleHeadlights(scene, psw.get(), cam.pos);
             {
-                void PlaceSkiesAtCamera(SCENE& scene, const std::vector<ALO*>& apalo, const glm::vec3& posCam);   // sky.cpp
-                PlaceSkiesAtCamera(scene, apalo, cam.pos);
+                PlaceSkiesAtCamera(scene, apalo, cam);
                 SetPeCameraOf(cam);   // (pe.cpp: the drawn camera)
             }
             // (debug: SLY3_DRAWMATPRINT=oid,oid...: each drawn frame's first glob matrix of those ALOs (the drawn pose;
@@ -3088,8 +3111,7 @@ int RunGame(const GAMEOPTS& go)
                         g_display.renderWidth = rs.dx, g_display.renderHeight = rs.dy;
                         g_display.rAspectPicture = float(rs.dx) / float(rs.dy);
                         {
-                            void MoveSkies(SCENE& scene, const std::vector<ALO*>& apalo, const glm::vec3& d);   // sky.cpp
-                            MoveSkies(scene, apalo, camView.pos - posSkyCam);   // (s3-plane: from the last view's camera)
+                            MoveSkies(scene, apalo, camView.pos - posSkyCam, camView);   // (s3-plane: from the last view's camera)
                             posSkyCam = camView.pos;
                         }
                         g_iviewScene3 = iv;   // (hudwidget.h: the view's sky fades)
@@ -3181,8 +3203,7 @@ int RunGame(const GAMEOPTS& go)
                     }
                     SetPeCameraOf(cam);
                     {
-                        void MoveSkies(SCENE& scene, const std::vector<ALO*>& apalo, const glm::vec3& d);   // sky.cpp
-                        MoveSkies(scene, apalo, cam.pos - posSkyCam);   // (back at the world camera)
+                        MoveSkies(scene, apalo, cam.pos - posSkyCam, cam);   // (back at the world camera)
                     }
                     if (!fHudViews) DrawHud(psw.get(), g_gl.renderWidth, g_gl.renderHeight);
                     split3::DrawOverlay(g_gl.renderWidth, g_gl.renderHeight);
@@ -3209,17 +3230,28 @@ int RunGame(const GAMEOPTS& go)
 #endif
 #if (defined(_WIN32) || defined(SLY3_ANDROID_SHADERC)) && defined(SLY_RUNTIME_BEHAVIOR)
                     shaderPacks.prepare();
+                    // Track submitted water independently of sky/atmosphere overrides.
+                    // Vehicle and synthetic previews have no disc-world surfaces.
+                    const int surfaceRecord = g_transition.iwrecCur;
+                    const bool worldSurfaces = !go.fModTestWorld && !go.fVehicleAppearancePlaytest &&
+                        !go.fVehicleSpawnPlaytest;
+                    shaderPacks.beginSurfaces(worldSurfaces && !g_transition.fPending &&
+                        g_transition.fWorldDataLoaded && surfaceRecord>0 && surfaceRecord<sly3::CWORLD && psw,surfaceRecord,
+                        g_cm.ccpr > 0 && g_cm.acpr[0].pcplcy == &g_cmpolicies.cprecon);
+                    shaderPacks.armView(cam,!g_transition.fPending);
+                    // Use the same placement indices and SKY class as PlaceSkiesAtCamera.
+                    if(auto& v=slyforge::packs::projection::mainView; v.sky.target) {
+                        for(size_t i=0;i<scene.aglobset.size() && i<apalo.size();++i)
+                            if(apalo[i] && apalo[i]->Cid()==S3CID(0x61) && !apalo[i]->axf.empty())
+                                v.addSky(&scene.aglobset[i]);
+                        shaderPacks.orientMaterials(!(effect && effect->enabled()) && !guestProfile &&
+                            (record<0 || record>=sly3::CWORLD || !profiles.specified[record]) &&
+                            previewRecord!=g_transition.iwrecCur);
+                    }
 #endif
                     {
 #ifdef SLY_RUNTIME_BEHAVIOR
                         const slyforge::native_water::Pass::Mask mask{guestWater, scene};
-#if defined(_WIN32) || defined(SLY3_ANDROID_SHADERC)
-                        const int current = g_transition.iwrecCur;
-                        shaderPacks.beginSurfaces(!fModPlaytest && !g_transition.fPending &&
-                            g_transition.fWorldDataLoaded && current > 0 && current < sly3::CWORLD &&
-                            !profiles.specified[current] && current != previewRecord &&
-                            !guestProfile && !(effect && effect->enabled()));
-#endif
 #endif
                         RenderScene(scene, cam, opts);
 #if (defined(_WIN32) || defined(SLY3_ANDROID_SHADERC)) && defined(SLY_RUNTIME_BEHAVIOR)
@@ -3248,7 +3280,15 @@ int RunGame(const GAMEOPTS& go)
                             canalRecord > 0 && canalRecord < sly3::CWORLD && g_transition.iwrecCur == canalRecord &&
                             !profiles.specified[canalRecord] && previewRecord != canalRecord &&
                             !guestProfile && !(effect && effect->enabled());
-                        shaderPacks.draw(cam,g_clock.t,canal ? &scene : nullptr);
+                        const bool freeAir=!(effect && effect->enabled()) && !guestProfile &&
+                            (record<0 || record>=sly3::CWORLD || !profiles.specified[record]) &&
+                            previewRecord!=g_transition.iwrecCur;
+                        const int live=g_transition.iwrecCur;
+                        const bool levelWater=worldSurfaces && g_transition.fWorldDataLoaded &&
+                            live>0 && live<sly3::CWORLD && psw &&
+                            (shaderPacks.hasDrawnWater() || (freeAir && !profiles.specified[live]));
+                        shaderPacks.draw(cam,g_clock.t,canal ? &scene : nullptr,psw ? psw->serial : 0,
+                                         nullptr,0,&scene,live,freeAir,levelWater);
                     }
 #endif
 #endif
@@ -3276,8 +3316,14 @@ int RunGame(const GAMEOPTS& go)
                 galleon3::DrawMenu(g_gl.renderWidth, g_gl.renderHeight);   // (galleon3.h: the Galleon Duel's players row)
                 hackmp3::DrawMenu(g_gl.renderWidth, g_gl.renderHeight);   // (hackmp3.h: the Hackathon's players row)
                 DrawRemapOverlay(g_gl.renderWidth, g_gl.renderHeight);   // (remappage.h: the Remap page over the pause menu)
+                DrawTrophyPage(g_gl.renderWidth, g_gl.renderHeight);     // (trophies.h: the Trophies page over the pause menu)
                 DrawGraphicsPause(g_gl.renderWidth, g_gl.renderHeight);
+#if defined(_WIN32) && defined(SLY_RUNTIME_BEHAVIOR)
+                DrawShaderStudioOverlay(g_gl.renderWidth, g_gl.renderHeight);
+#endif
                 DrawDebugOverlay(g_gl.renderWidth, g_gl.renderHeight);   // (debugmenu.h: the debug menu over all; Debug keys only)
+                DrawSpeedrun(g_gl.renderWidth, g_gl.renderHeight);       // (speedrun.h: speedrunner mode's timer)
+                DrawTrophyMessage(psw.get(), g_gl.renderWidth, g_gl.renderHeight);   // (trophies.h: a new trophy's line)
                 g_fHudAlphaLayer = false;
                 if (FGpuMarks()) GpuMark("overlay capture");
                 // The shutter frame already contains the photo border. Preserve it until the review captures it.

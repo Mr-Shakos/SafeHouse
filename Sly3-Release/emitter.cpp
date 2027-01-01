@@ -8,6 +8,10 @@
 #include "emitter.h"
 #ifdef SLY_RUNTIME_BEHAVIOR
 #include "runtime/environment_api_draw.h"
+#if defined(_WIN32) || defined(SLY3_ANDROID_SHADERC)
+#include "shader_studio_weather.h"
+#include "regionids.h"
+#endif
 #endif
 #include "pe.h"
 #include "game/sly3.h"
@@ -215,6 +219,9 @@ struct PSYS
     // (Sly 3's particle effects, pe.cpp: a PE stream (orig3 0x200868) is this particle system; drawn once per matrix of
     // amatPe (0x201390's instances: a kind-2 effect's clones), none: untransformed; fPeHidden: not drawn)
     bool fPe = false, fPeHidden = false;
+#if (defined(_WIN32) || defined(SLY3_ANDROID_SHADERC)) && defined(SLY_RUNTIME_BEHAVIOR)
+    bool cameraBox = false;
+#endif
     float sPeCull = 0.0f;              // (Sly 3 PE: the effect's radius, the draw's camera test; 0: none)
     bool fPeDepthPrepass = false;      // (Sly 3 PE option 588, the shape's +0x18: 0x201390's passes 0xC then 0xD)
     std::vector<glm::mat4> amatPe;
@@ -1585,7 +1592,9 @@ void CollectRipDraws(const SCENE& scene, std::vector<EXTRADRAW>& aextra)
             const float u = (t - r.tBirth) / r.life;
             const float alpha = std::clamp(r.alpha[0] + u * (r.alpha[1] + u * r.alpha[2]), 0.0f, 1.0f);   // (0x2BBB60)
             const float size = r.size[0] + u * (r.size[1] + u * r.size[2]);
-            if (alpha < 0.0001f && size < 0.0001f) continue;
+            // A velocity-facing splash (PE 594=2) can shrink through zero before its
+            // fade ends. Drawing the negative tail inverts and expands it again.
+            if (alpha <= 0.0f || size == 0.0f || (r.kind == 3 && size < 0.0f)) continue;
             glm::mat3 ori = r.ori;
             glm::vec3 pos = r.pos;
             if (r.kind == 4)
@@ -2304,7 +2313,14 @@ std::pair<GLuint, int> TexArrayOf(const SHD* pshd)
             int dxFrame = dxSrc, dyFrame = dySrc;
             if (fMod && !amod[i].empty()) { p = &amod[i]; dxFrame = asizeMod[i].first; dyFrame = asizeMod[i].second; }
             else if (!argba[i].empty()) p = &argba[i];
-            if (!p) continue;
+            if (!p)
+            {
+                // Storage without an upload is undefined. A missing animation
+                // frame must never contribute opaque texels or depth.
+                const std::vector<uint8_t> clear(size_t(dx) * dy * 4, 0);
+                upload(i, clear.data());
+                continue;
+            }
             if (dxFrame == dx && dyFrame == dy)
             {
                 upload(i, p->data());
@@ -2343,6 +2359,14 @@ void ExpandParticles(const PSYS* pp, const glm::mat4& matModel, const glm::mat4&
                      float uAlpha = 1.0f, bool fAlphaOne = false)
 {
     const float t = g_clock.t;
+#if (defined(_WIN32) || defined(SLY3_ANDROID_SHADERC)) && defined(SLY_RUNTIME_BEHAVIOR)
+    using WeatherKind = slyforge::packs::weather::Kind;
+    auto& weather = slyforge::packs::weather::frame;
+    WeatherKind kind = WeatherKind::dry;
+    if (weather.strength>0.f && weather.inParticles && pp->fPe && pp->cameraBox &&
+        pp->pshd && !pp->pshd->atex.empty())
+        kind = weather.identify(sly3::OidToUsa(pp->pshd->id),sly3::OidToUsa(pp->pshd->atex.front().oid),pp->kDraw);
+#endif
     const glm::vec4 forward(matWorldToClip[0][3], matWorldToClip[1][3], matWorldToClip[2][3], 0.0f);
     // the projection's x / y scales (CM +0x100 / +0x114): the clip offsets of a unit corner (the clip matrix's x / y
     // rows are the view's axes times them)
@@ -2359,7 +2383,17 @@ void ExpandParticles(const PSYS* pp, const glm::mat4& matModel, const glm::mat4&
             std::memcpy(&uTex, &x.y, 4);
             const float age = t - pc.w;
             static const float s_rDbg = std::getenv("SLY2_PARTSCALE") ? float(std::atof(std::getenv("SLY2_PARTSCALE"))) : 1.0f;
-            const float scale = Curve(pp->clqScale, age) * s_rDbg;
+            float scale = Curve(pp->clqScale, age) * s_rDbg;
+#if (defined(_WIN32) || defined(SLY3_ANDROID_SHADERC)) && defined(SLY_RUNTIME_BEHAVIOR)
+            // Stable per-particle size variation, independent of the order
+            // of rendering, the simulation RNG and any sky replay.
+            if (kind!=WeatherKind::dry) {
+                float phase = pc.w*17.71f + float(uTex & 15u)*.67f;
+                float variation = std::sin(phase);
+                float factor = kind==WeatherKind::rain ? -.26f + .12f*variation : .09f + .25f*variation;
+                scale *= 1.f + weather.strength*factor;
+            }
+#endif
             if ([] { static const bool f = std::getenv("SLY2_PARTDBG") != nullptr; return f; }() && i == 0)
                 std::printf("psys shd 0x%X age %.2f scale %.1f alpha %.2f color n %zu rgba0 %d %d %d %d tex %zu add %d kdraw %d at %.0f %.0f %.0f\n",
                             pp->pshd ? pp->pshd->id : 0, age, scale, Unit(Curve(pp->clqAlpha, age)), pp->argba.size(), pp->argba[0][0],
@@ -2378,11 +2412,16 @@ void ExpandParticles(const PSYS* pp, const glm::mat4& matModel, const glm::mat4&
                 for (int l = 0; l < 4; ++l)
                     rgba[l] = float(uint8_t(float(pp->argba[first][size_t(l)]) * (1 - color) + float(pp->argba[first - 1][size_t(l)]) * color));
             rgba.a = float(uint8_t(rgba.a * alpha));
+            // Option 588 can still write depth with its independent alpha curve.
+            if (rgba.a == 0.0f && !pp->fPeDepthPrepass) continue;
             const glm::vec3 world = glm::vec3(matModel * glm::vec4(glm::vec3(pc), 1.0f));
             glm::vec4 clip[4];
             if (pp->kDraw == 1)
             {
                 glm::vec3 motion = glm::mat3(matModel) * glm::vec3(vd) * (pp->gFlying * g_clock.dt40);
+#if (defined(_WIN32) || defined(SLY3_ANDROID_SHADERC)) && defined(SLY_RUNTIME_BEHAVIOR)
+                if (kind==WeatherKind::rain) motion *= 1.f + .18f*weather.strength;
+#endif
                 const float diameter = scale + scale;
                 const float l2 = glm::dot(motion, motion);
                 if (l2 * l2 - diameter * diameter < 0.0f) motion = NormalizeOr(motion, glm::vec3(0.0f)) * diameter;
@@ -2436,6 +2475,30 @@ void ExpandParticles(const PSYS* pp, const glm::mat4& matModel, const glm::mat4&
             // the strip's corners (0, 1, 2, 3) with STQ (0, 1) (1, 1) (0, 0) (1, 0) -> two triangles
             static const glm::vec2 s_auv[4] = {{0, 1}, {1, 1}, {0, 0}, {1, 0}};
             static const int s_ai[6] = {0, 1, 2, 2, 1, 3};
+#if (defined(_WIN32) || defined(SLY3_ANDROID_SHADERC)) && defined(SLY_RUNTIME_BEHAVIOR)
+            // Reject only quads wholly beyond one clip plane. A close-up
+            // spiral can cover the screen even with all four corners outside.
+            if (!slyforge::packs::weather::inViewport(clip)) continue;
+            if (kind != WeatherKind::dry) {
+                // Both the depth pass and colour pass use identical corners.
+                // Taper streaks along their original velocity, leave alpha,
+                // cutout tests, respawn timing and non-weather particles alone.
+                const bool rain = kind==WeatherKind::rain;
+                if (!fAlphaOne && rgba.a>0.f) {
+                    if (rain) ++weather.drops;
+                    else ++weather.flakes;
+                }
+                const float k=weather.strength;
+                const float pulse = rain ? .28f*weather.flash : .11f*std::sin(age*4.f + pc.w);
+                const glm::vec3 gain = rain ? glm::vec3(.99f,1.15f,1.29f) : glm::vec3(.97f,1.04f,1.13f);
+                const glm::vec3 light = glm::mix(glm::vec3(1.f),gain*(1.f+pulse),k);
+                for (int j : s_ai) {
+                    const float taper=rain ? 1.f+k*(j<2 ? .37f : -.44f) : 1.f;
+                    auto rgb=glm::min(glm::vec3(255.f),glm::vec3(rgba)*light*taper);
+                    av.push_back({clip[j],s_auv[j],float(layer),0.0f,glm::vec4(rgb,rgba.a)});
+                }
+            } else
+#endif
             for (int k : s_ai) av.push_back({clip[k], s_auv[k], float(layer), 0.0f, rgba});
             ++g_particlestats.cdrawn;
         }
@@ -2598,6 +2661,10 @@ void WrapPepsysInBox(PEPSYS* ph, const glm::mat4& mat, const glm::vec3& lo, cons
 {
     PSYS* pp = reinterpret_cast<PSYS*>(ph);
     if (!pp) return;
+#if (defined(_WIN32) || defined(SLY3_ANDROID_SHADERC)) && defined(SLY_RUNTIME_BEHAVIOR)
+    // Only PE kind 3 with camera-relative wrapping reaches this path.
+    pp->cameraBox = true;
+#endif
     const glm::mat4 inv = glm::inverse(mat);
     const glm::vec3 d = hi - lo;
     for (auto& pb : pp->ablk)
@@ -3049,6 +3116,47 @@ void StepParticles(SW* psw, int cframe, float dt)
 
 void DrawParticles(const glm::mat4& matWorldToClip, const glm::vec3& posCamera, float aspect, const glm::mat4* pmatView1,
                    const glm::vec3* pposView1, bool fStencilOff)
+#if (defined(_WIN32) || defined(SLY3_ANDROID_SHADERC)) && defined(SLY_RUNTIME_BEHAVIOR)
+{
+    DrawParticles(matWorldToClip, posCamera, aspect, pmatView1, pposView1, fStencilOff, nullptr);
+}
+
+void SkyParticleReplay::draw() const
+{
+    // Called only inside the replay's saved program, VAO, sampler and state.
+    GLint oldArray=0, oldTexture=0;
+    glActiveTexture(GL_TEXTURE0);
+    glGetIntegerv(GL_ARRAY_BUFFER_BINDING,&oldArray);
+    glGetIntegerv(GL_TEXTURE_BINDING_2D_ARRAY,&oldTexture);
+    glBindSampler(0,0);
+    glDisable(GL_STENCIL_TEST);
+    glDisable(GL_CULL_FACE);
+    glEnable(GL_DEPTH_TEST);
+    glDepthMask(GL_FALSE);
+    glEnable(GL_BLEND);
+    glBlendEquation(GL_FUNC_ADD);
+    glBlendFuncSeparate(GL_SRC_ALPHA,GL_ONE,GL_ZERO,GL_ONE); // Preserve additive colour only.
+    glColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);
+    s_shParticle.Use();
+    glBindVertexArray(s_vao);
+    glBindBuffer(GL_ARRAY_BUFFER,s_vbo);
+    glBufferData(GL_ARRAY_BUFFER,GLsizeiptr(vertices.size()*sizeof(PVTX)),vertices.data(),GL_STREAM_DRAW);
+    glUniform1i(s_shParticle.Loc("tex"),0);
+    glUniform1i(s_shParticle.Loc("afailMode"),2); // Transparent tail only, no Z prepass.
+    for(const Batch& b:batches)
+    {
+        glBindTexture(GL_TEXTURE_2D_ARRAY,b.texture);
+        glUniform1i(s_shParticle.Loc("fTextured"),b.texture?1:0);
+        glDepthFunc(b.prepass?GL_GEQUAL:GL_GREATER);
+        glDrawArrays(GL_TRIANGLES,b.first,b.count);
+    }
+    glBindTexture(GL_TEXTURE_2D_ARRAY,GLuint(oldTexture));
+    glBindBuffer(GL_ARRAY_BUFFER,GLuint(oldArray));
+}
+
+void DrawParticles(const glm::mat4& matWorldToClip, const glm::vec3& posCamera, float aspect, const glm::mat4* pmatView1,
+                   const glm::vec3* pposView1, bool fStencilOff, SkyParticleReplay* replay)
+#endif
 {
     (void)aspect;
     s_posCamera = posCamera;
@@ -3162,9 +3270,33 @@ void DrawParticles(const glm::mat4& matWorldToClip, const glm::vec3& posCamera, 
 #else
     std::vector<PVTX> av;
 #endif
+#if (defined(_WIN32) || defined(SLY3_ANDROID_SHADERC)) && defined(SLY_RUNTIME_BEHAVIOR)
+    bool trackFlying = false;
+#endif
     auto submit = [&](const SHD* shader, bool additive, bool fPrepass, size_t cPrepass) {
         const size_t cMain = av.size() - cPrepass;
+        // particle.frag modulates GS alpha by at most 255/128. No vertex
+        // above 64 means every fragment would discard in the Z-writing pass.
+        // Keep the option 588 depth pass independent of this colour test.
+        const bool canWriteZ = std::any_of(av.begin(), av.begin() + cMain,
+                                         [](const PVTX& v) { return v.rgba.a > 64.0f; });
         const auto [tex, ctex] = TexArrayOf(shader);
+#if (defined(_WIN32) || defined(SLY3_ANDROID_SHADERC)) && defined(SLY_RUNTIME_BEHAVIOR)
+        if (replay && !replay->failed && trackFlying && additive && cMain)
+        {
+            // Hard limits for this optional capture. Discard the whole
+            // particle replay on overflow, retaining the native render.
+            if (cMain > 6u*8192u - replay->vertices.size() || replay->batches.size() >= 1024u)
+                replay->failed = true;
+            else try
+            {
+                const int start = int(replay->vertices.size());
+                replay->vertices.insert(replay->vertices.end(), av.begin(), av.begin()+cMain);
+                replay->batches.push_back({tex, start, int(cMain), fPrepass});
+            }
+            catch (...) { replay->failed = true; }
+        }
+#endif
         if (pk)
         {
             pk->bindTexture(0, tex, 1, fSamplerBound ? cane::draw::kSamplerKept : 0u);
@@ -3191,7 +3323,7 @@ void DrawParticles(const glm::mat4& matWorldToClip, const glm::vec3& posCamera, 
             if (locAfail >= 0) ac[cc++] = {locAfail, 3u};
             if (fPrepass) pk->drawArrays(s_pkl.aid[5], s_vao, uint32_t(cMain), uint32_t(cPrepass), ac, cc);
             if (locAfail >= 0) ac[iafail].bits = 1;
-            pk->drawArrays(s_pkl.aid[g + (a | 2)], s_vao, 0, uint32_t(cMain), ac, cc);
+            if (canWriteZ) pk->drawArrays(s_pkl.aid[g + (a | 2)], s_vao, 0, uint32_t(cMain), ac, cc);
             if (locAfail >= 0) ac[iafail].bits = 2;
             pk->drawArrays(s_pkl.aid[g + a], s_vao, 0, uint32_t(cMain), ac, cc);
             return;
@@ -3207,9 +3339,12 @@ void DrawParticles(const glm::mat4& matWorldToClip, const glm::vec3& posCamera, 
             glDepthFunc(GL_GEQUAL);
         }
         // ATE GEQUAL 0x80 with AFAIL FB_ONLY: the opaque part writes Z, the rest only colour
-        glUniform1i(locAfail, 1);
-        glDepthMask(GL_TRUE);
-        glDrawArrays(GL_TRIANGLES, 0, GLsizei(cMain));
+        if (canWriteZ)
+        {
+            glUniform1i(locAfail, 1);
+            glDepthMask(GL_TRUE);
+            glDrawArrays(GL_TRIANGLES, 0, GLsizei(cMain));
+        }
         glUniform1i(locAfail, 2);
         glDepthMask(GL_FALSE);
         glDrawArrays(GL_TRIANGLES, 0, GLsizei(cMain));
@@ -3319,6 +3454,9 @@ void DrawParticles(const glm::mat4& matWorldToClip, const glm::vec3& posCamera, 
             for (size_t im = 0; im < amat.size(); ++im) ExpandParticles(pp.get(), amat[im], matWorldToClip, av, im < aw.size() ? aw[im] : 1.0f, true);
             cPrepass = av.size() - c0;
         }
+#if (defined(_WIN32) || defined(SLY3_ANDROID_SHADERC)) && defined(SLY_RUNTIME_BEHAVIOR)
+        trackFlying = pp->fPe && pp->cameraBox && pp->kDraw == 1;
+#endif
         submit(pp->pshd, pp->fAdditive, fPrepass, cPrepass);
     }
     if (pk)
