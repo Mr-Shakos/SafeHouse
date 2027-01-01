@@ -2,7 +2,7 @@ name: Android device check
 on:
   push:
     branches: [feature/sly3-android-memory-shadows]
-    paths: ['android/**', 'platform/vulkan/**', 'platform/installer/**', 'scripts/android/**']
+    paths: ['Sly3-Release/skipcut.cpp', 'Sly3-Release/binoc3.cpp', 'android/**', 'platform/vulkan/**', 'platform/installer/**', 'scripts/android/**']
 permissions:
   contents: read
 jobs:

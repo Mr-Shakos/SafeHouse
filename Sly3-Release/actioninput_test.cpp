@@ -12,6 +12,7 @@
 #include "carry.h"
 #include "pocket.h"
 #include "binoc3.h"
+#include "skipcut.h"
 #include "vtnative.h"
 #include "asega.h"
 #include "game/guru3.h"
@@ -1049,6 +1050,10 @@ int sly2actions::SelfTest() {
                     };
                     check(x(0) == 320 && x(170)-x(95) == 75 && x(-210)-x(-224) == 14,
                           "Bentley reticle, waveform and fastener widths are fixed");
+                    check(x(-240) == 80 && x(240) == 560 &&
+                          std::abs(x(-254) - (66 - extra)) < .001f &&
+                          std::abs(x(254) - (574 + extra)) < .001f,
+                          "Bentley keeps the panel notches intact and moves only the outer lamps");
                     check(std::abs(x(320)-(640 + extra)) < .001f && std::abs(x(-320)+extra) < .001f,
                           "both ends of Bentley's frame cover the viewport");
                     const auto sly = sly3::binocart::Layout::panel(extra, 0, lower, false);
@@ -1401,7 +1406,18 @@ int sly2actions::SelfTest() {
             sly->nF04 = 1;
             sly->nF20 = 1;
             check(!PlayerReconActive(), "a scripted talk never claims the touch triggers");
+            auto& players = world->mpcidaplo[S3CID(0x35)];
+            players.push_back(&slyObject);
+            OpenBinocPanel3(&slyObject, 1, &bentleyObject);
+            check(FCutsceneActive(), "a real Binocucom call keeps its skip gesture");
+            ShutBinocPanel3(&slyObject);
             sly->nF20 = 0;
+            OpenBinocPanel3(&slyObject, 0, nullptr);
+            check(!FCutsceneActive(), "Sly keeps touch controls with the recon frame open");
+            CloseBinocPanel3(&slyObject);
+            check(!FCutsceneActive(), "closing recon never claims the skip gesture");
+            ShutBinocPanel3(&slyObject);
+            players.pop_back();
             check(PlayerReconActive() && ForPromptButton(PCA_R1) == Action::Photo,
                   "Sly owns the manual Binocucom and its shutter after a character switch");
             sly3::BinocTouchZoom zoom;
