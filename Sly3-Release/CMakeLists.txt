@@ -295,15 +295,31 @@ if(CANE_PS4_GAME)
   set(SAFEHOUSE_PS4_SDL2_SOURCE_DIR "" CACHE PATH
       "Checked-out orbis-ports/SDL2 source directory (optional; fetched when empty)")
   if(SAFEHOUSE_PS4_SDL2_SOURCE_DIR AND EXISTS "${SAFEHOUSE_PS4_SDL2_SOURCE_DIR}/orbis/CMakeLists.txt")
-    add_subdirectory("${SAFEHOUSE_PS4_SDL2_SOURCE_DIR}/orbis" "${CMAKE_BINARY_DIR}/sdl2-orbis")
+    set(safehouse_orbis_sdl2_source_dir "${SAFEHOUSE_PS4_SDL2_SOURCE_DIR}")
   else()
     FetchContent_Declare(safehouse_orbis_sdl2
       GIT_REPOSITORY https://github.com/orbis-ports/SDL2.git
       GIT_TAG 8967814a1e2c1a7ffd9da5c3eb8ffbeec4aed81
       GIT_SHALLOW FALSE)
     FetchContent_Populate(safehouse_orbis_sdl2)
-    add_subdirectory("${safehouse_orbis_sdl2_SOURCE_DIR}/orbis" "${CMAKE_BINARY_DIR}/sdl2-orbis")
+    set(safehouse_orbis_sdl2_source_dir "${safehouse_orbis_sdl2_SOURCE_DIR}")
   endif()
+  # OpenOrbis exposes the thread handle as an integer while the SDL pthread
+  # wrapper's join/detach declarations use pthread_t.  Patch only the fetched
+  # build copy with explicit casts; no third-party source is committed.
+  set(safehouse_orbis_sdl2_thread_src
+      "${safehouse_orbis_sdl2_source_dir}/src/thread/pthread/SDL_systhread.c")
+  if(EXISTS "${safehouse_orbis_sdl2_thread_src}")
+    file(READ "${safehouse_orbis_sdl2_thread_src}" safehouse_orbis_sdl2_thread_text)
+    string(REPLACE "pthread_join(thread->handle, 0);"
+                   "pthread_join((pthread_t)thread->handle, 0);"
+                   safehouse_orbis_sdl2_thread_text "${safehouse_orbis_sdl2_thread_text}")
+    string(REPLACE "pthread_detach(thread->handle);"
+                   "pthread_detach((pthread_t)thread->handle);"
+                   safehouse_orbis_sdl2_thread_text "${safehouse_orbis_sdl2_thread_text}")
+    file(WRITE "${safehouse_orbis_sdl2_thread_src}" "${safehouse_orbis_sdl2_thread_text}")
+  endif()
+  add_subdirectory("${safehouse_orbis_sdl2_source_dir}/orbis" "${CMAKE_BINARY_DIR}/sdl2-orbis")
   if(TARGET SDL2-static AND NOT TARGET SDL2::SDL2)
     add_library(SDL2::SDL2 ALIAS SDL2-static)
   endif()
