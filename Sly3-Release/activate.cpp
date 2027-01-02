@@ -13,7 +13,15 @@
 #include "pe.h"
 #include "display.h"
 #include "nav.h"
+#if defined(__ORBIS__)
+// OpenOrbis has no execinfo backtrace API.  These calls are opt-in diagnostics
+// only (SLY2N_*PRINT), so keep the normal activation path free of that desktop
+// dependency on PS4.
+static inline int backtrace(void**, int) { return 0; }
+static inline void backtrace_symbols_fd(void* const*, int, int) {}
+#else
 #include <execinfo.h>
+#endif
 #include "carry.h"
 #include "booty.h"
 #include "guard.h"
