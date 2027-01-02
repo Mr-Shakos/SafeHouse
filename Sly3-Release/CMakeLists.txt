@@ -247,6 +247,11 @@ if(SLY3_VULKAN)
     target_include_directories(Sly3-Release PRIVATE "${CANE_ROOT}/platform/vulkan")
     target_compile_definitions(Sly3-Release PRIVATE CANE_VULKAN=1)
     if(CANE_PS4_GAME)
+      # The full game uses the same VideoOut/RADV WSI as the standalone PS4
+      # probe.  Keep the kit source in the target so ps4_vk_wsi.h resolves in
+      # the sparse build without duplicating a second presentation backend.
+      target_include_directories(Sly3-Release PRIVATE "${SAFEHOUSE_PS4_KIT_ROOT}/gpu")
+      target_sources(Sly3-Release PRIVATE "${SAFEHOUSE_PS4_KIT_ROOT}/gpu/ps4_vk_wsi.cpp")
       target_compile_definitions(Sly3-Release PRIVATE CANE_PS4_VIDEOOUT=1)
     endif()
     if(ANDROID AND SLY_RUNTIME_BEHAVIOR)
