@@ -2,7 +2,7 @@
 // PS4 imports data only. No package code, scripts or shader compiler.
 #include "../texture_pak.h"
 #include "../sha256.h"
-#include "../../launcher/editor/resource_png.h"
+#include "../../launcher/editor/resource_package.h"
 #include <nlohmann/json.hpp>
 #include <map>
 #include <algorithm>
@@ -23,6 +23,7 @@ struct Entry {
 bool supportedShader(const std::string& path);
 
 namespace detail {
+namespace resource = cane::mods::resource;
 inline fs::path internal = "/data/SafeHouse/Sly3", app = "/app0", mounts = "/mnt";
 inline std::vector<Entry> list;
 inline const char* folder(bool shader) { return shader ? "ShaderPacks" : "ResourcePacks"; }
@@ -70,7 +71,7 @@ inline std::string save(bool shader, const fs::path& pack) {
 
 // Only the texture reader's actual inputs are installed. Bound the reader's
 // index allocation before parsing a removable drive's untrusted .pak.
-inline bool validPak(const fs::path& path) {
+inline bool validPak(const fs::path& path, resource::Index* index = nullptr) {
     std::ifstream in(path, std::ios::binary);
     uint32_t header[3];
     if (!in.read(reinterpret_cast<char*>(header), sizeof header) || !header[2] || header[2] > 65536) return false;
@@ -81,30 +82,90 @@ inline bool validPak(const fs::path& path) {
         uint32_t bytes;
         if (!pak.Find(name, &offset, &bytes) || !bytes || bytes > 256u * 1024 * 1024 ||
             offset > 16ull * 1024 * 1024 * 1024) return false;
+        if (index) index->emplace("ResourcePacks/local/Textures/" + name, "");
     }
     return !pak.Names().empty();
 }
 
-inline bool copy(const fs::path& source, const fs::path& target, uint64_t& remaining) {
+inline bool copy(const fs::path& source, const fs::path& target, uint64_t& remaining,
+                 resource::PngStream* image = nullptr, bool headerOnly = false) {
     std::ifstream in(source, std::ios::binary | std::ios::ate);
     const auto bytes = in.tellg();
     if (bytes <= 0 || uint64_t(bytes) > remaining || !in.seekg(0)) return false;
     remaining -= uint64_t(bytes);
-    std::ofstream out(target, std::ios::binary);
+    std::ofstream out;
+    if (!target.empty()) {
+        out.open(target, std::ios::binary);
+        if (!out) return false;
+    }
     std::vector<char> buffer(128 * 1024);
-    uint64_t left = uint64_t(bytes);
+    uint64_t left = headerOnly ? 33 : uint64_t(bytes);
     while (left) {
         const auto n = std::min<uint64_t>(left, buffer.size());
-        if (!in.read(buffer.data(), n) || !out.write(buffer.data(), n)) return false;
+        if (!in.read(buffer.data(), n)) return false;
+        if (image && !image->feed(reinterpret_cast<const unsigned char*>(buffer.data()), n)) return false;
+        if (out.is_open() && !out.write(buffer.data(), n)) return false;
         left -= n;
     }
+    if (image && !headerOnly && !image->complete()) return false;
+    if (!out.is_open()) return true;
     out.close();
     return bool(out);
 }
 
+// Use the launcher's rule validator for both staged archives and loose USB
+// packs. The synthetic index contains only files actually available to PS4.
+inline bool checkMaterials(const fs::path& root, const fs::path& stage, resource::Index& index,
+                           uint64_t& remaining, bool headerOnly) {
+    try {
+        resource::Info info;
+        info.id = "local";
+        info.textures = unsigned(index.size());
+        const auto prefix = info.resources() + "/Materials/";
+        const auto dir = root / "Materials";
+        const auto data = slyforge::packs::read(root / "Materials.json", resource::rulesLimit);
+        if (data.size() > remaining) return false;
+        remaining -= data.size();
+        if (type(dir) != fs::file_type::not_found) {
+            if (type(dir) != fs::file_type::directory) return false;
+            for (const auto& file : fs::directory_iterator(dir)) {
+                const auto& path = file.path();
+                if (++info.materials > 8192 || file.symlink_status().type() != fs::file_type::regular ||
+                    path.extension() != ".png" || !resource::validName(path.stem().string())) return false;
+                index.emplace(prefix + path.filename().string(), "");
+            }
+        }
+        resource::Paired paired;
+        resource::validateRules(info, index, data, paired);
+        if (!stage.empty() && info.materials && !fs::create_directory(stage / "Materials")) return false;
+        for (auto it = index.lower_bound(prefix); it != index.end() && it->first.starts_with(prefix); ++it) {
+            const auto leaf = it->first.substr(prefix.size());
+            const auto src = dir / leaf;
+            if (type(src) != fs::file_type::regular || fs::file_size(src) > resource::layerLimit) return false;
+            resource::PngStream png;
+            auto dest = stage.empty() ? fs::path{} : stage / "Materials" / leaf;
+            if (!copy(src, dest, remaining, &png, headerOnly) || !png.alpha || png.width % 2 || png.height % 2)
+                return false;
+            auto expected = paired.find(it->first);
+            if (expected != paired.end() && expected->second != resource::Dimensions{png.width, png.height})
+                return false;
+        }
+        if (!stage.empty()) {
+            std::ofstream out(stage / "Materials.json", std::ios::binary);
+            out.write(data.data(), data.size());
+            out.close();
+            if (!out) return false;
+        }
+        return true;
+    } catch (const std::exception&) {
+        return false;
+    }
+}
+
 // Discovery checks the layout. Validate every relevant file again at commit
 // and startup, including if the USB stick was exchanged after opening the menu.
-inline bool check(const fs::path& root, bool shader, const fs::path& stage = {}, bool quick = false) {
+inline bool check(const fs::path& root, bool shader, const fs::path& stage = {}, bool quick = false,
+                  bool headerOnly = false) {
     if (!directory(root)) return false;
     uint64_t remaining = 16ull * 1024 * 1024 * 1024;
     if (shader) {
@@ -113,10 +174,18 @@ inline bool check(const fs::path& root, bool shader, const fs::path& stage = {},
         return type(p) == fs::file_type::regular && supportedShader(p.string()) &&
                (stage.empty() || copy(p, stage / "post.frag", remaining));
     }
+    const auto rules = type(root / "Materials.json");
+    const auto layers = type(root / "Materials");
+    if ((rules != fs::file_type::not_found && rules != fs::file_type::regular) ||
+        (layers != fs::file_type::not_found && (layers != fs::file_type::directory || rules != fs::file_type::regular)))
+        return false;
+    const bool materials = rules == fs::file_type::regular && !quick;
+    resource::Index index;
     const auto pak = root / "Textures.pak";
     if (type(pak) != fs::file_type::not_found)
-        return type(pak) == fs::file_type::regular && validPak(pak) &&
-               (stage.empty() || copy(pak, stage / "Textures.pak", remaining));
+        return type(pak) == fs::file_type::regular && validPak(pak, materials ? &index : nullptr) &&
+               (stage.empty() || copy(pak, stage / "Textures.pak", remaining)) &&
+               (!materials || checkMaterials(root, stage, index, remaining, headerOnly));
     const auto textures = root / "Textures";
     if (type(textures) != fs::file_type::directory) return false;
     std::error_code ec;
@@ -129,10 +198,11 @@ inline bool check(const fs::path& root, bool shader, const fs::path& stage = {},
         if (file.extension() != ".png") continue;
         if (!validName(file.filename().string()) || type(file) != fs::file_type::regular) return false;
         if (quick) return true;
+        if (materials) index.emplace("ResourcePacks/local/Textures/" + file.filename().string(), "");
         if (!stage.empty() && !copy(file, stage / "Textures" / file.filename(), remaining)) return false;
         ++pngs;
     }
-    return !ec && pngs != 0;
+    return !ec && pngs != 0 && (!materials || checkMaterials(root, stage, index, remaining, headerOnly));
 }
 
 // Cap central-directory allocations before miniz reads untrusted ZIP metadata.
@@ -216,7 +286,8 @@ inline bool archive(const fs::path& path, Entry& item, const fs::path& stage = {
             if (!owner.empty() && owner != id) return false;
             owner = id;
             if (leaf == "Materials.json") {
-                if (st.m_uncomp_size > (4u << 20)) return false;
+                if (st.m_uncomp_size > resource::rulesLimit) return false;
+                if (!stage.empty()) target = stage / "Materials.json";
             } else {
                 const bool texture = leaf.find("Textures/") == 0;
                 if (!texture && leaf.find("Materials/") != 0) return false;
@@ -226,7 +297,13 @@ inline bool archive(const fs::path& path, Entry& item, const fs::path& stage = {
                 if (texture) {
                     if (++textures > 32768) return false;
                     if (!stage.empty()) target = stage / "Textures" / leaf;
-                } else if (++materials > 8192) return false;
+                } else {
+                    if (++materials > 8192 || !resource::validName(fs::path(leaf).stem().string())) return false;
+                    if (!stage.empty()) {
+                        if (materials == 1 && !fs::create_directory(stage / "Materials")) return false;
+                        target = stage / "Materials" / leaf;
+                    }
+                }
             }
         } else if (name.substr(0, sep) == "ShaderPacks" && leaf == "post.frag") {
             if (!preset.empty() || st.m_uncomp_size > (128u << 10)) return false;
@@ -310,7 +387,7 @@ inline void scan(bool shader, const std::string& choice, bool onlySelected, std:
             const auto name = path.filename().string();
             if (!validName(name) || type(path) != fs::file_type::directory) continue;
             if (shader && type(path / "post.frag") != fs::file_type::regular) continue;
-            const bool supported = check(path, shader, {}, !onlySelected);
+            const bool supported = check(path, shader, {}, !onlySelected, onlySelected);
             if (supported || shader)
                 result.push_back({name, shader, usb, active && supported, supported, builtin, path});
         }
@@ -357,7 +434,7 @@ inline std::string select(size_t index, bool install) {
     const bool ready = item.archive
         ? (item.shader || fs::create_directory(stage / "Textures", ec)) && detail::inspectArchive(item.root, item, stage)
         : detail::check(item.root, item.shader, stage);
-    if (ready && detail::check(stage, item.shader) &&
+    if (ready && detail::check(stage, item.shader, {}, false, true) &&
         detail::type(dest) == fs::file_type::not_found) {
         fs::rename(stage, dest, ec);
         if (!ec) return detail::save(item.shader, dest);

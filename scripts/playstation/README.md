@@ -1,14 +1,49 @@
-# SafeHouse PS4 display and USB diagnostic
+# SafeHouse for PS4
 
-This is a read-only hardware test. It contains no disc data, game launcher, gameplay, installer or console package. GitHub only builds and links it. A green run does not verify physical video output or USB access.
+The full PS4 target runs a controller launcher and Sly 3 in one application.
+Sly 1 and Sly 2 are unavailable in this build. The PC editor is excluded.
+GitHub builds without any game disc, extracted files, user saves or HD packs.
+Compilation alone cannot confirm VideoOut, USB access or gameplay on PS4.
 
-Select **PlayStation port checks** in Actions, choose **Run workflow** on main and leave **ps4** and **Link the PS4 display and USB test** selected. The workflow saves the diagnostic ELF, its checksum and a separate build report. Other choices allow object-only checks, including PowerPC compilation for PS3.
+## Install and play
+
+1. Put your own supported Sly 3 PS2 ISO on the root of a USB drive or in
+   `SafeHouse/PS2/`. Connect it and select **Install from USB**.
+2. Select the image with the D-pad and Cross. Triangle rescans drives.
+   The installer checks the executable and available space, converts the
+   game into a staging directory and records an inventory before committing
+   the installation to `/data/SafeHouse/Sly3/game`. Leave USB connected
+   until installation finishes. The source ISO stays on the drive.
+3. Use **Play** to start the installed region. This version supports one
+   installation at a time. It refuses to overwrite an existing game folder.
+4. **Settings** offers **Debug menu** and **Direct to Sly 3**. The latter
+   skips the launcher on startup. Turn it off again in the game's Options.
+   With debug enabled, hold R1 and click the touchpad to open the menu.
+
+## Optional content
+
+| Launcher page | USB location | Behaviour |
+| --- | --- | --- |
+| Mods | `Mods/<name>.sly3mod` | Open a compatible SlyForge guest, review its permissions and approve to install. Cancel grants no rights. |
+| Shaders | `ShaderPacks/<name>/post.frag` | Laguna Dorata and Laguna Storm ship with the application. Only matching precompiled profiles are accepted. |
+| Resource packs | `ResourcePacks/<name>/Textures/` or `Textures.pak` | Select a folder from USB or install a private copy internally. |
+
+Data archives in supported `.sly3mod` or `.zip` layouts need installation
+before use. Keep the drive connected while using a loose USB folder.
+Changes made during gameplay take effect on restart. The guest host uses
+the metered WAMR interpreter. Standalone sessions and arbitrary shader
+compilation are unavailable.
+
+## Optional display and USB diagnostic
+
+The separate read-only test contains no disc data, game launcher or installer.
+
+Select **PlayStation port checks** in Actions and disable **Build the full Sly 3 OpenOrbis ELF and development PKG** for a diagnostic run. Keep **ps4** and **Link the PS4 display and USB test** selected.
 
 When **Export the PS4 package input and manifest** is enabled, the run also saves
 `SafeHouse-PS4-package-input`. This is a verified package-input bundle containing
 the diagnostic ELF, an OpenOrbis-built development `.pkg`, compiler report,
-manifest and checksums. It is not the full SafeHouse game package: the complete
-runtime is not yet a PS4 CMake target. The package contains only the USB/VideoOut
+manifest and checksums. The diagnostic package contains only the USB/VideoOut
 diagnostic and has not been tested on physical hardware by CI.
 
 The same target is available locally through CMake on Linux:
@@ -28,26 +63,24 @@ OpenOrbis package tools create the development package when they are present.
 The full target is deliberately separate from the small USB diagnostic.  It
 uses the real `orbis-ports/SDL2` drivers for `sceAudioOut`, `scePad` and
 VideoOut, and requires a PS4-built FFmpeg prefix for the game's MPEG-2/FLAC
-path.  On Linux/WSL, after OpenOrbis and the PS4 driver are available:
+path. Use **PlayStation port checks** with the default PS4 options.
+For a local Linux build with the same prerequisites and checkout layout, run
 
 ```sh
 bash scripts/playstation/build-ffmpeg-openorbis.sh
+xxd -i -n probe_font launcher/assets/AtkinsonHyperlegible-Bold.ttf > scripts/playstation/probe_font.h
 cmake -S . -B build/ps4-sly3 -G Ninja \
   -DCMAKE_TOOLCHAIN_FILE=cmake/openorbis-ps4-toolchain.cmake \
-  -DCANE_PS4=ON -DCANE_PS4_GAME=ON \
+  -DCANE_PS4=ON -DCANE_PS4_GAME=ON -DSAFEHOUSE_PS4_BUILD_PKG=ON \
+  -DSAFEHOUSE_PS4_KIT_ROOT="$PWD/build/ps4-kit" \
   -DSAFEHOUSE_PS4_DRIVER_ROOT="$PWD/build/ps4-driver" \
-  -DSAFEHOUSE_PS4_FFMPEG_ROOT="$PWD/build/ps4-ffmpeg" \
-  -DSAFEHOUSE_PS4_GAME_DATA=/private/path/to/your/extracted/Sly3
+  -DSAFEHOUSE_PS4_FFMPEG_ROOT="$PWD/build/ps4-ffmpeg"
 cmake --build build/ps4-sly3 --target SafeHouse-PS4-Sly3-PKG
 ```
 
-The last variable is optional.  If it is empty, the package contains the
-development executable and metadata but no copyrighted game data; the game
-cannot be played until the owner supplies the extracted files locally.  The
-build refuses to continue when FFmpeg is missing and never substitutes a
-silent audio/movie stub.
+The build requires FFmpeg, ImageMagick, Python 3, xxd and glslangValidator.
 
-## Expected behaviour on supported hardware
+## Diagnostic behaviour on supported hardware
 
 1. VideoOut displays black and teal. The test checks a framebuffer readback of both colours and counts submitted flips.
 2. The disc list searches accessible USB mounts 0 through 7. Use a complete PS2 ISO at the root or in SafeHouse/PS2. Each drive is searched up to two directories deep, 2,500 entries and 25 recognised images. Hidden entries and symlinks are skipped.

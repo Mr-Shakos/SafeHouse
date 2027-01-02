@@ -34,6 +34,16 @@
 
 namespace cane::editor::model {
 
+static fs::path modelPath(std::string_view utf8)
+{
+#ifdef CANE_PS4
+    // OpenOrbis uses native UTF-8 paths, without libc++ char8_t path constructors.
+    return fs::path(std::string(utf8));
+#else
+    return fs::path(std::u8string(utf8.begin(), utf8.end()));
+#endif
+}
+
 std::size_t Scene::triangles() const
 {
     std::size_t c = 0;
@@ -359,7 +369,7 @@ bool loadGltf(const fs::path& path, Scene& sc, std::string& error, std::size_t m
             cgltf_decode_uri(uri.data());
             uri.resize(std::strlen(uri.c_str()));
             std::vector<uint8_t> ab;
-            if (readAll(path.parent_path() / fs::path(std::u8string(uri.begin(), uri.end())), ab)) ok = decodeImage(ab.data(), ab.size(), img);
+            if (readAll(path.parent_path() / modelPath(uri), ab)) ok = decodeImage(ab.data(), ab.size(), img);
         }
         if (!ok) continue;   // (a missing image: the material keeps its colour)
         mpimage[&im] = int(sc.images.size());
@@ -626,7 +636,7 @@ bool loadFbx(const fs::path& path, Scene& sc, std::string& error)
         {
             if (ok || !ps->length) continue;
             std::vector<uint8_t> ab;
-            fs::path p{std::u8string(ps->data, ps->data + ps->length)};
+            fs::path p = modelPath({ps->data, ps->length});
             if (p.is_relative()) p = path.parent_path() / p;
             if (readAll(p, ab) || readAll(path.parent_path() / p.filename(), ab)) ok = decodeImage(ab.data(), ab.size(), img);
         }

@@ -1,6 +1,7 @@
 #include "installer.h"
 #include "extract.h"
 #include "usb_discs.h"
+#include "../install.h"
 #include "../../Sly3-Release/ps4_options.h"
 #include "gl_vulkan.h"
 #include <GLFW/glfw3.h>
@@ -182,7 +183,7 @@ struct Browser : probe::Panel {
                 }
                 text(682, 661, 27, white, "Triangle   Rescan");
             }
-            text(1038, 661, 27, white, "Circle   Exit");
+            text(1038, 661, 27, white, "Circle   Back");
         }
     }
 };
@@ -190,32 +191,69 @@ struct Browser : probe::Panel {
 struct Home {
     static constexpr const char* tabs[] = {"Play Sly 3", "Mods", "Shaders", "Resource packs", "Settings"};
     static constexpr size_t settings = 4;
+    bool installed;
     size_t tab = 0, pos = 0;
     bool inside = false;
     bool debug = debugMode(), direct = directLaunch();
     std::string notice;
     ps4options::Wheel wheel;
+    std::atomic<bool> cancelCheck{false};
+    std::atomic<int> checkedPercent{0};
+    // Destroy the future before either atomic it captures.
+    std::future<std::string> checking;
+
+    void verify() {
+        notice.clear();
+        checkedPercent = 0;
+        cancelCheck = false;
+        try {
+            checking = std::async(std::launch::async, [this, root = userDirectory() / "game"]() -> std::string {
+                std::error_code ec;
+                if (!fs::is_regular_file(root / "installation.json", ec))
+                    return "Cannot verify files. The installation inventory is missing.";
+                try {
+                    verifyInstallation(root, [this](size_t done, size_t total, const std::string&) {
+                        if (total) checkedPercent = int(100.0 * std::min(done, total) / total);
+                    }, [this] { return cancelCheck.load(); });
+                    return "All installed game files verified.";
+                } catch (const std::exception& e) {
+                    if (cancelCheck) return "Verification cancelled.";
+                    return std::string("Check failed. ") + e.what();
+                }
+            });
+        } catch (...) { notice = "Could not start verification."; }
+    }
+
+    bool pollCheck() {
+        if (checking.wait_for(std::chrono::milliseconds(0)) != std::future_status::ready) return false;
+        try { notice = checking.get(); }
+        catch (...) { notice = "Could not finish verification."; }
+        return true;
+    }
 
     size_t count() const {
         if (!inside) return std::size(tabs);
-        return tab == settings ? 2 : wheel.rows().size();
+        return tab == settings ? (installed ? 3 : 2) : wheel.rows().size();
     }
     void step(int delta) {
         size_t& item = inside ? pos : tab;
         const auto size = count();
-        item = (item + (delta < 0 ? size - 1 : 1)) % size;
+        if (!inside && !installed) tab = tab == 0 ? settings : 0;
+        else item = (item + (delta < 0 ? size - 1 : 1)) % size;
         notice.clear();
         wheel.clearNote();
     }
     bool select() {
         if (!inside) {
             if (!tab) return true;
+            if (!installed && tab != settings) return false;
             if (tab != settings)
                 wheel.open(tab == 1 ? ps4options::Page::Mods : tab == 2 ? ps4options::Page::Shaders :
                            ps4options::Page::Resources, false, false);
             inside = true;
             pos = 0;
         } else if (tab == settings) {
+            if (pos == 2 && installed) { verify(); return false; }
             bool& value = pos == 0 ? debug : direct;
             if (pos == 0 ? saveDebugMode(!value) : setDirectLaunch(!value)) {
                 value = !value;
@@ -240,27 +278,31 @@ struct Home {
         };
         if (!inside) {
             v.logo(ps4art::sly3, 489, 40, 514, 307);
-            v.rounded(273, 409, 161, 37, 0xff292213);
-            v.rounded(288, 422, 11, 11, 0xff99ec6b);
-            v.text(310, 434, 21, 0xffb0ef9b, "Ready to play");
+            v.rounded(273, 409, 174, 37, 0xff292213);
+            v.rounded(288, 422, 11, 11, installed ? 0xff99ec6b : v.gold);
+            v.text(310, 434, 21, installed ? 0xffb0ef9b : v.gold, installed ? "Ready to play" : "Setup required");
             std::error_code ec;
             const auto root = userDirectory() / "game";
             const char* region = fs::is_regular_file(root / "SCES_534.09", ec) ? "Europe" :
                                  fs::is_regular_file(root / "SCUS_974.64", ec) ? "USA" : "PS4";
-            v.rounded(446, 409, 110, 37, 0xff2b1d12);
-            v.text(467, 434, 21, v.muted, region);
+            v.rounded(459, 409, 110, 37, 0xff2b1d12);
+            v.text(480, 434, 21, v.muted, installed ? region : "PS4");
             v.fit(273, 503, 41, 570, v.white, descriptions[tab][0]);
-            v.fit(273, 545, 25, 571, v.muted, descriptions[tab][1]);
-            v.fit(273, 579, 23, 571, v.muted, descriptions[tab][2]);
+            v.fit(273, 545, 25, 571, v.muted, !installed && !tab ? "Connect a USB drive with your Sly 3 ISO." : descriptions[tab][1]);
+            v.fit(273, 579, 23, 571, v.muted, !installed && !tab ? "Mods and packs unlock after installation." : descriptions[tab][2]);
             for (size_t i = 0; i < std::size(tabs); ++i) {
                 const int y = i ? 405 + 52 * (int(i) - 1) : 333;
                 const bool on = tab == i;
                 const int h = i ? 44 : 60;
                 if (on) v.rounded(869, y - 3, 337, h + 6, v.blue);
                 v.rounded(872, y, 331, h, !i ? 0xff47d5ff : (on ? 0xff50351b : 0xff2d1d10));
-                if (!i) {
+                if (!i && !installed) {
+                    v.text(948, y + 39, 29, v.ink, "Install from USB");
+                } else if (!i) {
                     for (int j = -9; j <= 9; ++j) v.box(990, y + 30 + j, 15 - std::abs(j)*3/2, 1, v.ink);
                     v.text(1017, y + 39, 29, v.ink, "Play");
+                } else if (!installed && i != settings) {
+                    v.text(900, y + 30, 25, 0xff887565, tabs[i]);
                 } else {
                     v.text(900, y + 30, 25, v.white, tabs[i]);
                     v.text(1164, y + 30, 24, v.muted, ">");
@@ -276,12 +318,18 @@ struct Home {
             for (size_t i = top; i < std::min(count(), top + 6); ++i) {
                 const int y = 222 + int(i - top) * 47;
                 if (pos == i) v.box(466, y, 713, 44, 0xff5d3921);
-                const auto label = tab == settings ?
-                    std::string(i ? "Direct to Sly 3" : "Debug menu") + ((i ? direct : debug) ? "      On" : "      Off") :
-                    wheel.label(i);
+                const auto label = tab != settings ? wheel.label(i) : i == 2 ? std::string("Verify files") :
+                    std::string(i ? "Direct to Sly 3" : "Debug menu") + ((i ? direct : debug) ? "      On" : "      Off");
                 v.fit(481, y + 32, 29, 680, pos == i ? v.gold : v.white, label);
             }
-            const auto hint = tab == settings ? (pos ? "Turn off in game via Options to show this launcher again." :
+            if (checking.valid()) {
+                const int pct = checkedPercent.load();
+                v.text(480, 422, 26, v.white, cancelCheck ? "Stopping..." : "Checking files   " + std::to_string(pct) + "%");
+                v.box(480, 451, 680, 10, v.line);
+                if (pct > 0) v.box(480, 451, 680 * pct / 100, 10, v.gold);
+            }
+            const auto hint = tab == settings ? (pos == 2 ? "Check installed game files without changing them." :
+                                  pos ? "Turn off in game via Options to show this launcher again." :
                                   "In game, hold R1 and click the touchpad.") :
                               wheel.busy() ? "Keep the USB drive connected." :
                               wheel.reviewing() ? "Only enable mods you trust." :
@@ -291,6 +339,7 @@ struct Home {
         }
         v.box(0, 632, v.width, 1, v.line);
         if (!connected) v.text(78, 661, 27, v.muted, "Waiting for a controller...");
+        else if (checking.valid()) v.text(78, 661, 27, v.gold, cancelCheck ? "Please wait..." : "Circle   Cancel");
         else if (wheel.busy()) v.text(78, 661, 27, v.muted, "Please wait...");
         else {
             v.text(585, 673, 25, v.muted, "Up / Down   Navigate");
@@ -327,8 +376,8 @@ bool runBrowser(bool installed) {
     FramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
     if (CheckFramebufferStatus(GL_READ_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) return false;
 
-    Mode mode = installed ? Mode::Home : Mode::Scan;
-    Home home;
+    Mode mode = Mode::Home;
+    Home home{installed};
     bool connected = false, dirty = true;
     GLFWgamepadstate previous{};
     size_t selected = 0;
@@ -346,21 +395,30 @@ bool runBrowser(bool installed) {
         const auto pressed = [&](int i) { return ok && pad.buttons[i] && !previous.buttons[i]; };
         if (mode != Mode::Home && pressed(GLFW_GAMEPAD_BUTTON_B)) {
             progress.stop = true;
-            if (mode != Mode::Install) return false;
+            if (mode == Mode::Choose) mode = Mode::Home;
             dirty = true;
+            previous = pad;
         }
         const auto ready = std::future_status::ready;
         const auto poll = std::chrono::milliseconds(0);
         try {
             if (mode == Mode::Home) {
-                if (home.wheel.busy()) {
+                if (home.checking.valid()) {
+                    if (pressed(GLFW_GAMEPAD_BUTTON_B)) { home.cancelCheck = true; dirty = true; }
+                    if (home.pollCheck() || Clock::now() >= nextPaint) dirty = true;
+                } else if (home.wheel.busy()) {
                     if (home.wheel.poll()) { home.pos = 0; dirty = true; }
                 } else if (pressed(GLFW_GAMEPAD_BUTTON_B)) {
                     if (!home.inside) return false;
                     home.back();
                     dirty = true;
                 } else if (pressed(GLFW_GAMEPAD_BUTTON_A)) {
-                    if (home.select()) return true;
+                    if (home.select()) {
+                        if (home.installed) return true;
+                        progress.stop = false;
+                        error.clear();
+                        mode = Mode::Scan;
+                    }
                     dirty = true;
                 } else if (pressed(GLFW_GAMEPAD_BUTTON_DPAD_DOWN) || pressed(GLFW_GAMEPAD_BUTTON_DPAD_UP)) {
                     home.step(pressed(GLFW_GAMEPAD_BUTTON_DPAD_DOWN) ? 1 : -1);
@@ -376,13 +434,14 @@ bool runBrowser(bool installed) {
                                (disc.identity.bootFile != "SCES_534.09" && disc.identity.bootFile != "SCUS_974.64");
                     }), list.end());
                     selected = 0;
-                    mode = Mode::Choose;
+                    mode = progress.stop ? Mode::Home : Mode::Choose;
                     dirty = true;
                 }
             } else if (mode == Mode::Install) {
                 if (install.wait_for(poll) == ready) {
                     error = install.get();
-                    mode = error.empty() ? Mode::Home : Mode::Choose;
+                    home.installed = error.empty();
+                    mode = home.installed ? Mode::Home : Mode::Choose;
                     dirty = true;
                 } else if (Clock::now() >= nextPaint) dirty = true;
             } else if (pressed(GLFW_GAMEPAD_BUTTON_Y)) {

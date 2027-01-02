@@ -82,6 +82,7 @@ jobs:
             editor/CMakeLists.txt
             editor/core
             tools/SlyForgeSDK/guest/include-host
+            tools/SlyForgeSDK/guest/include
             downloads/slyforge-sdk/samples/shader-studio/profiles/laguna-dorata
             downloads/slyforge-sdk/samples/shader-studio/profiles/laguna-storm
             licenses/*.txt

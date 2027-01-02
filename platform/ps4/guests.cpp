@@ -16,11 +16,41 @@ struct Source { fs::path path; Review review; };
 std::vector<Entry> rows;
 std::vector<Source> sources;
 Review pending;
+std::string reviewedRegion;
+
+bool safeParents(const fs::path& path) {
+    std::error_code ec;
+    auto dir = path.root_path();
+    for (const auto& part : path.parent_path().relative_path()) {
+        dir /= part;
+        if (!fs::is_directory(fs::symlink_status(dir, ec))) return false;
+    }
+    return true;
+}
+
+bool safeFile(const fs::path& path) {
+    std::error_code ec;
+    return safeParents(path) && fs::is_regular_file(fs::symlink_status(path, ec));
+}
 
 std::string region() {
     // The converter's sorted manifest may have a very large "files" array.
     // Parse incrementally, ignoring any nested region metadata.
-    std::ifstream in(home / "game/extraction_manifest.json", std::ios::binary);
+    const auto path = home / "game/extraction_manifest.json";
+    if (!safeFile(path)) return {};
+    std::error_code ec;
+    const auto modified = fs::last_write_time(path, ec);
+    if (ec) return {};
+    const auto size = fs::file_size(path, ec);
+    if (ec) return {};
+    // The library worker also checks this before each grant. Do not reparse
+    // thousands of audio records every time the player changes one toggle.
+    static fs::file_time_type stamp;
+    static uintmax_t bytes = 0;
+    static std::string cached;
+    if (!cached.empty() && stamp == modified && size == bytes) return cached;
+    cached.clear();
+    std::ifstream in(path, std::ios::binary);
     if (!in) return {};
     bool key = false;
     struct Found { std::string value; };
@@ -33,7 +63,14 @@ std::string region() {
             return depth < 1;
         }, false);
         (void)result;
-    } catch (const Found& match) { return match.value; }
+    } catch (const Found& match) {
+        if (match.value == "Europe" || match.value == "USA" || match.value == "Korea") {
+            stamp = modified;
+            bytes = size;
+            cached = match.value;
+            return cached;
+        }
+    }
     return {};
 }
 
@@ -65,12 +102,19 @@ void refresh() {
     rows.clear();
     sources.clear();
     const auto edition = region();
+    if (edition != reviewedRegion) pending.reset();
+    reviewedRegion = edition;
+    if (edition.empty()) return;
     if (pending) add(pending, false);
     std::error_code ec;
-    if (fs::is_directory(fs::symlink_status(mods, ec))) {
+    if (safeParents(mods) && fs::is_directory(fs::symlink_status(mods, ec))) {
         for (const auto& [id, state] : guest::list(mods, edition)) {
             if (pending && pending->id == id) continue;
-            try { add(guest::reviewInstalled(mods, id, edition), state.approved); }
+            if (state.digest.empty()) continue;
+            try {
+                auto review = guest::reviewInstalled(mods, id, edition);
+                if (state.digest == review->digest) add(review, state.approved);
+            }
             catch (const std::exception&) { /* invalid packages never receive a grant */ }
         }
     }
@@ -86,7 +130,12 @@ const std::vector<Entry>& entries() { return rows; }
 std::string install(size_t index) {
     if (index >= sources.size() || !rows[index].usb) return "Rescan USB";
     try {
-        auto r = guest::reviewArchive(sources[index].path, mods, region());
+        if (!safeFile(sources[index].path)) return "USB changed. Rescan USB";
+        const auto edition = region();
+        if (edition.empty() || edition != reviewedRegion) return "Rescan USB";
+        const auto type = fs::symlink_status(mods).type();
+        if (type != fs::file_type::not_found && type != fs::file_type::directory) return "Invalid Mods folder";
+        auto r = guest::reviewArchive(sources[index].path, mods, edition);
         if (!r->runsHere || r->standalone) return "Unsupported game or region";
         if (r->replaces) return "Already installed";
         // Keep this exact staged review, without a grant, until confirmed.
@@ -99,6 +148,8 @@ std::string setEnabled(size_t index, bool enabled) {
     if (index >= sources.size() || !sources[index].review) return "Review mod again";
     const auto& r = sources[index].review;
     try {
+        if (reviewedRegion.empty() || region() != reviewedRegion || !safeParents(mods) ||
+            !fs::is_directory(fs::symlink_status(mods))) return "Review mod again";
         if (enabled) {
             if (!rows[index].supported || rows[index].active) return "Review mod again";
             guest::approve(mods, *r);

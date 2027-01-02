@@ -124,5 +124,61 @@ int main() {
     packZip(resource, {{key, png}, {"mod.json",doc.dump()}, {"SHA256SUMS",sums}});
     assert(p::select(index(resource), true).empty());
     assert(p::selectedPath(false) == installed.generic_string() && fs::file_size(installed / tex) == bytes);
+    // Both import paths retain material maps. Each quadrant is a 4x
+    // replacement for the 1x1 source and the upper right holds height.
+    unsigned char pixels[8 * 8 * 4]{};
+    data = tdefl_write_image_to_png_file_in_memory(pixels, 8, 8, 4, &bytes);
+    assert(data);
+    std::string atlas(static_cast<char*>(data), bytes);
+    mz_free(data);
+    const std::string diffuse = "Textures/1x1_0123456789abcdef.png";
+    const std::string surface = "Materials/stone.png";
+    const std::string rules = R"({"format":1,"applyToReplacements":true,"materials":{"1x1_0123456789abcdef.png":{"atlas":"stone","palettePair":true,"tileAxes":"x","heightScale":0.1}}})";
+    const std::string unsafe = R"({"format":1,"materials":{"1x1_0123456789abcdef.png":{"atlas":"../stone"}}})";
+    const auto loose = drive / "ResourcePacks/Canal";
+    put(loose / diffuse, png);
+    put(loose / surface, atlas);
+    put(loose / "Materials.json", unsafe);
+    p::refresh();
+    assert(!p::select(index(loose), false).empty());
+    put(loose / "Materials.json", rules);
+    put(loose / surface, atlas.substr(0, atlas.size() - 3));
+    assert(!p::select(index(loose), true).empty());
+    put(loose / surface, atlas);
+    assert(p::select(index(loose), false).empty() && p::selectedPath(false) == loose.generic_string());
+    assert(p::select(index(loose), true).empty());
+    const auto local = p::detail::internal / "ResourcePacks/Canal";
+    assert(slyforge::packs::read(local / surface, 4096) == atlas);
+    assert(slyforge::packs::read(local / "Materials.json", 4096) == rules);
+    const auto packed = drive / "walls.sly3mod";
+    const std::string prefix = "ResourcePacks/walls/";
+    const auto out = p::detail::internal / "ResourcePacks/walls";
+    auto build = [&](const std::string& config, const std::string& img) {
+        std::map<std::string,std::string> files = {{prefix + diffuse, png}, {prefix + surface, img},
+            {prefix + "Materials.json", config}, {"ShaderPacks/evening/post.frag", "unsupported"}};
+        std::string indexText;
+        for (const auto& [name, content] : files)
+            indexText += cane::sha256Hex(content.data(), content.size()) + "  " + name + "\n";
+        doc["id"] = "walls";
+        doc["resource_pack"]["materials"] = 1;
+        doc["resource_pack"]["preset"] = "evening";
+        doc["resource_pack"]["index_sha256"] = cane::sha256Hex(indexText.data(), indexText.size());
+        files.emplace("mod.json", doc.dump());
+        files.emplace("SHA256SUMS", indexText);
+        packZip(packed, files);
+    };
+    build(unsafe, atlas);
+    p::refresh();
+    assert(!p::select(index(packed), true).empty() && !fs::exists(out));
+    build(rules, png);
+    assert(!p::select(index(packed), true).empty() && !fs::exists(out));
+    build(rules, atlas);
+    assert(p::select(index(packed), true).empty());
+    assert(slyforge::packs::read(out / surface, 4096) == atlas);
+    assert(slyforge::packs::read(out / "Materials.json", 4096) == rules);
+    assert(!fs::exists(p::detail::internal / "ShaderPacks/evening"));
+    assert(p::selectedPath(true) == (p::detail::internal / "ShaderPacks/Golden").generic_string());
+    fs::remove(out / surface);
+    assert(p::selectedPath(false).empty());
     std::cout << "PS4 pack tests passed\n";
 }
