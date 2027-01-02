@@ -71,7 +71,13 @@ struct Manifest {
     std::filesystem::path luaPath() const { return dir / kLuaEntry; }
 };
 
-inline std::filesystem::path pathOf(const std::string& s) { return std::filesystem::path(std::u8string(s.begin(), s.end())); }
+inline std::filesystem::path pathOf(const std::string& s) {
+#if defined(__ORBIS__)
+    return std::filesystem::path(s);
+#else
+    return std::filesystem::path(std::u8string(s.begin(), s.end()));
+#endif
+}
 inline std::string utf8Of(const std::filesystem::path& p) {
     const auto s = p.u8string();
     return {s.begin(), s.end()};

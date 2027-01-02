@@ -33,7 +33,13 @@ namespace cane {
 namespace fs = std::filesystem;
 inline fs::path dataOverride, userOverride;
 inline std::string utf8(const fs::path& path) { auto s=path.u8string(); return {s.begin(),s.end()}; }
-inline fs::path path(const std::string& s) { return fs::path(std::u8string(s.begin(),s.end())); }
+inline fs::path path(const std::string& s) {
+#if defined(__ORBIS__)
+ return fs::path(s);
+#else
+ return fs::path(std::u8string(s.begin(),s.end()));
+#endif
+}
 // fs::absolute, except for Switch device paths ("sdmc:/..."), which newlib's std::filesystem does not see as absolute.
 inline fs::path absolutePath(const fs::path& p) {
 #if defined(__SWITCH__) || defined(__WIIU__)   // (the Wii U's "fs:/vol/external01/..." the same)
