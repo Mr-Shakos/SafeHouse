@@ -399,7 +399,7 @@ if(SLY_RUNTIME_BEHAVIOR AND NOT SLY3_EDITOR)
   # Avoid propagating the editor's public include directory to unrelated engine sources.
   add_dependencies(Sly3-Release cane_editor_model)
   target_link_libraries(Sly3-Release PRIVATE "$<TARGET_FILE:cane_editor_model>" m)
-elseif(NOT SLY3_EDITOR AND (NOT DEFINED SLY_LEGACY_GADGETS OR SLY_LEGACY_GADGETS))
+elseif(NOT SLY3_EDITOR AND NOT CANE_PS4_GAME AND (NOT DEFINED SLY_LEGACY_GADGETS OR SLY_LEGACY_GADGETS))
   include("${CANE_ROOT}/cmake/sly3-gadget-model.cmake")
   cane_sly3_gadget_model(Sly3-Release "${CANE_ROOT}")
 endif()
