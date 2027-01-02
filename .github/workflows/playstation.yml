@@ -148,11 +148,11 @@ jobs:
         with:
           path: build/ps4-driver/lib
           key: ${{ steps.radv.outputs.cache-primary-key }}
-      - name: Link display test with Mesa and OpenOrbis (no package)
-        if: matrix.console == 'ps4' && (github.event_name == 'push' || inputs.videoout)
+      - name: Link display test with Mesa and OpenOrbis (diagnostic only)
+        if: matrix.console == 'ps4' && (github.event_name == 'push' || inputs.videoout) && !(github.event_name == 'push' || inputs.full_game)
         run: bash scripts/playstation/link-probe.sh
       - name: Collect diagnostic and notices
-        if: matrix.console == 'ps4' && (github.event_name == 'push' || inputs.videoout)
+        if: matrix.console == 'ps4' && (github.event_name == 'push' || inputs.videoout) && !(github.event_name == 'push' || inputs.full_game)
         run: |
           out=build/usb-diagnostic
           mkdir -p "$out/notices"
@@ -168,7 +168,7 @@ jobs:
           echo "$GITHUB_SHA" > source-commit.txt
           sha256sum SafeHouse-USB-Test.elf > SHA256SUMS.txt
       - name: Save standalone PS4 diagnostic
-        if: matrix.console == 'ps4' && (github.event_name == 'push' || inputs.videoout)
+        if: matrix.console == 'ps4' && (github.event_name == 'push' || inputs.videoout) && !(github.event_name == 'push' || inputs.full_game)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: SafeHouse-PS4-USB-Test
@@ -178,7 +178,7 @@ jobs:
       - name: Configure the PS4 CMake target
         if: matrix.console == 'ps4' && (github.event_name == 'push' || inputs.videoout) && (github.event_name == 'push' || inputs.package_input)
         run: >-
-          cmake -S . -B build/ps4-cmake -G Ninja
+          OO_PS4_TOOLCHAIN="$OPENORBIS" cmake -S . -B build/ps4-cmake -G Ninja
           -DCMAKE_TOOLCHAIN_FILE="$GITHUB_WORKSPACE/cmake/openorbis-ps4-toolchain.cmake"
           -DCANE_PS4=ON -DCANE_PS4_GAME=${{ github.event_name == 'push' || inputs.full_game }} -DOO_PS4_TOOLCHAIN="$OPENORBIS"
           -DSAFEHOUSE_PS4_DRIVER_ROOT="$PSB"
