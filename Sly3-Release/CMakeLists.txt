@@ -314,6 +314,13 @@ if(NOT TARGET FAudio-shared AND NOT TARGET FAudio-static)
     # the shared export would otherwise reference SDL2-static outside its
     # export set and CMake refuses to generate the PS4 build files.
     set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+    # FAudio's install export is for a desktop SDK, not for this in-tree PS4
+    # link.  Its export requires SDL2-static to be in another export set and
+    # makes CMake fail before the actual game target can be generated.  Keep
+    # install rules disabled only while FAudio is added; the game/package
+    # targets themselves do not use `cmake --install`.
+    set(safehouse_ps4_skip_install_rules "${CMAKE_SKIP_INSTALL_RULES}")
+    set(CMAKE_SKIP_INSTALL_RULES TRUE)
   endif()
   set(BUILD_TESTS OFF CACHE BOOL "" FORCE)
   set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
@@ -324,6 +331,9 @@ if(NOT TARGET FAudio-shared AND NOT TARGET FAudio-static)
   FetchContent_Declare(faudio URL https://codeload.github.com/FNA-XNA/FAudio/tar.gz/refs/tags/25.02
                        URL_HASH SHA256=eab667d231e5036b0e5c3c6f89fb4ea792284493d46161bc056a88a6dadc2683)
   FetchContent_MakeAvailable(faudio)
+  if(CANE_PS4_GAME)
+    set(CMAKE_SKIP_INSTALL_RULES "${safehouse_ps4_skip_install_rules}")
+  endif()
 endif()
 if(TARGET FAudio-shared)
   target_link_libraries(Sly3-Release PRIVATE FAudio-shared)
