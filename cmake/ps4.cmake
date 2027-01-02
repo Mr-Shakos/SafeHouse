@@ -115,11 +115,14 @@ if(CANE_PS4_GAME)
     find_program(SAFEHOUSE_PS4_BASH bash REQUIRED)
     set(SAFEHOUSE_PS4_GAME_DATA "" CACHE PATH
         "Private Sly 3 data directory to include in the PS4 package (never committed)")
-    set(SAFEHOUSE_PS4_SLY3_PKG_ROOT "${CMAKE_BINARY_DIR}/ps4-sly3-package")
+    # Keep the full-game package beside the diagnostic output.  The workflow
+    # uploads SAFEHOUSE_PS4_BUILD_ROOT/ps4-sly3-package, so do not silently
+    # nest this artifact below CMAKE_BINARY_DIR when the two roots differ.
+    set(SAFEHOUSE_PS4_SLY3_PKG_ROOT "${SAFEHOUSE_PS4_BUILD_ROOT}/ps4-sly3-package")
     add_custom_command(
       OUTPUT "${SAFEHOUSE_PS4_SLY3_PKG_ROOT}/SafeHouse-Sly3-PS4.pkg"
       COMMAND ${CMAKE_COMMAND} -E env
-              "BUILD_ROOT=${CMAKE_BINARY_DIR}"
+              "BUILD_ROOT=${SAFEHOUSE_PS4_BUILD_ROOT}"
               "OPENORBIS=${OO_PS4_TOOLCHAIN}"
               "CREATE_FSELF=${SAFEHOUSE_PS4_CREATE_FSELF}"
               "CREATE_GP4=${SAFEHOUSE_PS4_CREATE_GP4}"
