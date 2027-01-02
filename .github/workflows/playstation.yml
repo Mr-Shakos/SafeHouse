@@ -69,6 +69,7 @@ jobs:
             Libraries/include/KHR
             platform/switch/sly1/deko
             Libraries/include/stb
+            assets/trophies
             launcher/assets
             licenses/*.txt
             licenses/vulkan-headers
