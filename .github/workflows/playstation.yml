@@ -67,6 +67,7 @@ jobs:
             platform/switch/sly1/deko
             Libraries/include/stb
             launcher/assets
+            licenses/*.txt
             licenses/vulkan-headers
             platform/ps4
             platform/*.h
