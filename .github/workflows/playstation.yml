@@ -56,6 +56,9 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             CMakeLists.txt
+            ape-common
+            editor
+            shadownet
             Sly2-Release
             Sly3-Release
             Libraries
@@ -70,7 +73,7 @@ jobs:
             launcher/assets
             licenses/*.txt
             licenses/vulkan-headers
-            platform/ps4
+            platform
             platform/*.h
             platform/games.h
             platform/vulkan
