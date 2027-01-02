@@ -111,6 +111,22 @@ void randomBytes(uint8_t* out, size_t size) {
     randomGet(out, size);
 #elif defined(__linux__) && !defined(__ANDROID__)
     require(::getrandom(out, size, 0) == ssize_t(size), "No random numbers");
+#elif defined(CANE_PS4) || defined(__ORBIS__)
+    // The OpenOrbis sysroot has no arc4random_buf declaration.  /dev/urandom
+    // is available in the PS4 userland and keeps the account nonce path
+    // independent of a platform-specific libc extension.
+    const int fd = ::open("/dev/urandom", O_RDONLY);
+    require(fd >= 0, "No random numbers");
+    size_t done = 0;
+    while (done < size) {
+        const ssize_t n = ::read(fd, out + done, size - done);
+        if (n <= 0) {
+            ::close(fd);
+            require(false, "No random numbers");
+        }
+        done += size_t(n);
+    }
+    ::close(fd);
 #else
     ::arc4random_buf(out, size);
 #endif

@@ -7,6 +7,12 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 get_filename_component(CANE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
 
+if(CANE_PS4_GAME)
+  # OpenOrbis is little-endian but its sysroot does not provide FreeBSD's
+  # sys/endian.h.  SDL's fallback uses this value only to select byte swaps.
+  add_compile_definitions(SDL_BYTEORDER=1234)
+endif()
+
 file(GLOB sly3n_sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/*.c"
      "${CMAKE_CURRENT_SOURCE_DIR}/game/*.cpp")
 set(slyforge_editor_entry "${CMAKE_CURRENT_SOURCE_DIR}/slyforge_editor_module.cpp")
