@@ -44,11 +44,29 @@ struct ScanResult {
     UsbScanReport report;
     std::vector<UsbDisc> discs;
 };
+struct InstallStatus {
+    std::string stage, file;
+    size_t done = 0, total = 0;
+    Clock::time_point started = Clock::now(), phaseStart = started;
+};
 struct Progress {
     std::mutex lock;
-    std::string stage;
-    int percent = -1;
+    InstallStatus status;
     std::atomic<bool> stop{false};
+    bool update(size_t done, size_t total, const char* stage, const char* file) {
+        std::lock_guard<std::mutex> guard(lock);
+        const char* label = stage ? stage : "";
+        if (status.stage != label) status.phaseStart = Clock::now();
+        status.stage = label;
+        status.file = file ? file : "";
+        status.done = done;
+        status.total = total;
+        return !stop.load();
+    }
+    InstallStatus snapshot() {
+        std::lock_guard<std::mutex> guard(lock);
+        return status;
+    }
 };
 
 struct Browser : probe::Panel {
@@ -135,6 +153,76 @@ struct Browser : probe::Panel {
         fit(112, y + size + 4, size, 1050, color, s.substr(split + (s[split] == ' ')));
     }
 
+    static std::string number(size_t value) {
+        auto str = std::to_string(value);
+        for (size_t i = str.size(); i > 3; i -= 3) str.insert(i - 3, 1, ',');
+        return str;
+    }
+    void installation(const UsbDisc& disc, const InstallStatus& s, bool stopping) {
+        const bool worlds = s.stage == "Reading the worlds";
+        const bool unpack = s.stage == "Converting the files";
+        const bool index = s.stage == "Writing file index";
+        const bool listing = s.stage == "Listing files";
+        const bool verify = s.stage == "Checking files";
+        const bool saving = s.stage == "Saving installation";
+        const int phase = saving ? 4 : (verify || listing) ? 3 : (unpack || index) ? 2 : worlds ? 1 : 0;
+        const auto now = Clock::now();
+        const auto seconds = std::chrono::duration_cast<std::chrono::seconds>(now - s.started).count();
+        const auto phaseSeconds = std::chrono::duration_cast<std::chrono::seconds>(now - s.phaseStart).count();
+        char timer[56];
+        std::snprintf(timer, sizeof(timer), "Elapsed    %02lld:%02lld:%02lld",
+                      (long long)(seconds/3600), (long long)(seconds/60%60), (long long)(seconds%60));
+        text(76, 182, 46, white, stopping ? "Stopping installation..." : "Installing Sly 3");
+        text(945, 177, 27, muted, timer);
+        const auto source = "Internal storage";
+        fit(78, 223, 25, 1124, muted, std::string(source) + "     /     " + disc.identity.bootFile +
+            "     /     " + disc.path.filename().string());
+        constexpr const char* steps[] = {"Disc", "Worlds", "Unpack", "Verify", "Finish"};
+        constexpr uint32_t green = 0xff99ec6b;
+        for (int i = 0; i < 5; ++i) {
+            const int x = 76 + i * 228;
+            const auto ink = i == phase ? gold : i < phase ? green : muted;
+            text(x, 281, 25, ink, std::to_string(i + 1) + "   " + steps[i]);
+            box(x, 297, 216, 5, i <= phase ? ink : line);
+        }
+        rounded(76, 326, 1128, 226, 0xff352113);
+        const std::string title = worlds ? "Reading worlds" : unpack ? "Unpacking game files" :
+            listing ? "Finding extracted files" : verify ? "Verifying extracted files" :
+            s.stage.empty() ? "Checking disc image" : s.stage;
+        fit(108, 382, 37, 855, white, title);
+        const bool measured = s.total && (unpack || verify || worlds);
+        box(108, 406, 1064, 17, line);
+        if (measured) {
+            const auto done = std::min(s.done, s.total);
+            const int tenths = int(1000ull * done / s.total);
+            text(1042, 382, 35, gold, done && !tenths ? "<0.1%" :
+                 std::to_string(tenths/10) + "." + std::to_string(tenths%10) + "%");
+            if (done) box(108, 406, std::max(1, int(1064ull * done / s.total)), 17, gold);
+            text(108, 466, 27, white, number(done) + " / " + number(s.total) +
+                 (worlds ? " worlds" : unpack ? " resources" : " files"));
+            if (unpack) {
+                const auto output = CaneConversionOutput();
+                auto stats = number(output.files) + " files written   /   " + number(output.bytes / 1000000) + " MB";
+                if (phaseSeconds >= 2 && output.files >= uint64_t(phaseSeconds))
+                    stats += "   /   " + number(output.files / phaseSeconds) + " files/s avg.";
+                fit(535, 466, 24, 635, muted, stats);
+            } else if (verify && phaseSeconds >= 2 && done >= size_t(phaseSeconds))
+                fit(915, 466, 24, 259, muted, number(done / phaseSeconds) + " files/s avg.");
+        } else {
+            const auto tick = std::chrono::duration_cast<std::chrono::milliseconds>(now - s.phaseStart).count()/10;
+            box(108 + int(900 - std::abs(int(tick % 1800) - 900)), 406, 164, 17, gold);
+            text(108, 466, 26, muted, listing ? number(s.done) + " files found" :
+                 saving ? number(s.done) + " files verified" : "Working...");
+        }
+        auto path = s.file;
+        if (path.empty()) path = disc.path.filename().string();
+        if (fitting(25, 1064, path) < path.size()) {
+            const auto count = fitting(25, 1024, std::string(path.rbegin(), path.rend()));
+            path = "..." + path.substr(path.size() - count);
+        }
+        text(108, 516, 25, blue, path);
+        text(78, 593, 25, muted, "Leave the ISO in place until setup finishes.");
+    }
     void heading(const char* section) {
         box(0, 0, width, height, ink);
         logo(ps4art::safehouse, 76, 43, 58, 60);
@@ -146,50 +234,20 @@ struct Browser : probe::Panel {
                     size_t selected, const std::string& error, Progress& progress, const UsbScanReport& report) {
         heading("PS4    /    SETUP");
         if (mode == Mode::Install) {
-            const auto& disc = list[selected];
-            std::string stage;
-            int percent;
-            {
-                std::lock_guard<std::mutex> guard(progress.lock);
-                stage = progress.stage;
-                percent = progress.percent;
-            }
-            text(76, 194, 54, white, progress.stop ? "Stopping installation..." : "Installing Sly 3");
-            fit(78, 246, 26, 1114, muted, disc.path.generic_string());
-            box(76, 292, 1128, 172, 0xff352113);
-            fit(110, 357, 33, 884, white, stage.empty() ? "Checking disc..." : stage);
-            if (percent >= 0) text(1050, 357, 34, gold, std::to_string(percent) + "%");
-            box(110, 394, 1060, 12, line);
-            if (percent > 0) box(110, 394, 1060 * percent / 100, 12, gold);
-            text(78, 530, 27, muted, report.internal ? "Leave the ISO in place until setup finishes." :
-                 "Keep the USB drive connected until setup finishes.");
+            installation(list[selected], progress.snapshot(), progress.stop.load());
         } else if (mode == Mode::Scan) {
             text(76, 223, 50, white, "Looking for Sly 3...");
-            text(78, 280, 28, muted, report.internal ? internalIsoDir : "Scanning connected USB drives for compatible disc images.");
+            text(78, 280, 28, muted, internalIsoDir);
         } else if (list.empty()) {
             const bool failed = !error.empty();
             fit(76, 202, 48, 1128, white, failed ? "ISO scan failed" : report.heading());
-            const auto& usb = report.service;
-            const bool showDevices = !failed && usb.devices > 0;
-            rounded(76, 246, 1128, showDevices ? 291 : 228, 0xff352113);
-            box(76, 263, 6, showDevices ? 257 : 194, failed ? 0xff86a4ff : gold);
-            message(showDevices ? 286 : 307, 28, white, failed ? error : report.detail());
-            message(showDevices ? 343 : 395, 26, blue, failed ? "Press Triangle to try again." : report.hint());
-            if (showDevices) {
-                for (int i = 0; i < usb.devices && i < 8; ++i) {
-                    const int x = 106 + (i / 4) * 546, y = 422 + (i % 4) * 31;
-                    text(x, y, 23, white, "USB " + std::to_string(i + 1));
-                    for (int j = 0; j < 3; ++j) {
-                        const int col = x + 81 + j * 148;
-                        if (i % 4 == 0) text(col, 390, 21, muted, j == 0 ? "SafeHouse/PS2" : j == 1 ? "SafeHouse" : "Root");
-                        const auto& result = usb.results[i][j];
-                        text(col, y, 23, white, result.empty() ? "-" : result);
-                    }
-                }
-            }
-            if (!failed) message(showDevices ? 573 : 536, 25, muted, report.summary());
+            rounded(76, 246, 1128, 228, 0xff352113);
+            box(76, 263, 6, 194, failed ? 0xff86a4ff : gold);
+            message(307, 28, white, failed ? error : report.detail());
+            message(395, 26, blue, failed ? "Press Triangle to try again." : report.hint());
+            if (!failed) message(536, 25, muted, report.summary());
         } else {
-            text(76, 175, 43, white, report.internal ? "Install from internal storage" : "Install from USB");
+            text(76, 175, 43, white, "Install from internal storage");
             text(1010, 173, 25, muted, std::to_string(selected + 1) + " / " + std::to_string(list.size()));
             const size_t top = selected / rows * rows;
             for (size_t i = top; i < std::min(list.size(), top + rows); ++i) {
@@ -280,9 +338,7 @@ struct Home {
         size_t& item = inside ? pos : tab;
         const auto size = count();
         if (!inside && !installed) {
-            constexpr size_t setup[] = {0, 1, settings};
-            const size_t index = tab == settings ? 2 : tab;
-            tab = setup[(index + (delta < 0 ? 2 : 1)) % 3];
+            tab = tab == settings ? 0 : settings;
         }
         else item = (item + (delta < 0 ? size - 1 : 1)) % size;
         notice.clear();
@@ -290,7 +346,7 @@ struct Home {
     }
     bool select() {
         if (!inside) {
-            if (!tab || (!installed && tab == 1)) return true;
+            if (!tab) return true;
             if (!installed && tab != settings) return false;
             if (tab != settings)
                 wheel.open(tab == 1 ? ps4options::Page::Mods : tab == 2 ? ps4options::Page::Shaders :
@@ -332,10 +388,10 @@ struct Home {
                                  fs::is_regular_file(root / "SCUS_974.64", ec) ? "USA" : "PS4";
             v.rounded(459, 409, 110, 37, 0xff2b1d12);
             v.text(480, 434, 21, v.muted, installed ? region : "PS4");
-            if (!installed && tab < 2) {
+            if (!installed && !tab) {
                 v.fit(273, 503, 41, 570, v.white, descriptions[0][0]);
-                v.text(273, 545, 25, v.muted, tab ? "Put your Sly 3 PS2 ISO in this folder" : "Connect a USB drive with your Sly 3 ISO.");
-                v.text(273, 579, 23, tab ? v.gold : v.muted, tab ? internalIsoDir : "Mods and packs unlock after installation.");
+                v.text(273, 545, 25, v.muted, "Put your Sly 3 PS2 ISO in this folder");
+                v.text(273, 579, 23, v.gold, internalIsoDir);
             } else {
                 v.fit(273, 503, 41, 570, v.white, descriptions[tab][0]);
                 v.fit(273, 545, 25, 571, v.muted, descriptions[tab][1]);
@@ -348,12 +404,10 @@ struct Home {
                 if (on) v.rounded(869, y - 3, 337, h + 6, v.blue);
                 v.rounded(872, y, 331, h, !i ? 0xff47d5ff : (on ? 0xff50351b : 0xff2d1d10));
                 if (!i && !installed) {
-                    v.text(948, y + 39, 29, v.ink, "Install from USB");
+                    v.fit(894, y + 38, 25, 287, v.ink, "Install from internal storage");
                 } else if (!i) {
                     for (int j = -9; j <= 9; ++j) v.box(990, y + 30 + j, 15 - std::abs(j)*3/2, 1, v.ink);
                     v.text(1017, y + 39, 29, v.ink, "Play");
-                } else if (!installed && i == 1) {
-                    v.text(895, y + 30, 24, v.white, "Install from internal storage");
                 } else if (!installed && i != settings) {
                     v.text(900, y + 30, 25, 0xff887565, tabs[i]);
                 } else {
@@ -478,7 +532,6 @@ bool runBrowser(bool installed) {
                 } else if (pressed(GLFW_GAMEPAD_BUTTON_A)) {
                     if (home.select()) {
                         if (home.installed) return true;
-                        discovery.report.internal = home.tab == 1;
                         progress.stop = false;
                         error.clear();
                         mode = Mode::Scan;
@@ -492,11 +545,10 @@ bool runBrowser(bool installed) {
                 if (!scan.valid()) {
                     // A scan owns its report. Publish it together with the
                     // matching candidates only after the worker finishes.
-                    scan = std::async(std::launch::async, [&progress, internal = discovery.report.internal] {
-                        ps4_boot_trace(internal ? "Internal scan started" : "USB scan started");
+                    scan = std::async(std::launch::async, [&progress] {
+                        ps4_boot_trace("Internal scan started");
                         ScanResult next;
-                        next.discs = internal ? scanDiscs(progress.stop, DiscSource::Internal, internalIsoDir, &next.report)
-                                              : scanUsb(progress.stop, "/mnt", &next.report);
+                        next.discs = scanDiscs(progress.stop, DiscSource::Internal, internalIsoDir, &next.report);
                         ps4_boot_trace(next.report.summary().c_str());
                         return next;
                     });
@@ -519,7 +571,6 @@ bool runBrowser(bool installed) {
                 // Release the previous storage-service mapping before asking
                 // the PS4 for a fresh list, including after device removal.
                 discovery = {};
-                discovery.report.internal = home.tab == 1;
                 selected = 0;
                 mode = Mode::Scan;
                 progress.stop = false;
@@ -536,15 +587,11 @@ bool runBrowser(bool installed) {
                     const bool confirmed = error == confirmSpace && pressed(GLFW_GAMEPAD_BUTTON_X);
                     error.clear();
                     progress.stop = false;
-                    progress.stage.clear();
-                    progress.percent = -1;
+                    progress.status = {};
                     mode = Mode::Install;
                     install = std::async(std::launch::async, [&, confirmed, disc = list[selected]] {
-                        auto result = extract(disc, [&](size_t done, size_t total, const char* stage, const char*) {
-                            std::lock_guard<std::mutex> guard(progress.lock);
-                            progress.stage = stage ? stage : "";
-                            progress.percent = total ? int(100.0 * std::min(done, total) / total) : -1;
-                            return !progress.stop.load();
+                        auto result = extract(disc, [&](size_t done, size_t total, const char* stage, const char* file) {
+                            return progress.update(done, total, stage, file);
                         }, confirmed);
                         if (result.empty()) ps4guests::seedAstra();
                         return result;
@@ -557,7 +604,6 @@ bool runBrowser(bool installed) {
             if (mode == Mode::Scan) {
                 discovery = {};
                 selected = 0;
-                discovery.report.internal = home.tab == 1;
                 error = "SafeHouse could not finish reading the ISO folder.";
                 mode = progress.stop ? Mode::Home : Mode::Choose;
             } else {

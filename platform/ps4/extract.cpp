@@ -14,7 +14,7 @@ const fs::path destination = home / "game";
 
 bool sameSource(const UsbDisc& disc) {
     const auto& file = disc.path;
-    if (!allowedDiscSource(disc)) return false;
+    if (disc.source != DiscSource::Internal || !allowedDiscSource(disc)) return false;
     fs::path parent = file.root_path();
     for (const auto& part : file.parent_path().relative_path()) {
         parent /= part;
@@ -47,12 +47,14 @@ bool validLayout(const fs::path& stage, const DiscVariant& variant) {
 bool inventory(const fs::path& stage, const DiscImageInstall& install, const DiscVariant& variant,
                const UsbDisc& disc, const CaneConvertProgress& progress) {
     std::vector<fs::path> paths;
+    if (!progress(0, 0, "Listing files", "")) return false;
     for (const auto& entry : fs::recursive_directory_iterator(stage)) {
         const auto status = entry.symlink_status();
         if (fs::is_directory(status)) continue;
         if (!fs::is_regular_file(status)) throw std::runtime_error("Invalid extracted file");
         paths.push_back(entry.path());
-        if (paths.size() % 256 == 0 && !progress(0, 1, "Listing files", "")) return false;
+        if (paths.size() % 256 == 0 && !progress(paths.size(), 0, "Listing files",
+                                               entry.path().lexically_relative(stage).generic_string().c_str())) return false;
     }
     std::sort(paths.begin(), paths.end());
     json files = json::array();
@@ -63,7 +65,7 @@ bool inventory(const fs::path& stage, const DiscImageInstall& install, const Dis
         files.push_back({{"path", name}, {"size", fs::file_size(file)}, {"sha256", hashFile(file)}});
         ++done;
     }
-    if (!progress(done, paths.size(), "Saving installation", "")) return false;
+    if (!progress(done, paths.size(), "Saving installation", "installation.json")) return false;
     json manifest = {{"schema", 1}, {"game", game(install.game).key}, {"asset_version", install.assetVersion},
                      {"extractor_version", "0.3.0"}, {"layout", "files"}, {"disc", variant.bootFile},
                      {"serial", variant.serial}, {"region", variant.region}, {"disc_sha1", variant.executableSha1},

@@ -15,36 +15,18 @@ It is replaced on launch. A missing trace alone cannot identify the cause.
 
 ## Install and play
 
-Before installing, choose **Install from USB** or **Install from internal storage**.
-For internal storage, launch once to create `/data/SafeHouse/Sly3/ISO/`.
-Place your own full PAL or USA PS2 image directly in that folder, for example
-`/data/SafeHouse/Sly3/ISO/Sly3.iso`. Finish copying before scanning.
-Select **Install from internal storage** and continue at step 2. Triangle
-rescans the chosen source. The ISO stays in place. Allow space for both
-the image and the extracted files. No USB device is required for this option.
-
-
-1. Put your own full Sly 3 PS2 ISO (Europe or USA) on the root of an exFAT
-   USB drive or in `SafeHouse/PS2/`. Any name ending in `.iso` works during
-   normal discovery. Connect it and select **Install from USB**.
-   The scan checks `/mnt/usb0` through `/mnt/usb7` and two subfolder levels.
-   If normal USB paths are inaccessible, it asks the PS4 USB storage service
-   for `/SafeHouse/PS2` first, then `/SafeHouse` and the root. A failed
-   request is shown separately for each folder and device. This is
-   optional and depends on console support. Directories are opened read-only.
-   On an empty result, **Readable** counts accessible roots, **PS4 devices** counts
-   devices reported by the service when available. Any error follows the
-   counts. Leave the drive connected until the application has closed.
-   If a drive opens but its directory listing fails, the scanner also tries
-   `Sly3.iso` directly at the root. All image and executable checks still apply.
-2. Select the image with the D-pad and Cross. Triangle rescans drives.
+1. Launch once to create `/data/SafeHouse/Sly3/ISO/`. Copy your own full Sly 3 PS2
+   ISO (Europe or USA) directly into that folder, for example `Sly3.iso`.
+   Wait for the copy to finish. Allow space for both the ISO and the extracted files.
+2. Choose **Install from internal storage**. Triangle rescans that folder.
+   Select the image with the D-pad and Cross. The original ISO stays in place.
    If the system cannot report free space, check that at least 10 GB is
    free on internal storage after copying the ISO. Press Square to confirm
    for that attempt. Cross checks again. A measured shortage blocks setup.
    The installer checks the executable and available space, converts the
    game into a staging directory and records an inventory before committing
-   the installation to `/data/SafeHouse/Sly3/game`. Leave USB connected
-   until installation finishes. The source ISO stays on the drive.
+   the installation to `/data/SafeHouse/Sly3/game`. Leave the ISO in place
+   until installation finishes.
 3. Use **Play** to start the installed region. This version supports one
    installation at a time. It refuses to overwrite an existing game folder.
 4. **Settings** offers **Debug menu** and **Direct to Sly 3**. The latter

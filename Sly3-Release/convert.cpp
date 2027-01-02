@@ -278,13 +278,22 @@ bool FCrawl(std::string& error)
     // The executable's keys complement the exit, screen and audio keys found by the world loaders.
     for (const auto& [va, fk] : g_disc.ElfKeys())
         if (FILEINFO* p = PfileNote(fk, "data")) p->ava.push_back(va);
+#ifdef CANE_PS4
+    const auto worldCount = std::count_if(s_aworld.begin(), s_aworld.end(),
+                                         [](const WORLDINFO& w) { return w.fk.cb != 0; });
+    size_t readWorlds = 0;
+#endif
     for (std::size_t i = 0; i < s_aworld.size(); ++i)
     {
         const WORLDINFO& w = s_aworld[i];
         if (!w.fk.cb) continue;
         std::printf("crawl: world %zu %s\n", i, w.name.c_str());
         std::fflush(stdout);
+#ifdef CANE_PS4
+        if (!FProgress(readWorlds, worldCount, "Reading the worlds", w.name.c_str()))
+#else
         if (!FProgress(i, s_aworld.size(), "Reading the worlds", s_aworld[i].name.c_str()))
+#endif
         {
             error = "cancelled";
             return false;
@@ -294,6 +303,12 @@ bool FCrawl(std::string& error)
             error = "world " + w.name + " did not load";
             return false;
         }
+#ifdef CANE_PS4
+        if (!FProgress(++readWorlds, worldCount, "Reading the worlds", w.name.c_str())) {
+            error = "cancelled";
+            return false;
+        }
+#endif
         if (s_ppoolTextures)
         {
             std::printf("textures %zu %zu %zu\n", i + 1, s_aworld.size(), i);
@@ -453,12 +468,22 @@ void AssignPaths()
     }
 }
 
+#ifdef CANE_PS4
+std::atomic<uint64_t> s_writtenFiles{0}, s_writtenBytes{0};
+#endif
 bool FWriteFile(const fs::path& p, const uint8_t* pb, std::size_t cb)
 {
     std::error_code ec;   // (the worker threads create folders at the same time: a folder another made is fine)
     fs::create_directories(p.parent_path(), ec);
     std::ofstream out(p, std::ios::binary | std::ios::trunc);
     out.write(reinterpret_cast<const char*>(pb), std::streamsize(cb));
+#ifdef CANE_PS4
+    out.close();
+    if (out) {
+        s_writtenBytes.fetch_add(cb, std::memory_order_relaxed);
+        s_writtenFiles.fetch_add(1, std::memory_order_relaxed);
+    }
+#endif
     return bool(out);
 }
 
@@ -734,9 +759,19 @@ int ConvertCommand(const std::string& out)
     std::stable_sort(aorder.begin(), aorder.end(), [&](std::size_t a, std::size_t b) { return ajob[a]->second.fk.cb > ajob[b]->second.fk.cb; });
     std::mutex mtx;   // (the warnings, the progress lines)
     std::size_t cdone = 0;
+#ifdef CANE_PS4
+    if (!FProgress(0, ajob.size(), "Converting the files", "")) return 1;
+#endif
     auto convertOne = [&](std::size_t i) {
         const uint32_t isector = ajob[i]->first;
         FILEINFO& f = ajob[i]->second;
+#ifdef CANE_PS4
+        // The largest jobs run first and can take longer than 50 small files.
+        if (f.fk.cb >= 4u * 1024 * 1024) {
+            std::lock_guard<std::mutex> guard(mtx);
+            if (!FProgress(cdone, ajob.size(), "Converting the files", f.path.c_str())) return;
+        }
+#endif
         JOBOUT& o = aout[i];
         std::string& error = o.error;
         uint64_t& cbOut = o.cbOut;
@@ -830,7 +865,12 @@ int ConvertCommand(const std::string& out)
         }
         o.e = std::move(e);
         std::lock_guard<std::mutex> lock(mtx);
-        if (++cdone % 50 == 0 || cdone == ajob.size() || fStreamMovie)
+        ++cdone;
+#ifdef CANE_PS4
+        if (cdone < 50 && cdone != ajob.size() && !fStreamMovie)
+            FProgress(cdone, ajob.size(), "Converting the files", f.path.c_str());
+#endif
+        if (cdone % 50 == 0 || cdone == ajob.size() || fStreamMovie)
         {
             std::printf("progress %zu %zu %s\n", cdone, ajob.size(), f.path.c_str());
             FProgress(cdone, ajob.size(), "Converting the files", f.path.c_str());   // (the Switch installer's progress)
@@ -852,6 +892,9 @@ int ConvertCommand(const std::string& out)
         }, cbWeight);
     }
     pool.Wait();
+#ifdef CANE_PS4
+    if (!FProgress(cdone, ajob.size(), "Writing file index", "extraction_manifest.json")) return 1;
+#endif
     json files = json::array();
     uint64_t cbDisc = 0, cbOut = 0;
     for (std::size_t i = 0; i < ajob.size(); ++i)
@@ -942,8 +985,17 @@ std::vector<uint8_t> AbConvertDialogVag(const std::vector<uint8_t>& abVag, bool 
 #if defined(__SWITCH__) || defined(CANE_PS4)
 // The Switch installer's conversion (platform/switch/installer.cpp): the disc image opened and checked, its files
 // converted into out. The textures' PNG dump (for modders) is left out: minutes of the console's CPU, ~80 MB.
+#ifdef CANE_PS4
+CaneWritten CaneConversionOutput() {
+    return {s_writtenFiles.load(std::memory_order_relaxed), s_writtenBytes.load(std::memory_order_relaxed)};
+}
+#endif
 std::string CaneConvertDisc(const std::string& iso, const std::string& out, const CaneConvertProgress& progress)
 {
+#ifdef CANE_PS4
+    s_writtenFiles = 0;
+    s_writtenBytes = 0;
+#endif
     s_pprogress = &progress;
     s_fCancelled = false;
     struct Reset { ~Reset() { s_pprogress = nullptr; } } reset;

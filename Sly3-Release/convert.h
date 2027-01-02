@@ -59,5 +59,9 @@ std::vector<uint8_t> AbConvertDialogVag(const std::vector<uint8_t>& abVag, bool 
 // checked, its files converted into out; "" when done, "cancelled", or what went wrong. progress(done, total, stage,
 // file) is called per world and per file; false from it cancels.
 using CaneConvertProgress = std::function<bool(std::size_t done, std::size_t total, const char* stage, const char* file)>;
+#ifdef CANE_PS4
+struct CaneWritten { uint64_t files, bytes; };
+CaneWritten CaneConversionOutput();
+#endif
 std::string CaneConvertDisc(const std::string& iso, const std::string& out, const CaneConvertProgress& progress);
 #endif
