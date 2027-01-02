@@ -29,6 +29,9 @@ create_fself="${CREATE_FSELF:-$toolbin/create-fself}"
 create_gp4="${CREATE_GP4:-$toolbin/create-gp4}"
 pkgtool="${PKGTOOL_CORE:-$toolbin/PkgTool.Core}"
 title_id="SLSH00001"
+# The base package uses the same zero-padded version for both SFO fields.
+readonly package_version="01.00"
+[[ "$package_version" =~ ^[0-9]{2}\.[0-9]{2}$ ]] || { echo "Expected PS4 version NN.NN" >&2; exit 1; }
 # PS4 content IDs are exactly 36 characters: the 16-character suffix is
 # validated by LibOrbisPkg before it derives the package keys.
 content_id="IV0000-SLSH00001_00-SAFEHOUSESLY3000"
@@ -53,7 +56,7 @@ fi
 
 "$pkgtool" sfo_new "$stage/sce_sys/param.sfo"
 "$pkgtool" sfo_setentry "$stage/sce_sys/param.sfo" APP_TYPE --type Integer --maxsize 4 --value 1
-"$pkgtool" sfo_setentry "$stage/sce_sys/param.sfo" APP_VER --type Utf8 --maxsize 8 --value 0.1
+"$pkgtool" sfo_setentry "$stage/sce_sys/param.sfo" APP_VER --type Utf8 --maxsize 8 --value "$package_version"
 "$pkgtool" sfo_setentry "$stage/sce_sys/param.sfo" ATTRIBUTE --type Integer --maxsize 4 --value 0
 "$pkgtool" sfo_setentry "$stage/sce_sys/param.sfo" CATEGORY --type Utf8 --maxsize 4 --value gd
 "$pkgtool" sfo_setentry "$stage/sce_sys/param.sfo" CONTENT_ID --type Utf8 --maxsize 48 --value "$content_id"
@@ -61,7 +64,7 @@ fi
 "$pkgtool" sfo_setentry "$stage/sce_sys/param.sfo" SYSTEM_VER --type Integer --maxsize 4 --value 0
 "$pkgtool" sfo_setentry "$stage/sce_sys/param.sfo" TITLE --type Utf8 --maxsize 128 --value 'Sly3 Safehouse'
 "$pkgtool" sfo_setentry "$stage/sce_sys/param.sfo" TITLE_ID --type Utf8 --maxsize 12 --value "$title_id"
-"$pkgtool" sfo_setentry "$stage/sce_sys/param.sfo" VERSION --type Utf8 --maxsize 8 --value 0.1
+"$pkgtool" sfo_setentry "$stage/sce_sys/param.sfo" VERSION --type Utf8 --maxsize 8 --value "$package_version"
 
 files=(eboot.bin sce_sys/param.sfo sce_sys/icon0.png sce_sys/pic1.png)
 # Keep the trio on the right of the ultrawide launcher banner in frame.
