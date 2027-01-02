@@ -10,6 +10,7 @@
 #include <future>
 #include <mutex>
 #include <stdexcept>
+#include <thread>
 
 // Keep stb private to this translation unit. Only the embedded launcher font
 // is parsed, never a font or artwork from removable media.
@@ -421,7 +422,10 @@ bool runBrowser(bool installed) {
         const auto pressed = [&](int i) { return ok && pad.buttons[i] && !previous.buttons[i]; };
         if (mode != Mode::Home && pressed(GLFW_GAMEPAD_BUTTON_B)) {
             progress.stop = true;
-            if (mode == Mode::Choose) mode = Mode::Home;
+            if (mode == Mode::Choose) {
+                discovery = {};
+                mode = Mode::Home;
+            }
             dirty = true;
             previous = pad;
         }
@@ -455,14 +459,17 @@ bool runBrowser(bool installed) {
                     // A scan owns its report. Publish it together with the
                     // matching candidates only after the worker finishes.
                     scan = std::async(std::launch::async, [&progress] {
+                        ps4_boot_trace("USB scan started");
                         ScanResult next;
                         next.discs = scanUsb(progress.stop, "/mnt", &next.report);
+                        ps4_boot_trace(next.report.summary().c_str());
                         return next;
                     });
                 } else if (scan.wait_for(poll) == ready) {
                     discovery = scan.get();
                     selected = 0;
                     mode = progress.stop ? Mode::Home : Mode::Choose;
+                    if (mode == Mode::Home) discovery = {};
                     dirty = true;
                 }
             } else if (mode == Mode::Install) {
@@ -470,9 +477,14 @@ bool runBrowser(bool installed) {
                     error = install.get();
                     home.installed = error.empty();
                     mode = home.installed ? Mode::Home : Mode::Choose;
+                    if (home.installed) discovery = {};
                     dirty = true;
                 } else if (Clock::now() >= nextPaint) dirty = true;
             } else if (pressed(GLFW_GAMEPAD_BUTTON_Y)) {
+                // Release the previous storage-service mapping before asking
+                // the PS4 for a fresh list, including after device removal.
+                discovery = {};
+                selected = 0;
                 mode = Mode::Scan;
                 progress.stop = false;
                 error.clear();
@@ -516,14 +528,18 @@ bool runBrowser(bool installed) {
             dirty = true;
         }
         previous = pad;
-        if (dirty) {
-            if (mode == Mode::Home) home.draw(view, connected);
-            else view.drawScreen(mode, connected, list, selected, error, progress, discovery.report);
-            BindTexture(GL_TEXTURE_2D, texture);
-            TexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, view.width, view.height, GL_RGBA, GL_UNSIGNED_BYTE, view.pixels.data());
-            nextPaint = Clock::now() + std::chrono::milliseconds(200);
-            dirty = false;
+        if (!dirty) {
+            // VideoOut keeps the last frame on screen. Poll input without
+            // constantly submitting identical flips while the user waits.
+            std::this_thread::sleep_for(std::chrono::milliseconds(16));
+            continue;
         }
+        if (mode == Mode::Home) home.draw(view, connected);
+        else view.drawScreen(mode, connected, list, selected, error, progress, discovery.report);
+        BindTexture(GL_TEXTURE_2D, texture);
+        TexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, view.width, view.height, GL_RGBA, GL_UNSIGNED_BYTE, view.pixels.data());
+        nextPaint = Clock::now() + std::chrono::milliseconds(200);
+        dirty = false;
         BindFramebuffer(GL_READ_FRAMEBUFFER, buffer);
         BlitFramebuffer(0, view.height, view.width, 0, 0, 0, viewport[2], viewport[3], GL_COLOR_BUFFER_BIT, GL_LINEAR);
         BindFramebuffer(GL_READ_FRAMEBUFFER, 0);

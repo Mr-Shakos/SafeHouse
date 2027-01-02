@@ -19,7 +19,12 @@ It is replaced on launch. A missing trace alone cannot identify the cause.
    USB drive or in `SafeHouse/PS2/`. Any name ending in `.iso` works during
    normal discovery. Connect it and select **Install from USB**.
    The scan checks `/mnt/usb0` through `/mnt/usb7` and two subfolder levels.
-   An empty result shows drive, entry and ISO counts plus any read error.
+   If normal USB paths are inaccessible, it asks the PS4 USB storage service
+   for an application mount of the root or the `SafeHouse` folder. This is
+   optional and depends on console support. Directories are opened read-only.
+   On an empty result, **Readable** counts accessible roots, **PS4 devices** counts
+   devices reported by the service when available. Any error follows the
+   counts. Leave the drive connected until the application has closed.
    If a drive opens but its directory listing fails, the scanner also tries
    `Sly3.iso` directly at the root. All image and executable checks still apply.
 2. Select the image with the D-pad and Cross. Triangle rescans drives.

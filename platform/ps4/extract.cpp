@@ -14,11 +14,7 @@ const fs::path destination = home / "game";
 
 bool sameSource(const UsbDisc& disc) {
     const auto& file = disc.path;
-    if (!file.is_absolute() || file != file.lexically_normal()) return false;
-    const auto drive = file.lexically_relative("/mnt");
-    if (drive.empty()) return false;
-    const auto name = drive.begin()->string();
-    if (name.size() != 4 || name.compare(0, 3, "usb") || name[3] < '0' || name[3] > '7') return false;
+    if (!onUsbMount(file, disc.mount)) return false;
     fs::path parent = file.root_path();
     for (const auto& part : file.parent_path().relative_path()) {
         parent /= part;

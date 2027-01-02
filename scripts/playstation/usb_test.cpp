@@ -55,6 +55,50 @@ static void image(const fs::path& file, const std::string& serial, bool complete
 
 int main()
 {
+    using namespace cane::ps4;
+    assert(usbMountName("/usb00_") && usbMountName("/usb00000002_SafeHouse"));
+    assert(usbMountName("/mnt/usb7") && !usbMountName("/mnt/usb8"));
+    assert(!usbMountName("/usb00/../app0") && !usbMountName("/data/SafeHouse"));
+#ifndef _WIN32
+    {
+        UsbMount mount = std::make_shared<const fs::path>("/usb01_SafeHouse");
+        assert(onUsbMount("/usb01_SafeHouse/PS2/Sly3.iso", mount));
+        assert(!onUsbMount("/usb01_SafeHouseElse/Sly3.iso", mount));
+        assert(!onUsbMount("/usb01_SafeHouse/../usb02/Sly3.iso", mount));
+        assert(!onUsbMount("/usb01_SafeHouse/Sly3.iso", {}));
+        assert(onUsbMount("/mnt/usb3/Sly3.iso", {}));
+        assert(!onUsbMount("/mnt/usb3/../usb4/Sly3.iso", {}));
+        assert(!onUsbMount("/mnt/usb30/Sly3.iso", {}));
+    }
+#endif
+    {
+        // A removed device can leave a short final directory record.
+        char record[20]{};
+        record[4] = sizeof record;
+        record[7] = 8;
+        std::memcpy(record + 8, "Sly3.iso", 8);
+        std::error_code ec;
+        unsigned seen = 0;
+        auto read = [&](size_t n) {
+            ec.clear();
+            return usbRecords(record, n, "usb", ec, [&](const fs::path& path) {
+                assert(path == fs::path("usb/Sly3.iso"));
+                ++seen;
+                return true;
+            });
+        };
+        assert(read(sizeof record) && !ec && seen == 1);
+        for (size_t i = 1; i < sizeof record; ++i) assert(!read(i) && ec);
+        record[4] = 0;
+        assert(!read(sizeof record) && ec);
+        record[4] = sizeof record;
+        record[16] = 'x';
+        assert(!read(sizeof record) && ec);
+        record[16] = 0;
+        record[8] = '/';
+        assert(!read(sizeof record) && ec && seen == 1);
+        std::cout << "USB mount scope and partial directory tests passed\n";
+    }
     const auto root = fs::temp_directory_path() /
         ("safehouse-usb-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     if (!fs::create_directory(root)) return 1;

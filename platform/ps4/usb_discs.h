@@ -1,7 +1,9 @@
 #pragma once
 // Read-only discovery. The installer still verifies the selected disc executable.
 #include "games.h"
+#include "usb_service.h"
 #include <atomic>
+#include <cstdio>
 #include <system_error>
 
 namespace cane::ps4 {
@@ -11,6 +13,7 @@ struct UsbDisc {
     uintmax_t size;
     fs::file_time_type modified;
     DiscIdentity identity;
+    UsbMount mount{};
 };
 
 struct UsbScanReport {
@@ -20,6 +23,7 @@ struct UsbScanReport {
     int error = 0;
     bool limited = false;
     std::string serial;
+    UsbServiceStatus service;
 
     void failed(const std::error_code& ec) {
         if (!error && ec && ec != std::errc::no_such_file_or_directory) error = ec.value();
@@ -31,6 +35,7 @@ struct UsbScanReport {
             serial = boot;
     }
     std::string heading() const {
+        if (!drives && service.devices > 0) return "USB detected";
         if (!drives) return error ? "Cannot access USB" : "No USB drive visible";
         switch (issue) {
         case Issue::Unsupported: return "Unsupported disc";
@@ -41,6 +46,8 @@ struct UsbScanReport {
         }
     }
     std::string detail() const {
+        if (!drives && service.devices > 0) return "The PS4 sees a drive but could not share its folder with SafeHouse.";
+        if (!drives && service.devices == 0) return "The PS4 storage service found no USB drives.";
         if (!drives) return "SafeHouse could not open any USB drive on ports 0 to 7.";
         switch (issue) {
         case Issue::Unsupported: return serial.empty() ? "The disc does not match Sly 3 Europe or USA." :
@@ -55,14 +62,21 @@ struct UsbScanReport {
         }
     }
     std::string hint() const {
-        if (!drives) return "Reconnect the exFAT drive, then press Triangle to rescan.";
+        if (!drives && service.devices > 0) return "Try SafeHouse/PS2/Sly3.iso on the drive and restart the app.";
+        if (!drives) return "Keep the drive connected. Press Triangle to scan again.";
         if (issue != Issue::None) return "Use a complete, uncompressed Sly 3 PS2 ISO from Europe or the USA.";
         return "Try Sly3.iso at the top of the USB drive, then press Triangle.";
     }
     std::string summary() const {
-        auto s = "USB drives " + std::to_string(drives) + "     Entries " + std::to_string(entries)
-               + "     ISO files " + std::to_string(images);
-        if (error) s += "     Error " + std::to_string(error);
+        auto s = "Readable " + std::to_string(drives) + "   Entries " + std::to_string(entries)
+               + "   ISO files " + std::to_string(images);
+        if (error) s += "   Error " + std::to_string(error);
+        if (service.devices >= 0) s += "   PS4 devices " + std::to_string(service.devices);
+        if (!service.step.empty()) {
+            char code[16]{};
+            if (service.code) std::snprintf(code, sizeof(code), " %08X", unsigned(service.code));
+            s += "   " + service.step + code;
+        }
         return s;
     }
 };
@@ -105,12 +119,11 @@ inline std::vector<UsbDisc> scanUsb(const std::atomic<bool>& stop, const fs::pat
                                     UsbScanReport* report = nullptr) {
     UsbScanReport scan;
     std::vector<UsbDisc> found;
-    for (unsigned port = 0; port < 8 && !stop; ++port) {
-        const auto drive = mounts / ("usb" + std::to_string(port));
+    auto visit = [&](const fs::path& drive, const UsbMount& mounted) {
         std::error_code ec;
-        if (!fs::is_directory(fs::symlink_status(drive, ec))) {
+        if (!usbDirectory(drive, ec)) {
             scan.failed(ec);
-            continue;
+            return false;
         }
         ++scan.drives;
         size_t entries = 0, accepted = 0;
@@ -124,7 +137,7 @@ inline std::vector<UsbDisc> scanUsb(const std::atomic<bool>& stop, const fs::pat
                 if (id.kind != DiscIdentity::Kind::Supported) return;
                 const auto stamp = fs::last_write_time(file, err);
                 if (!err) {
-                    found.push_back({file, bytes, stamp, std::move(id)});
+                    found.push_back({file, bytes, stamp, std::move(id), mounted});
                     ++accepted;
                     return;
                 }
@@ -137,25 +150,21 @@ inline std::vector<UsbDisc> scanUsb(const std::atomic<bool>& stop, const fs::pat
             std::vector<fs::path> next;
             for (const auto& dir : folders) {
                 if (stop || entries >= 2500 || accepted >= 25) break;
-                if (depth && !fs::is_directory(fs::symlink_status(dir, ec))) {
-                    scan.failed(ec);
-                    continue;
-                }
-                fs::directory_iterator it(dir, ec), end;
-                for (; !ec && it != end && !stop && entries < 2500 && accepted < 25; it.increment(ec)) {
+                visitUsbDirectory(dir, ec, [&](const fs::path& file) {
+                    if (stop || entries >= 2500 || accepted >= 25) return false;
                     ++entries;
                     ++scan.entries;
-                    const auto& file = it->path();
-                    if (file.filename().empty() || file.filename().native().front() == '.') continue;
+                    if (file.filename().empty() || file.filename().native().front() == '.') return true;
                     std::error_code err;
-                    const auto status = it->symlink_status(err);
+                    const auto status = fs::symlink_status(file, err);
                     if (err) {
                         scan.failed(err);
-                        continue;
+                        return true;
                     }
                     if (fs::is_directory(status) && depth < 2) next.push_back(file);
                     if (fs::is_regular_file(status) && isoExtension(file)) inspect(file);
-                }
+                    return true;
+                });
                 scan.failed(ec);
                 if (entries >= 2500 || accepted >= 25) scan.limited = true;
                 // Some volumes accept an exact lookup even if listing failed.
@@ -172,7 +181,18 @@ inline std::vector<UsbDisc> scanUsb(const std::atomic<bool>& stop, const fs::pat
             }
             folders = std::move(next);
         }
+        return true;
+    };
+    for (unsigned port = 0; port < 8 && !stop; ++port) {
+        const auto drive = mounts / ("usb" + std::to_string(port));
+        visit(drive, {});
     }
+#ifdef CANE_PS4_VIDEOOUT
+    // On some systems a game sees only a storage-service mapping.
+    // Never use a guessed path as a substitute for that grant.
+    if (!stop && mounts == "/mnt" && found.empty() && (!scan.drives || !scan.entries || scan.error))
+        visitUsbStorage(stop, scan.service, [&](const UsbMount& root) { return visit(*root, root); });
+#endif
     if (report) *report = std::move(scan);
     return found;
 }

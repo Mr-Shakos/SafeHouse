@@ -90,6 +90,8 @@ add_custom_command(
     "${CMAKE_SOURCE_DIR}/scripts/playstation/probe_runtime.cpp"
     "${CMAKE_SOURCE_DIR}/platform/ps4/installer.h"
     "${CMAKE_SOURCE_DIR}/platform/ps4/usb_discs.h"
+    "${CMAKE_SOURCE_DIR}/platform/ps4/usb_service.h"
+    "${CMAKE_SOURCE_DIR}/platform/ps4/usb_service.cpp"
     "${CMAKE_SOURCE_DIR}/platform/ps4/filesystem_compat.cpp"
   WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
   VERBATIM)
