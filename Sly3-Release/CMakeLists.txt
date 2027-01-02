@@ -19,6 +19,24 @@ file(GLOB sly3n_sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp" "$
      "${CMAKE_CURRENT_SOURCE_DIR}/game/*.cpp")
 set(slyforge_editor_entry "${CMAKE_CURRENT_SOURCE_DIR}/slyforge_editor_module.cpp")
 list(REMOVE_ITEM sly3n_sources "${slyforge_editor_entry}" "${CMAKE_CURRENT_SOURCE_DIR}/modlua_sandbox.cpp")   # (cmake/sly3-lua.cmake)
+# The PS4 target is the game runtime only.  The editor translation units are
+# discovered by the source glob above, but their desktop-only .inc files are
+# intentionally not part of the OpenOrbis checkout.  Keep them out of the
+# console target rather than making the editor a PS4 dependency.
+if(CANE_PS4_GAME)
+  foreach(sly3n_editor_source
+      editor.cpp
+      editor_create3.cpp
+      editor_data3.cpp
+      editor_dialogue3.cpp
+      editor_game3.cpp
+      editor_mission3.cpp
+      editor_model3.cpp
+      editor_path3.cpp
+      editor_script3.cpp)
+    list(REMOVE_ITEM sly3n_sources "${CMAKE_CURRENT_SOURCE_DIR}/${sly3n_editor_source}")
+  endforeach()
+endif()
 # (platform/render: the renderer pieces Sly 2 and Sly 3 share, built against each game's own headers: FSR 1, texture mods)
 list(APPEND sly3n_sources "${CANE_ROOT}/platform/render/fsr.cpp" "${CANE_ROOT}/platform/render/texmod.cpp" "${CANE_ROOT}/platform/render/gl_vertex_storage.cpp")
 
