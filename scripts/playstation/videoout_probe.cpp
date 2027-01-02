@@ -3,6 +3,7 @@
 #include "gl_vulkan.h"
 #include "ps4_vk_wsi.h"
 #include "ps4/usb_discs.h"
+#include "ps4/installer.h"
 #include <cstdio>
 #include <orbis/Pad.h>
 #include <orbis/UserService.h>
@@ -84,7 +85,7 @@ static int browser()
     return status;
 }
 
-int main()
+static int runProbe()
 {
     CaneVk::Options options;
     options.singleThread = true;
@@ -119,4 +120,9 @@ int main()
     if (!result) result = browser();
     CaneVk::Shutdown();
     return result;
+}
+
+int main()
+{
+    cane::ps4::exitApplication(runProbe());
 }

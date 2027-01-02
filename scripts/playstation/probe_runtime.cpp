@@ -1,5 +1,7 @@
 // Runtime glue shared by the OpenOrbis game and display test.
 #include <orbis/libkernel.h>
+#include <orbis/SystemService.h>
+#include "../../platform/ps4/installer.h"
 #include <pthread.h>
 #include <cstdio>
 #include <cstdlib>
@@ -33,6 +35,25 @@ extern "C" void ps4_boot_trace(const char* line)
     int fd = bootFile.load();
     if (fd >= 0 && bootLines.fetch_add(1) < 32)
         (void)write(fd, buf, n + 1);
+}
+
+// A return from main takes the OpenOrbis CRT through exit/_exit, without
+// asking the PS4 shell to close the application. Do this only at process
+// exit, never when the launcher hands the same process over to the game.
+[[noreturn]] void cane::ps4::exitApplication(int status)
+{
+    ps4_boot_trace(status ? "Requesting PS4 exit after error" : "Requesting PS4 exit");
+    std::fflush(nullptr);
+    const int rc = sceSystemServiceLoadExec("exit", nullptr);
+    if (rc < 0) {
+        char message[64];
+        std::snprintf(message, sizeof(message), "PS4 exit request rejected: 0x%08x", unsigned(rc));
+        ps4_boot_trace(message);
+        // No handoff is pending. Do not leave an unresponsive app on screen.
+        std::_Exit(status ? status : 1);
+    }
+    // The request may be accepted asynchronously. Let the OS finish it.
+    for (;;) sceKernelUsleep(100000);
 }
 
 extern "C" void ps4_boost_thread()

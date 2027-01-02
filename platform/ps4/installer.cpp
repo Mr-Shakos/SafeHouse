@@ -541,7 +541,9 @@ bool chooseDisc(std::string& path, bool installed) {
     if (!glfwInit()) throw std::runtime_error("PS4 input initialization failed");
     struct Session {
         ~Session() {
+            ps4_boot_trace("Releasing launcher graphics");
             if (CaneVk::Initialized()) CaneVk::Shutdown();
+            ps4_boot_trace("Releasing launcher controller");
             glfwTerminate();
         }
     } session;

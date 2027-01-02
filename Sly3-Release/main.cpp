@@ -612,9 +612,8 @@ static int GlSelfTestCommand(const std::string& out)
     return fOk ? 0 : 1;
 }
 
-// The tool commands leave through std::_Exit (no static destructors after the worlds they loaded). iOS runs them in
-// the app's own process (platform/ios/ios_app.h), where that would end the app: there they return from main.
-#if defined(CANE_IOS)
+// Let iOS and PS4 handle application shutdown in their own entry points.
+#if defined(CANE_IOS) || defined(CANE_PS4)
 #define SLY3_LEAVE_TOOL(rc) return (rc)
 #else
 #define SLY3_LEAVE_TOOL(rc) std::_Exit(rc)
@@ -631,14 +630,15 @@ static int runPS4(int argc, char** argv);
 int main(int argc, char** argv)
 {
     ps4_boot_trace("Sly3 Safehouse: main");
+    int status = 1;
     try {
-        return runPS4(argc, argv);
+        status = runPS4(argc, argv);
     } catch (const std::exception& e) {
         ps4_boot_trace(e.what());
     } catch (...) {
         ps4_boot_trace("Unhandled startup error");
     }
-    return 1;
+    cane::ps4::exitApplication(status);
 }
 static int runPS4(int argc, char** argv)
 #else
