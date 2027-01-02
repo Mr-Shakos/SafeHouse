@@ -23,7 +23,7 @@ on:
       full_game:
         description: Build the full Sly 3 OpenOrbis ELF and development PKG (no game data)
         type: boolean
-        default: false
+        default: true
 
 permissions:
   contents: read
