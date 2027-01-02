@@ -27,6 +27,9 @@ inline bool hasGameSaveOfSize(const fs::path& directory, uintmax_t bytes) {
 // beside the executable) stays in use. Never stops the game: a save slot of the other game is skipped when the slots are
 // read, and setAsideOtherGameSave keeps it when its slot is written.
 inline void prepareSeriesSaveProfile(GameId game, uintmax_t saveBytes, uintmax_t otherSaveBytes) {
+#if !defined(CANE_PS4)
+    // PS4 already has a per-game writable user directory. The Mods folder in
+    // /app0 is bundled content and must never select a desktop save profile.
     if (userOverride.empty()) {
         std::error_code ec;
         const auto exe = executableDirectory();
@@ -36,6 +39,7 @@ inline void prepareSeriesSaveProfile(GameId game, uintmax_t saveBytes, uintmax_t
         const bool files = fs::exists(exe / "Settings.ini", ec) || fs::is_directory(exe / "Mods", ec);
         if (fs::exists(separate, ec) || !(own || (files && !other))) userOverride = separate;
     }
+#endif
     const auto saves = userDirectory() / "Saves";
     if (hasGameSaveOfSize(saves, otherSaveBytes))
         std::fprintf(stderr, "%s also holds saves of another game. They are not used and are kept.\n", utf8(saves).c_str());

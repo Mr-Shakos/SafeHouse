@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <future>
 #include <mutex>
+#include <stdexcept>
 
 // Keep stb private to this translation unit. Only the embedded launcher font
 // is parsed, never a font or artwork from removable media.
@@ -351,8 +352,8 @@ struct Home {
 
 bool runBrowser(bool installed) {
     Browser view;
-    if (!stbtt_InitFont(&view.font, probe_font, 0)) return false;
-#define LOAD(type, name) auto name = reinterpret_cast<type>(CaneVk::ProcAddress("gl" #name)); if (!name) return false
+    if (!stbtt_InitFont(&view.font, probe_font, 0)) throw std::runtime_error("PS4 launcher font unavailable");
+#define LOAD(type, name) auto name = reinterpret_cast<type>(CaneVk::ProcAddress("gl" #name)); if (!name) throw std::runtime_error("Missing gl" #name)
     LOAD(PFNGLGENTEXTURESPROC, GenTextures);
     LOAD(PFNGLBINDTEXTUREPROC, BindTexture);
     LOAD(PFNGLTEXIMAGE2DPROC, TexImage2D);
@@ -366,7 +367,7 @@ bool runBrowser(bool installed) {
 #undef LOAD
     GLint viewport[4]{};
     GetIntegerv(GL_VIEWPORT, viewport);
-    if (viewport[2] <= 1 || viewport[3] <= 1) return false;
+    if (viewport[2] <= 1 || viewport[3] <= 1) throw std::runtime_error("PS4 launcher has no viewport");
     GLuint texture = 0, buffer = 0;
     GenTextures(1, &texture);
     BindTexture(GL_TEXTURE_2D, texture);
@@ -374,8 +375,10 @@ bool runBrowser(bool installed) {
     GenFramebuffers(1, &buffer);
     BindFramebuffer(GL_READ_FRAMEBUFFER, buffer);
     FramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
-    if (CheckFramebufferStatus(GL_READ_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) return false;
+    if (CheckFramebufferStatus(GL_READ_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+        throw std::runtime_error("PS4 launcher framebuffer incomplete");
 
+    bool firstFrame = true;
     Mode mode = Mode::Home;
     Home home{installed};
     bool connected = false, dirty = true;
@@ -475,7 +478,7 @@ bool runBrowser(bool installed) {
                 }
             }
         } catch (...) {
-            if (mode == Mode::Home) return false;
+            if (mode == Mode::Home) throw;
             error = "Could not read the disc. Reconnect USB and press Triangle to rescan.";
             mode = Mode::Choose;
             dirty = true;
@@ -493,12 +496,17 @@ bool runBrowser(bool installed) {
         BlitFramebuffer(0, view.height, view.width, 0, 0, 0, viewport[2], viewport[3], GL_COLOR_BUFFER_BIT, GL_LINEAR);
         BindFramebuffer(GL_READ_FRAMEBUFFER, 0);
         CaneVk::Present();
+        if (firstFrame) {
+            ps4_boot_trace("Launcher first present returned");
+            firstFrame = false;
+        }
     }
 }
 } // namespace
 
 bool chooseDisc(std::string& path, bool installed) {
-    if (!glfwInit()) return false;
+    ps4_boot_trace("Starting PS4 launcher");
+    if (!glfwInit()) throw std::runtime_error("PS4 input initialization failed");
     struct Session {
         ~Session() {
             if (CaneVk::Initialized()) CaneVk::Shutdown();
@@ -507,11 +515,12 @@ bool chooseDisc(std::string& path, bool installed) {
     } session;
     CaneVk::Options options;
     options.singleThread = true;
+    options.onFatal = ps4_boot_trace;
     std::string error;
     if (!CaneVk::Initialize(nullptr, options, &error)) {
-        std::fprintf(stderr, "PS4 installer display failed: %s\n", error.c_str());
-        return false;
+        throw std::runtime_error("PS4 installer display failed: " + error);
     }
+    ps4_boot_trace("Launcher graphics ready");
     if (!runBrowser(installed)) return false;
     path = "/data/SafeHouse/Sly3/game";
     return true;

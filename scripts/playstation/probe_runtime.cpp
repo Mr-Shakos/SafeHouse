@@ -1,12 +1,38 @@
-// Runtime glue for the stand-alone OpenOrbis display test, never a desktop target.
+// Runtime glue shared by the OpenOrbis game and display test.
 #include <orbis/libkernel.h>
 #include <pthread.h>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
+#include <unistd.h>
+#include <fcntl.h>
+#include <atomic>
 
+namespace {
+std::atomic<int> bootFile{-1};
+std::atomic<unsigned> bootLines{0};
+}
+
+extern "C" void ps4_start_log()
+{
+    // Called after the writable profile directory exists. A read-only
+    // profile must not make diagnostics a new startup dependency.
+#ifdef O_NOFOLLOW
+    int fd = open("/data/SafeHouse/Sly3/boot.log", O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0600);
+    if (fd >= 0) bootFile.store(fd);
+#endif
+}
 extern "C" void ps4_boot_trace(const char* line)
 {
-    if (line) std::fprintf(stderr, "%s\n", line);
+    if (!line) return;
+    char buf[384];
+    const size_t n = strnlen(line, sizeof(buf) - 1);
+    std::memcpy(buf, line, n);
+    buf[n] = '\n';
+    (void)write(STDERR_FILENO, buf, n + 1);
+    int fd = bootFile.load();
+    if (fd >= 0 && bootLines.fetch_add(1) < 32)
+        (void)write(fd, buf, n + 1);
 }
 
 extern "C" void ps4_boost_thread()

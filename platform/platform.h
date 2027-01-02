@@ -56,6 +56,8 @@ inline fs::path executableDirectory() {
 #ifdef _WIN32
  std::wstring p(32768,L'\0'); auto n=GetModuleFileNameW(nullptr,p.data(),static_cast<DWORD>(p.size()));
  if(n && n<p.size()) {p.resize(n);return fs::path(p).parent_path();}
+#elif defined(CANE_PS4)
+ return fs::path("/app0");
 #elif defined(__SWITCH__)
  return fs::path("sdmc:/switch/SafeHouse");
 #elif defined(__WIIU__)
@@ -95,7 +97,7 @@ inline fs::path userDirectory() {return userOverride.empty()?executableDirectory
 inline fs::path cacheOverride;
 inline fs::path cacheDirectory(const std::string& game) {
  if(!cacheOverride.empty()) return cacheOverride;
-#if defined(__SWITCH__) || defined(__ANDROID__) || defined(__WIIU__)
+#if defined(__SWITCH__) || defined(__ANDROID__) || defined(__WIIU__) || defined(CANE_PS4)
  return userDirectory()/"Cache";
 #else
  auto env=[](const char* key) {

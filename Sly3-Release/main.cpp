@@ -626,7 +626,24 @@ static int GlSelfTestCommand(const std::string& out)
 #define main Sly3Main
 #endif
 
+#ifdef CANE_PS4
+static int runPS4(int argc, char** argv);
 int main(int argc, char** argv)
+{
+    ps4_boot_trace("Sly3 Safehouse: main");
+    try {
+        return runPS4(argc, argv);
+    } catch (const std::exception& e) {
+        ps4_boot_trace(e.what());
+    } catch (...) {
+        ps4_boot_trace("Unhandled startup error");
+    }
+    return 1;
+}
+static int runPS4(int argc, char** argv)
+#else
+int main(int argc, char** argv)
+#endif
 {
 #if defined(_WIN32) && SLY3_EDITOR
 #if defined(CANE_VULKAN) && defined(SLY_RUNTIME_WASM)
@@ -1217,6 +1234,10 @@ int main(int argc, char** argv)
     }
     if (filter != -2) g_nFilterCur = filter;  // (--test-load)
     cane::configureRuntime(rest);
+#ifdef CANE_PS4
+    ps4_start_log();
+    ps4_boot_trace("Profile directory ready");
+#endif
     if (command && !std::strcmp(command, "test-load")) return TestLoad(arg, arg2, fVerbose);
     if (command && !std::strcmp(command, "splice-selftest")) return SpliceSelfTestCommand();
     if (command && !std::strcmp(command, "language-selftest")) return LanguageSelftestCommand(arg);

@@ -245,7 +245,10 @@ jobs:
           if [[ "${{ github.event_name == 'push' || inputs.full_game }}" == true ]]; then
             test -s build/ps4-sly3-package/SafeHouse-Sly3-PS4.pkg
             (cd build/ps4-sly3-package && sha256sum -c SHA256SUMS.txt)
+            echo "$GITHUB_SHA" > build/ps4-sly3-package/source-commit.txt
+            cat build/ps4-sly3-package/SHA256SUMS.txt build/ps4-sly3-package/package-inputs.txt
             install -Dm644 build/ps4-cmake/_deps/sly3_wamr-src/LICENSE build/ps4-sly3-package/notices/WAMR.txt
+            install -Dm644 "$OPENORBIS/LICENSE" build/ps4-sly3-package/notices/OpenOrbis.txt
           else
             test -s build/ps4-package-input/SafeHouse-PS4-USB-Test.elf
           fi

@@ -5,6 +5,14 @@ Sly 1 and Sly 2 are unavailable in this build. The PC editor is excluded.
 GitHub builds without any game disc, extracted files, user saves or HD packs.
 Compilation alone cannot confirm VideoOut, USB access or gameplay on PS4.
 
+The full build checks the executable entry point, data segments and the
+finished package's public metadata and artwork. The download includes
+`source-commit.txt`, `SHA256SUMS.txt`, `package-inputs.txt` and `elf-report.txt`.
+If startup fails, record the last visible screen and the console error code
+if shown. Once the writable profile is ready, a short startup trace is
+attempted in `/data/SafeHouse/Sly3/boot.log` on builds with no-follow support.
+It is replaced on launch. A missing trace alone cannot identify the cause.
+
 ## Install and play
 
 1. Put your own supported Sly 3 PS2 ISO on the root of a USB drive or in

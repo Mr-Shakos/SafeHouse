@@ -45,8 +45,21 @@ test -s "$elf"
 rm -rf "$stage" "$out"
 mkdir -p "$stage/sce_sys" "$out"
 
+# Inspect the game itself, independent of the standalone USB probe.
+readelf -hW -lW -dW "$elf" > "$out/elf-report.txt"
+grep -Eq 'Type:.*DYN ' "$out/elf-report.txt"
+grep -Eq 'Machine:.*X86-64' "$out/elf-report.txt"
+grep -Eq 'Entry point address: +0x[1-9a-fA-F]' "$out/elf-report.txt"
+grep -E 'NEEDED|Entry point address' "$out/elf-report.txt"
+if readelf -SW "$elf" | grep -E '\] +\.(init_array|data|tdata|tbss)\.[^ ]+ ' | grep -vE '\.data\.(sce_process_param|sce_module_param|rel.ro) '; then
+    echo "Uncollected PS4 initialization or data sections" >&2
+    exit 1
+fi
+
 "$create_fself" -in="$elf" -out="$stage/sly3.oelf" --eboot "$stage/eboot.bin" --paid 0x3800000000000011
 test -s "$stage/eboot.bin"
+llvm-readelf-18 -h -l -W "$stage/sly3.oelf" | tee -a "$out/elf-report.txt"
+CLANG_VER=18 cmake -DOELF="$stage/sly3.oelf" -P "${PS4_KIT_ROOT:?}/toolchain/check-oelf.cmake"
 
 if [[ -n "${SAFEHOUSE_PS4_GAME_DATA:-}" ]]; then
     test -d "$SAFEHOUSE_PS4_GAME_DATA" || { echo "SAFEHOUSE_PS4_GAME_DATA is not a directory" >&2; exit 1; }
@@ -67,6 +80,14 @@ fi
 "$pkgtool" sfo_setentry "$stage/sce_sys/param.sfo" VERSION --type Utf8 --maxsize 8 --value "$package_version"
 
 files=(eboot.bin sce_sys/param.sfo sce_sys/icon0.png sce_sys/pic1.png)
+# Use the runtime modules shipped in the pinned OpenOrbis SDK, just like
+# its SDL2 application. These go in the app, not beside the finished PKG.
+for path in sce_module/libc.prx sce_module/libSceFios2.prx sce_sys/about/right.sprx; do
+    module="$toolchain/src/modules/${path##*/}"
+    test -s "$module" || { echo "Missing OpenOrbis module: $module" >&2; exit 1; }
+    install -Dm644 "$module" "$stage/$path"
+    files+=("$path")
+done
 # Keep the trio on the right of the ultrawide launcher banner in frame.
 package_art() {
     local dest="$stage/sce_sys/$1.png" size="$2" src="$3"
@@ -96,10 +117,12 @@ python3 "$source_root/scripts/playstation/package_tree.py" "$stage/pkg.gp4"
 for path in "${files[@]}"; do
     grep -Fq "targ_path=\"$path\"" "$stage/pkg.gp4" || { echo "Missing GP4 entry: $path" >&2; exit 1; }
 done
+(cd "$stage" && sha256sum "${files[@]}") > "$out/package-inputs.txt"
 (cd "$stage" && "$pkgtool" pkg_build pkg.gp4 .)
 
 pkg=$(find "$stage" -maxdepth 1 -type f -name '*.pkg' -print -quit)
 test -n "$pkg" || { echo "OpenOrbis did not produce the Sly 3 PKG" >&2; exit 1; }
+python3 "$source_root/scripts/playstation/check_package.py" "$pkg" "$content_id" "$package_version"
 cp "$pkg" "$out/SafeHouse-Sly3-PS4.pkg"
 cat > "$out/PKG-README.txt" <<'EOF'
 This is an OpenOrbis development package for the Sly 3 runtime target.

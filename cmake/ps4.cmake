@@ -97,6 +97,33 @@ set_property(TARGET SafeHouse-PS4-PackageInput PROPERTY DESCRIPTION
 endif()
 
 if(CANE_PS4_GAME)
+  # OpenOrbis 0.5.4 only collects unsuffixed data and constructor sections.
+  # Follow ps4-kit.cmake for libc++ priorities and per-symbol Mesa/TLS data,
+  # leaving the installed toolchain and the diagnostic target untouched.
+  set(_ps4_ld_input "${OO_PS4_TOOLCHAIN}/link.x")
+  set(_ps4_ld_output "${CMAKE_BINARY_DIR}/sly3-link.x")
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_ps4_ld_input}")
+  file(READ "${_ps4_ld_input}" _ps4_ld)
+  foreach(_section IN ITEMS .init_array .data .tdata .tbss)
+    set(_match "*(${_section})")
+    string(FIND "${_ps4_ld}" "${_match}" _position)
+    if(_position EQUAL -1)
+      message(FATAL_ERROR "Unexpected OpenOrbis linker script, missing ${_match}")
+    endif()
+    if(_section STREQUAL ".init_array")
+      set(_replacement "KEEP(*(SORT_BY_INIT_PRIORITY(.init_array.*))); KEEP(*(.init_array))")
+    else()
+      set(_replacement "*(${_section} ${_section}.*)")
+    endif()
+    string(REPLACE "${_match}" "${_replacement}" _ps4_ld "${_ps4_ld}")
+  endforeach()
+  file(CONFIGURE OUTPUT "${_ps4_ld_output}" CONTENT "@_ps4_ld@" @ONLY)
+  string(REPLACE "--script=${_ps4_ld_input}" "--script=${_ps4_ld_output}"
+    CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS}")
+  string(FIND "${CMAKE_EXE_LINKER_FLAGS}" "--script=${_ps4_ld_output}" _position)
+  if(_position EQUAL -1)
+    message(FATAL_ERROR "Sly 3 must use the PS4 game linker script")
+  endif()
   # This is the real Sly 3 target, separate from the USB diagnostic.  Its
   # configure step fails loudly when PS4 FFmpeg or the Orbis SDL dependency is
   # absent; it never falls back to desktop libraries or silent stubs.
@@ -106,6 +133,7 @@ if(CANE_PS4_GAME)
   set(SLY_RUNTIME_WASM ON CACHE BOOL "Metered WAMR interpreter" FORCE)
   set(SLY_RUNTIME_BEHAVIOR ON CACHE BOOL "Approved guest packages" FORCE)
   add_subdirectory("${CMAKE_SOURCE_DIR}/Sly3-Release" "${CMAKE_BINARY_DIR}/sly3-ps4")
+  set_property(TARGET Sly3-Release APPEND PROPERTY LINK_DEPENDS "${_ps4_ld_output}")
   if(NOT TARGET Sly3-Release)
     message(FATAL_ERROR "CANE_PS4_GAME did not create the Sly3-Release target")
   endif()
@@ -132,11 +160,17 @@ if(CANE_PS4_GAME)
               "CREATE_GP4=${SAFEHOUSE_PS4_CREATE_GP4}"
               "PKGTOOL_CORE=${SAFEHOUSE_PS4_PKGTOOL}"
               "PS4_CONVERT=${SAFEHOUSE_PS4_CONVERT}"
+              "PS4_KIT_ROOT=${SAFEHOUSE_PS4_KIT_ROOT}"
               "SAFEHOUSE_PS4_GAME_ELF=$<TARGET_FILE:Sly3-Release>"
               "SAFEHOUSE_PS4_GAME_DATA=${SAFEHOUSE_PS4_GAME_DATA}"
               "${SAFEHOUSE_PS4_BASH}" "${CMAKE_SOURCE_DIR}/scripts/playstation/package-sly3-openorbis.sh"
       DEPENDS Sly3-Release "${CMAKE_SOURCE_DIR}/scripts/playstation/package-sly3-openorbis.sh"
               "${CMAKE_SOURCE_DIR}/scripts/playstation/package_tree.py"
+              "${CMAKE_SOURCE_DIR}/scripts/playstation/check_package.py"
+              "${SAFEHOUSE_PS4_KIT_ROOT}/toolchain/check-oelf.cmake"
+              "${OO_PS4_TOOLCHAIN}/src/modules/libc.prx"
+              "${OO_PS4_TOOLCHAIN}/src/modules/libSceFios2.prx"
+              "${OO_PS4_TOOLCHAIN}/src/modules/right.sprx"
               "${_ps4_art}/icon.png" "${_ps4_art}/hero.jpg"
               "${CMAKE_SOURCE_DIR}/downloads/slyforge-sdk/samples/astra-jetpack-pro/dist/astra-jetpack-pro.sly3mod"
               "${_ps4_profiles}/laguna-dorata/post.frag"
