@@ -55,6 +55,7 @@ jobs:
           persist-credentials: false
           sparse-checkout-cone-mode: false
           sparse-checkout: |
+            CMakeLists.txt
             Sly2-Release
             Sly3-Release
             Libraries
