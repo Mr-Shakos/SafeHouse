@@ -8,6 +8,14 @@ export LC_ALL=C
 build_root="${BUILD_ROOT:-$PWD/build}"
 elf="${SAFEHOUSE_PS4_GAME_ELF:?SAFEHOUSE_PS4_GAME_ELF must point to the built Sly3-Release ELF}"
 toolchain="${OPENORBIS:?OPENORBIS must point to OpenOrbis}"
+# LibOrbisPkg is a bundled .NET application.  Keep it deterministic on Linux
+# runners and allow callers to provide a private OpenSSL 1.1 compatibility
+# directory without altering the host's system libraries.
+export DOTNET_SYSTEM_GLOBALIZATION_INVARIANT="${DOTNET_SYSTEM_GLOBALIZATION_INVARIANT:-1}"
+export DOTNET_BUNDLE_EXTRACT_BASE_DIR="${DOTNET_BUNDLE_EXTRACT_BASE_DIR:-$build_root/dotnet_extract}"
+if [[ -n "${OPENSSL11_LIBDIR:-}" ]]; then
+    export LD_LIBRARY_PATH="${OPENSSL11_LIBDIR}${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+fi
 # OpenOrbis' packaging helpers read the canonical variable themselves.  The
 # build system uses OPENORBIS for all other stages, so provide the alias here
 # instead of requiring every caller (and local invocations) to remember both.

@@ -139,6 +139,27 @@ jobs:
           BUILD_ROOT: ${{ github.workspace }}/build
           SAFEHOUSE_PS4_FFMPEG_ROOT: ${{ github.workspace }}/build/ps4-ffmpeg
         run: bash scripts/playstation/build-ffmpeg-openorbis.sh
+      - name: Provide OpenSSL 1.1 runtime for LibOrbisPkg
+        if: matrix.console == 'ps4' && (github.event_name == 'push' || inputs.videoout) && (github.event_name == 'push' || inputs.full_game)
+        run: |
+          set -euo pipefail
+          # PkgTool.Core is a bundled .NET application built against OpenSSL 1.1.
+          # Ubuntu 24.04 intentionally ships only OpenSSL 3, so keep the legacy
+          # runtime private to this job instead of changing the runner globally.
+          runtime="$RUNNER_TEMP/openssl11"
+          deb="$RUNNER_TEMP/libssl1.1_1.1.1f-1ubuntu2.24_amd64.deb"
+          mkdir -p "$runtime" "$RUNNER_TEMP/dotnet_extract"
+          curl --fail --retry 3 --location --silent --show-error \
+            "https://security.ubuntu.com/ubuntu/pool/main/o/openssl/libssl1.1_1.1.1f-1ubuntu2.24_amd64.deb" \
+            --output "$deb"
+          dpkg-deb --extract "$deb" "$runtime"
+          libdir="$runtime/usr/lib/x86_64-linux-gnu"
+          test -s "$libdir/libssl.so.1.1"
+          test -s "$libdir/libcrypto.so.1.1"
+          echo "LD_LIBRARY_PATH=$libdir${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" >> "$GITHUB_ENV"
+          echo "OPENSSL11_LIBDIR=$libdir" >> "$GITHUB_ENV"
+          echo "DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1" >> "$GITHUB_ENV"
+          echo "DOTNET_BUNDLE_EXTRACT_BASE_DIR=$RUNNER_TEMP/dotnet_extract" >> "$GITHUB_ENV"
       - name: Check for cached driver
         if: matrix.console == 'ps4' && (github.event_name == 'push' || inputs.videoout) && inputs.cached_only && steps.radv.outputs.cache-hit != 'true'
         run: |
