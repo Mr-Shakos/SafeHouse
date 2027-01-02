@@ -87,6 +87,8 @@ add_custom_command(
     "${CMAKE_SOURCE_DIR}/scripts/playstation/package-input.sh"
     ${_ps4_package_dependency}
     "${CMAKE_SOURCE_DIR}/scripts/playstation/videoout_probe.cpp"
+    "${CMAKE_SOURCE_DIR}/platform/ps4/usb_discs.h"
+    "${CMAKE_SOURCE_DIR}/platform/ps4/filesystem_compat.cpp"
   WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
   VERBATIM)
 

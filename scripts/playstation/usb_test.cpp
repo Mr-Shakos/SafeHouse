@@ -1,13 +1,26 @@
 // Synthetic ISO9660 fixtures, no disc data. Run only on the host.
 #include "ps4/usb_discs.h"
+#include "ps4/storage.h"
 #include <cassert>
 #include <chrono>
 #include <iostream>
+#ifdef __linux__
+#include <cerrno>
+#include <sys/stat.h>
+
+// Simulate the pinned SDK's unimplemented lstat, then a real access error.
+static int mockError = ENOSYS;
+extern "C" int __real_lstat(const char*, struct stat*) {
+    errno = mockError;
+    return -1;
+}
+extern "C" int __wrap_lstat(const char*, struct stat*);
+#endif
 
 namespace fs = std::filesystem;
 constexpr size_t sector = cane::kIsoSector;
 
-static void image(const fs::path& file, const std::string& serial, bool complete = true)
+static void image(const fs::path& file, const std::string& serial, bool complete = true, uint32_t sectors = 32768)
 {
     fs::create_directories(file.parent_path());
     std::vector<char> data(21 * sector);
@@ -16,7 +29,7 @@ static void image(const fs::path& file, const std::string& serial, bool complete
     };
     auto pvd = data.data() + 16 * sector;
     std::memcpy(pvd, "\1CD001\1", 7);
-    put(pvd + 80, complete ? 32768 : 32769);
+    put(pvd + 80, complete ? sectors : sectors + 1);
     put(pvd + 158, 18);
     put(pvd + 166, sector);
     auto rec = data.data() + 18 * sector;
@@ -34,7 +47,7 @@ static void image(const fs::path& file, const std::string& serial, bool complete
     std::memcpy(data.data() + 19 * sector, cnf.data(), cnf.size());
     std::ofstream out(file, std::ios::binary);
     out.write(data.data(), data.size());
-    out.seekp(64 * 1024 * 1024 - 1);
+    out.seekp(std::streamoff(sectors) * sector - 1);
     out.put(0);
     out.close();
     assert(out);
@@ -47,8 +60,48 @@ int main()
     if (!fs::create_directory(root)) return 1;
     struct Cleanup { fs::path root; ~Cleanup() { std::error_code ec; fs::remove_all(root, ec); } } cleanup{root};
     std::atomic<bool> stop{false};
-    auto scan = [&] { return cane::ps4::scanUsb(stop, root); };
-    assert(scan().empty());
+    cane::ps4::UsbScanReport report;
+    using Issue = cane::ps4::UsbScanReport::Issue;
+    auto scan = [&] { return cane::ps4::scanUsb(stop, root, &report); };
+    assert(scan().empty() && !report.drives && !report.error);
+    assert(cane::ps4::availableSpace(root).has_value());
+    assert(!cane::ps4::availableSpace(root / "absent").has_value());
+    fs::create_directory(root / "usb0");
+    assert(scan().empty() && report.drives == 1 && !report.images && !report.error);
+    const auto sample = root / "usb0/Sly3.iso";
+    std::ofstream(sample) << "short copy";
+    assert(scan().empty() && report.issue == Issue::Incomplete && report.images == 1);
+    image(sample, "SCES_534.09", false);
+    assert(scan().empty() && report.issue == Issue::Incomplete);
+    image(sample, "SCUS_973.16");
+    assert(scan().empty() && report.issue == Issue::Unsupported && report.serial == "SCUS_973.16");
+    image(sample, "SCKA_200.63");
+    assert(scan().empty() && report.detail().find("SCKA_200.63") != std::string::npos);
+    fs::remove(sample);
+#ifdef __linux__
+    // Same size as the PAL image. The test file is sparse and contains
+    // only synthetic ISO records.
+    auto large = root / "usb7/Sly 3 (Europe) [test].iSo";
+    image(large, "SCES_534.09", true, 2161648);
+    const auto hits = scan();
+    assert(hits.size() == 1 && hits.front().size == 4427055104ull && report.drives == 2);
+    struct stat status{};
+    assert(__wrap_lstat(large.c_str(), &status) == 0 && uint64_t(status.st_size) == hits.front().size);
+    assert(__wrap_lstat(root.c_str(), &status) == 0 && S_ISDIR(status.st_mode));
+    assert(__wrap_lstat(sample.c_str(), &status) != 0 && errno == ENOENT);
+    mockError = EACCES;
+    assert(__wrap_lstat(large.c_str(), &status) != 0 && errno == EACCES);
+    mockError = ENOSYS;
+    fs::create_symlink(large, sample);
+    fs::create_directory_symlink(large.parent_path(), root / "usb2");
+    assert(__wrap_lstat(sample.c_str(), &status) != 0 && errno == ELOOP);
+    assert(!cane::ps4::availableSpace(root / "usb2"));
+    assert(scan().size() == 1 && report.images == 1);
+    fs::remove(sample);
+    fs::remove(root / "usb2");
+    fs::remove_all(root / "usb7");
+    std::cout << "USB 64-bit PAL, no-follow and space checks passed\n";
+#endif
     const auto pal = root / "usb0/SafeHouse/PS2/My Disc.ISO";
     const auto usa = root / "usb1/Sly3.iso";
     image(pal, "SCES_534.09");
@@ -64,7 +117,7 @@ int main()
     assert(discs.size() == 2 && discs[0].path == pal && discs[1].path == usa);
     assert(discs[0].identity.bootFile == "SCES_534.09" && discs[1].identity.bootFile == "SCUS_974.64");
     stop = true;
-    assert(scan().empty());
+    assert(scan().empty() && !report.drives && !report.images && report.issue == Issue::None);
     stop = false;
     fs::rename(root / "usb0", root / "removed");
     assert(scan().size() == 1);
@@ -73,6 +126,6 @@ int main()
     fs::last_write_time(usa, stamp);
     assert(scan().at(0).identity.bootFile == "SCES_534.09");
     fs::remove(usa);
-    assert(scan().empty());
+    assert(scan().empty() && report.drives == 1 && report.images == 0 && report.serial.empty());
     std::cout << "USB discovery tests passed\n";
 }

@@ -15,8 +15,13 @@ It is replaced on launch. A missing trace alone cannot identify the cause.
 
 ## Install and play
 
-1. Put your own supported Sly 3 PS2 ISO on the root of a USB drive or in
-   `SafeHouse/PS2/`. Connect it and select **Install from USB**.
+1. Put your own full Sly 3 PS2 ISO (Europe or USA) on the root of an exFAT
+   USB drive or in `SafeHouse/PS2/`. Any name ending in `.iso` works during
+   normal discovery. Connect it and select **Install from USB**.
+   The scan checks `/mnt/usb0` through `/mnt/usb7` and two subfolder levels.
+   An empty result shows drive, entry and ISO counts plus any read error.
+   If a drive opens but its directory listing fails, the scanner also tries
+   `Sly3.iso` directly at the root. All image and executable checks still apply.
 2. Select the image with the D-pad and Cross. Triangle rescans drives.
    The installer checks the executable and available space, converts the
    game into a staging directory and records an inventory before committing

@@ -39,6 +39,10 @@ bool setDirectLaunch(bool enabled) {
 namespace {
 using Clock = std::chrono::steady_clock;
 enum class Mode { Scan, Choose, Install, Home };
+struct ScanResult {
+    UsbScanReport report;
+    std::vector<UsbDisc> discs;
+};
 struct Progress {
     std::mutex lock;
     std::string stage;
@@ -103,7 +107,7 @@ struct Browser : probe::Panel {
     }
     // Measure instead of counting glyphs. Wide filenames should never overlap
     // the disc ID, even at the edge of the TV safe area.
-    void fit(int x, int y, int size, int span, uint32_t color, std::string s) {
+    size_t fitting(int size, int span, const std::string& s) {
         const float scale = stbtt_ScaleForPixelHeight(&font, float(size));
         float widthPx = 0;
         for (size_t i = 0; i < s.size(); ++i) {
@@ -112,9 +116,22 @@ struct Browser : probe::Panel {
             int advance, lsb;
             stbtt_GetCodepointHMetrics(&font, c, &advance, &lsb);
             widthPx += advance * scale;
-            if (widthPx > span - size) { s.resize(i); s += "..."; break; }
+            if (widthPx > span - size) return i;
         }
+        return s.size();
+    }
+    void fit(int x, int y, int size, int span, uint32_t color, std::string s) {
+        const auto limit = fitting(size, span, s);
+        if (limit < s.size()) { s.resize(limit); s += "..."; }
         text(x, y, size, color, s);
+    }
+    void message(int y, int size, uint32_t color, const std::string& s) {
+        const auto limit = fitting(size, 1050, s);
+        if (limit == s.size()) { text(112, y, size, color, s); return; }
+        auto split = s.rfind(' ', limit);
+        if (split == std::string::npos || split < limit / 2) split = limit;
+        text(112, y, size, color, s.substr(0, split));
+        fit(112, y + size + 4, size, 1050, color, s.substr(split + (s[split] == ' ')));
     }
 
     void heading(const char* section) {
@@ -125,7 +142,7 @@ struct Browser : probe::Panel {
         box(76, 115, 1128, 1, line);
     }
     void drawScreen(Mode mode, bool connected, const std::vector<UsbDisc>& list,
-                    size_t selected, const std::string& error, Progress& progress) {
+                    size_t selected, const std::string& error, Progress& progress, const UsbScanReport& report) {
         heading("PS4    /    SETUP");
         if (mode == Mode::Install) {
             const auto& disc = list[selected];
@@ -148,10 +165,13 @@ struct Browser : probe::Panel {
             text(76, 223, 50, white, "Looking for Sly 3...");
             text(78, 280, 28, muted, "Scanning connected USB drives for compatible disc images.");
         } else if (list.empty()) {
-            text(76, 205, 50, white, "Connect a USB drive");
-            text(78, 280, 32, muted, "Place your Sly 3 ISO at the root of the drive or in /SafeHouse/PS2/.");
-            text(78, 333, 32, muted, "Press Triangle to scan again.");
-            text(78, 460, 28, blue, "Setup installs a copy on this PS4. The original ISO stays on USB.");
+            const bool failed = !error.empty();
+            fit(76, 202, 48, 1128, white, failed ? "USB scan failed" : report.heading());
+            rounded(76, 246, 1128, 228, 0xff352113);
+            box(76, 263, 6, 194, failed ? 0xff86a4ff : gold);
+            message(307, 30, white, failed ? error : report.detail());
+            message(395, 28, blue, failed ? "Reconnect the USB drive and press Triangle to try again." : report.hint());
+            if (!failed) message(536, 25, muted, report.summary());
         } else {
             text(76, 175, 43, white, "Install from USB");
             text(1010, 173, 25, muted, std::to_string(selected + 1) + " / " + std::to_string(list.size()));
@@ -169,9 +189,11 @@ struct Browser : probe::Panel {
                 fit(1008, y + 41, 28, 180, on ? gold : white, region.substr(0, region.find_first_of(" )")));
             }
         }
-        if (!error.empty()) fit(78, 588, 25, 1124, 0xff86a4ff, error);
-        else if (mode == Mode::Choose && !list.empty())
-            text(78, 588, 25, muted, "Installs to internal storage. Your USB files stay unchanged.");
+        if (mode == Mode::Choose && !list.empty()) {
+            if (error == "cancelled") text(78, 588, 25, muted, "Installation cancelled.");
+            else if (!error.empty()) fit(78, 588, 25, 1124, 0xff86a4ff, "Installation failed - " + error);
+            else text(78, 588, 25, muted, "Installs to internal storage. Your USB files stay unchanged.");
+        }
         box(76, 615, 1128, 1, line);
         if (!connected) text(78, 661, 27, muted, "Waiting for a controller...");
         else if (mode == Mode::Install)
@@ -182,7 +204,7 @@ struct Browser : probe::Panel {
                     text(78, 661, 27, gold, "X   Install");
                     text(311, 661, 27, white, "Up / Down   Select");
                 }
-                text(682, 661, 27, white, "Triangle   Rescan");
+                text(list.empty() ? 78 : 682, 661, 27, list.empty() ? gold : white, "Triangle   Rescan");
             }
             text(1038, 661, 27, white, "Circle   Back");
         }
@@ -385,10 +407,11 @@ bool runBrowser(bool installed) {
     GLFWgamepadstate previous{};
     size_t selected = 0;
     std::string error;
-    std::vector<UsbDisc> list;
+    ScanResult discovery;
+    const auto& list = discovery.discs;
     Progress progress;
     // These futures join before progress and the list are destroyed.
-    std::future<std::vector<UsbDisc>> scan;
+    std::future<ScanResult> scan;
     std::future<std::string> install;
     auto nextPaint = Clock::now();
     for (;;) {
@@ -429,13 +452,15 @@ bool runBrowser(bool installed) {
                 }
             } else if (mode == Mode::Scan) {
                 if (!scan.valid()) {
-                    scan = std::async(std::launch::async, [&] { return scanUsb(progress.stop); });
+                    // A scan owns its report. Publish it together with the
+                    // matching candidates only after the worker finishes.
+                    scan = std::async(std::launch::async, [&progress] {
+                        ScanResult next;
+                        next.discs = scanUsb(progress.stop, "/mnt", &next.report);
+                        return next;
+                    });
                 } else if (scan.wait_for(poll) == ready) {
-                    list = scan.get();
-                    list.erase(std::remove_if(list.begin(), list.end(), [](const UsbDisc& disc) {
-                        return disc.identity.game != GameId::Sly3 ||
-                               (disc.identity.bootFile != "SCES_534.09" && disc.identity.bootFile != "SCUS_974.64");
-                    }), list.end());
+                    discovery = scan.get();
                     selected = 0;
                     mode = progress.stop ? Mode::Home : Mode::Choose;
                     dirty = true;
@@ -463,6 +488,7 @@ bool runBrowser(bool installed) {
                     progress.stop = false;
                     progress.stage.clear();
                     progress.percent = -1;
+                    mode = Mode::Install;
                     install = std::async(std::launch::async, [&, disc = list[selected]] {
                         auto result = extract(disc, [&](size_t done, size_t total, const char* stage, const char*) {
                             std::lock_guard<std::mutex> guard(progress.lock);
@@ -473,20 +499,26 @@ bool runBrowser(bool installed) {
                         if (result.empty()) ps4guests::seedAstra();
                         return result;
                     });
-                    mode = Mode::Install;
                     dirty = true;
                 }
             }
         } catch (...) {
             if (mode == Mode::Home) throw;
-            error = "Could not read the disc. Reconnect USB and press Triangle to rescan.";
-            mode = Mode::Choose;
+            if (mode == Mode::Scan) {
+                discovery = {};
+                selected = 0;
+                error = "SafeHouse could not finish reading the USB drive.";
+                mode = progress.stop ? Mode::Home : Mode::Choose;
+            } else {
+                error = "Check your USB drive and internal storage.";
+                mode = Mode::Choose;
+            }
             dirty = true;
         }
         previous = pad;
         if (dirty) {
             if (mode == Mode::Home) home.draw(view, connected);
-            else view.drawScreen(mode, connected, list, selected, error, progress);
+            else view.drawScreen(mode, connected, list, selected, error, progress, discovery.report);
             BindTexture(GL_TEXTURE_2D, texture);
             TexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, view.width, view.height, GL_RGBA, GL_UNSIGNED_BYTE, view.pixels.data());
             nextPaint = Clock::now() + std::chrono::milliseconds(200);

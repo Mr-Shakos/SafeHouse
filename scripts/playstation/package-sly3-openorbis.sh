@@ -126,7 +126,9 @@ python3 "$source_root/scripts/playstation/check_package.py" "$pkg" "$content_id"
 cp "$pkg" "$out/SafeHouse-Sly3-PS4.pkg"
 cat > "$out/PKG-README.txt" <<'EOF'
 This is an OpenOrbis development package for the Sly 3 runtime target.
-Use Install from USB with a supported Sly 3 ISO. The original stays on USB.
+Put your own Sly 3 PS2 ISO (Europe or USA) at the root of an exFAT drive.
+Choose Install from USB. Triangle rescans. The original stays on USB.
+If the directory cannot be listed, try Sly3.iso at the root of the drive.
 Astra Jetpack Pro and Laguna Dorata are on by default for a fresh profile.
 Use Mods to disable Astra and Shaders to switch to Laguna Storm or turn effects off.
 It contains no game data unless SAFEHOUSE_PS4_GAME_DATA was explicitly supplied

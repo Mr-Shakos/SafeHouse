@@ -13,65 +13,167 @@ struct UsbDisc {
     DiscIdentity identity;
 };
 
-inline DiscIdentity inspectIso(const fs::path& path, uintmax_t size) {
+struct UsbScanReport {
+    enum class Issue { None, Read, Invalid, Incomplete, Unsupported };
+    Issue issue = Issue::None;
+    unsigned drives = 0, entries = 0, images = 0;
+    int error = 0;
+    bool limited = false;
+    std::string serial;
+
+    void failed(const std::error_code& ec) {
+        if (!error && ec && ec != std::errc::no_such_file_or_directory) error = ec.value();
+    }
+    void reject(Issue why, const std::string& boot = {}) {
+        if (why <= issue) return;
+        issue = why;
+        if (boot.size() == 11 && boot.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.") == std::string::npos)
+            serial = boot;
+    }
+    std::string heading() const {
+        if (!drives) return error ? "Cannot access USB" : "No USB drive visible";
+        switch (issue) {
+        case Issue::Unsupported: return "Unsupported disc";
+        case Issue::Incomplete: return "Incomplete ISO";
+        case Issue::Invalid: return "Unrecognized ISO";
+        case Issue::Read: return "Cannot read ISO";
+        default: return error ? "USB scan incomplete" : "No ISO found";
+        }
+    }
+    std::string detail() const {
+        if (!drives) return "SafeHouse could not open any USB drive on ports 0 to 7.";
+        switch (issue) {
+        case Issue::Unsupported: return serial.empty() ? "The disc does not match Sly 3 Europe or USA." :
+            "Disc " + serial + " does not match Sly 3 Europe or USA.";
+        case Issue::Incomplete: return "The ISO is too small or its disc data is incomplete.";
+        case Issue::Invalid: return "The file has no readable PS2 disc or boot record.";
+        case Issue::Read: return "SafeHouse found an ISO but could not read it completely.";
+        default:
+            if (limited) return "The scan reached its limit before finding a compatible ISO.";
+            if (error) return "Some folders could not be read on this drive.";
+            return "No .iso file found at the root or up to two folders deep.";
+        }
+    }
+    std::string hint() const {
+        if (!drives) return "Reconnect the exFAT drive, then press Triangle to rescan.";
+        if (issue != Issue::None) return "Use a complete, uncompressed Sly 3 PS2 ISO from Europe or the USA.";
+        return "Try Sly3.iso at the top of the USB drive, then press Triangle.";
+    }
+    std::string summary() const {
+        auto s = "USB drives " + std::to_string(drives) + "     Entries " + std::to_string(entries)
+               + "     ISO files " + std::to_string(images);
+        if (error) s += "     Error " + std::to_string(error);
+        return s;
+    }
+};
+
+inline DiscIdentity inspectIso(const fs::path& path, uintmax_t size, UsbScanReport* report = nullptr) {
+    using Issue = UsbScanReport::Issue;
+    auto reject = [&](Issue issue, const std::string& serial = {}) {
+        if (report) report->reject(issue, serial);
+        return DiscIdentity{};
+    };
+    if (size < 64ull * 1024 * 1024 || size % kIsoSector) return reject(Issue::Incomplete);
     std::ifstream in(path, std::ios::binary);
-    if (!in || size < 17ull * kIsoSector || size % kIsoSector) return {};
+    if (!in) return reject(Issue::Read);
     auto reader = discReader(in);
     const auto volume = readIsoVolume(reader);
-    if (!volume.valid || volume.blocks < 17 || uint64_t(volume.blocks) * kIsoSector > size) return {};
+    if (!volume.valid || volume.blocks < 17) return reject(in ? Issue::Invalid : Issue::Read);
+    const auto end = uint64_t(volume.blocks) * kIsoSector;
+    if (end > size) return reject(Issue::Incomplete);
     for (const auto& file : volume.root)
-        if (uint64_t(file.sector) * kIsoSector + file.size > uint64_t(volume.blocks) * kIsoSector) return {};
+        if (uint64_t(file.sector) * kIsoSector + file.size > end) return reject(Issue::Incomplete);
     auto id = identifyDisc(reader);
+    if (id.bootFile.empty()) return reject(in ? Issue::Invalid : Issue::Read);
+    if (id.kind != DiscIdentity::Kind::Supported || id.game != GameId::Sly3 ||
+        (id.bootFile != "SCES_534.09" && id.bootFile != "SCUS_974.64"))
+        return reject(Issue::Unsupported, id.bootFile);
     const auto* exe = volume.find(id.bootFile);
-    if (id.kind != DiscIdentity::Kind::Supported || !exe || !exe->size) return {};
+    if (!exe || !exe->size) return reject(Issue::Incomplete);
     return id;
 }
 
-// Search each mounted drive independently. A large first drive can't starve a
-// second one. A new search never carries candidates over from a removed stick.
-inline std::vector<UsbDisc> scanUsb(const std::atomic<bool>& stop, const fs::path& mounts = "/mnt") {
+inline bool isoExtension(const fs::path& path) {
+    auto ext = path.extension().native();
+    for (auto& ch : ext) if (ch >= 'A' && ch <= 'Z') ch += 'a' - 'A';
+    return ext == fs::path(".iso").native();
+}
+
+// Each drive has a separate budget. Keep the report and results together so
+// a rescan after hot removal never reuses a stale path or an old error.
+inline std::vector<UsbDisc> scanUsb(const std::atomic<bool>& stop, const fs::path& mounts = "/mnt",
+                                    UsbScanReport* report = nullptr) {
+    UsbScanReport scan;
     std::vector<UsbDisc> found;
     for (unsigned port = 0; port < 8 && !stop; ++port) {
         const auto drive = mounts / ("usb" + std::to_string(port));
         std::error_code ec;
-        if (!fs::is_directory(fs::symlink_status(drive, ec))) continue;
-        size_t entries = 0, images = 0;
+        if (!fs::is_directory(fs::symlink_status(drive, ec))) {
+            scan.failed(ec);
+            continue;
+        }
+        ++scan.drives;
+        size_t entries = 0, accepted = 0;
+        const auto initialImages = scan.images;
+        auto inspect = [&](const fs::path& file) {
+            ++scan.images;
+            std::error_code err;
+            const auto bytes = fs::file_size(file, err);
+            if (!err) {
+                auto id = inspectIso(file, bytes, &scan);
+                if (id.kind != DiscIdentity::Kind::Supported) return;
+                const auto stamp = fs::last_write_time(file, err);
+                if (!err) {
+                    found.push_back({file, bytes, stamp, std::move(id)});
+                    ++accepted;
+                    return;
+                }
+            }
+            scan.failed(err);
+            scan.reject(UsbScanReport::Issue::Read);
+        };
         std::vector<fs::path> folders{drive};
         for (int depth = 0; depth <= 2 && !stop && !folders.empty(); ++depth) {
             std::vector<fs::path> next;
             for (const auto& dir : folders) {
-                if (stop || entries >= 2500 || images >= 25) break;
-                if (!fs::is_directory(fs::symlink_status(dir, ec))) continue;
-                fs::directory_iterator it(dir, fs::directory_options::skip_permission_denied, ec), end;
-                for (; !ec && it != end && !stop && entries < 2500 && images < 25; it.increment(ec)) {
+                if (stop || entries >= 2500 || accepted >= 25) break;
+                if (depth && !fs::is_directory(fs::symlink_status(dir, ec))) {
+                    scan.failed(ec);
+                    continue;
+                }
+                fs::directory_iterator it(dir, ec), end;
+                for (; !ec && it != end && !stop && entries < 2500 && accepted < 25; it.increment(ec)) {
                     ++entries;
+                    ++scan.entries;
                     const auto& file = it->path();
                     if (file.filename().empty() || file.filename().native().front() == '.') continue;
                     std::error_code err;
                     const auto status = it->symlink_status(err);
-                    if (err) continue;
-                    if (fs::is_directory(status)) {
-                        if (depth < 2) next.push_back(file);
+                    if (err) {
+                        scan.failed(err);
                         continue;
                     }
-                    if (!fs::is_regular_file(status)) continue;
-                    auto ext = file.extension().native();
-                    for (auto& ch : ext) if (ch >= 'A' && ch <= 'Z') ch += 'a' - 'A';
-                    if (ext != fs::path(".iso").native()) continue;
-                    const auto bytes = it->file_size(err);
-                    if (err || bytes < 64ull * 1024 * 1024) continue;
-                    auto id = inspectIso(file, bytes);
-                    if (id.kind != DiscIdentity::Kind::Supported) continue;
-                    const auto stamp = it->last_write_time(err);
-                    if (!err) {
-                        found.push_back({file, bytes, stamp, std::move(id)});
-                        ++images;
+                    if (fs::is_directory(status) && depth < 2) next.push_back(file);
+                    if (fs::is_regular_file(status) && isoExtension(file)) inspect(file);
+                }
+                scan.failed(ec);
+                if (entries >= 2500 || accepted >= 25) scan.limited = true;
+                // Some volumes accept an exact lookup even if listing failed.
+                // Keep the normal no-link checks and the full ISO validation.
+                if (!depth && initialImages == scan.images && !stop) {
+                    for (const char* name : {"Sly3.iso", "Sly 3.iso", "SCES_534.09.iso", "SCUS_974.64.iso",
+                             "Sly 3 - Honour Among Thieves (Europe) (En,Fr,De,Es,It,Nl,Pt,Sv,No,Da,Fi).iso"}) {
+                        if (stop) break;
+                        auto file = drive / name;
+                        if (fs::is_regular_file(fs::symlink_status(file, ec))) inspect(file);
+                        else scan.failed(ec);
                     }
                 }
             }
             folders = std::move(next);
         }
     }
+    if (report) *report = std::move(scan);
     return found;
 }
 } // namespace cane::ps4

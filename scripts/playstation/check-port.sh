@@ -76,7 +76,8 @@ check() {
         "$cxx" "${flags[@]}" -c "$kit/ps4_vk_wsi.cpp" -o "$out/wsi.o"
         "$cxx" "${flags[@]}" -c "$generated/vk_shaders.cpp" -o "$out/shaders.o"
         "$cxx" "${flags[@]}" -c scripts/playstation/videoout_probe.cpp -o "$out/probe.o"
-        ld -r -m elf_x86_64 -o "$out/videoout.o" "$out"/{probe,wsi,shaders,vk_loader,vk_compat,gl_vulkan}.o
+        "$cxx" "${flags[@]}" -c platform/ps4/filesystem_compat.cpp -o "$out/filesystem_compat.o"
+        ld -r -m elf_x86_64 -o "$out/videoout.o" "$out"/{probe,filesystem_compat,wsi,shaders,vk_loader,vk_compat,gl_vulkan}.o
         objects+=("$out/videoout.o")
         # A dynamically loaded desktop Vulkan library isn't available on this target.
         nm -uC "$out/vk_loader.o" "$out/gl_vulkan.o" > "$work/imports"

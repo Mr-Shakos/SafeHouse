@@ -98,7 +98,7 @@ jobs:
       - name: Test USB discovery on synthetic disc images
         if: matrix.console == 'ps4'
         run: |
-          c++ -std=c++20 -Wall -Wextra -Iplatform scripts/playstation/usb_test.cpp -o "$RUNNER_TEMP/usb-test"
+          c++ -std=c++20 -Wall -Wextra -Iplatform scripts/playstation/usb_test.cpp platform/ps4/filesystem_compat.cpp -o "$RUNNER_TEMP/usb-test"
           "$RUNNER_TEMP/usb-test"
           cc -I Libraries/miniz -c Libraries/miniz/miniz.c -o "$RUNNER_TEMP/packs-miniz.o"
           c++ -std=c++20 -Wall -Wextra -Iplatform -ILibraries/miniz -ILibraries/include scripts/playstation/packs_test.cpp "$RUNNER_TEMP/packs-miniz.o" -o "$RUNNER_TEMP/packs-test"

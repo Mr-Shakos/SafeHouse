@@ -1,4 +1,5 @@
 #include "extract.h"
+#include "storage.h"
 #include "../install.h"
 
 #include <algorithm>
@@ -114,10 +115,9 @@ std::string extract(const UsbDisc& disc, const CaneConvertProgress& progress) {
             if (type != fs::file_type::not_found || !fs::create_directory(parent)) return "Cannot access internal storage";
         }
         if (fs::symlink_status(destination).type() != fs::file_type::not_found) return "Game folder already exists";
-        std::error_code ec;
-        const auto space = fs::space(home, ec);
-        if (ec || space.available == uintmax_t(-1)) return "Cannot check internal free space";
-        if (space.available < installNeedBytes(*variant)) return "Not enough internal free space";
+        const auto space = availableSpace(home);
+        if (!space) return "Cannot check internal free space";
+        if (*space < installNeedBytes(*variant)) return "Not enough internal free space";
 
         // Same filesystem as the final folder. Never claim or remove data
         // left by a different installation, even after an interrupted run.
