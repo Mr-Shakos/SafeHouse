@@ -161,19 +161,20 @@ struct Browser : probe::Panel {
             if (percent >= 0) text(1050, 357, 34, gold, std::to_string(percent) + "%");
             box(110, 394, 1060, 12, line);
             if (percent > 0) box(110, 394, 1060 * percent / 100, 12, gold);
-            text(78, 530, 27, muted, "Keep the USB drive connected until setup finishes.");
+            text(78, 530, 27, muted, report.internal ? "Leave the ISO in place until setup finishes." :
+                 "Keep the USB drive connected until setup finishes.");
         } else if (mode == Mode::Scan) {
             text(76, 223, 50, white, "Looking for Sly 3...");
-            text(78, 280, 28, muted, "Scanning connected USB drives for compatible disc images.");
+            text(78, 280, 28, muted, report.internal ? internalIsoDir : "Scanning connected USB drives for compatible disc images.");
         } else if (list.empty()) {
             const bool failed = !error.empty();
-            fit(76, 202, 48, 1128, white, failed ? "USB scan failed" : report.heading());
+            fit(76, 202, 48, 1128, white, failed ? "ISO scan failed" : report.heading());
             const auto& usb = report.service;
             const bool showDevices = !failed && usb.devices > 0;
             rounded(76, 246, 1128, showDevices ? 291 : 228, 0xff352113);
             box(76, 263, 6, showDevices ? 257 : 194, failed ? 0xff86a4ff : gold);
             message(showDevices ? 286 : 307, 28, white, failed ? error : report.detail());
-            message(showDevices ? 343 : 395, 26, blue, failed ? "Leave USB connected and press Triangle to try again." : report.hint());
+            message(showDevices ? 343 : 395, 26, blue, failed ? "Press Triangle to try again." : report.hint());
             if (showDevices) {
                 for (int i = 0; i < usb.devices && i < 8; ++i) {
                     const int x = 106 + (i / 4) * 546, y = 422 + (i % 4) * 31;
@@ -188,7 +189,7 @@ struct Browser : probe::Panel {
             }
             if (!failed) message(showDevices ? 573 : 536, 25, muted, report.summary());
         } else {
-            text(76, 175, 43, white, "Install from USB");
+            text(76, 175, 43, white, report.internal ? "Install from internal storage" : "Install from USB");
             text(1010, 173, 25, muted, std::to_string(selected + 1) + " / " + std::to_string(list.size()));
             const size_t top = selected / rows * rows;
             for (size_t i = top; i < std::min(list.size(), top + rows); ++i) {
@@ -207,7 +208,7 @@ struct Browser : probe::Panel {
         if (mode == Mode::Choose && !list.empty()) {
             if (error == "cancelled") text(78, 588, 25, muted, "Installation cancelled.");
             else if (!error.empty()) fit(78, 588, 25, 1124, 0xff86a4ff, "Installation failed - " + error);
-            else text(78, 588, 25, muted, "Installs to internal storage. Your USB files stay unchanged.");
+            else text(78, 588, 25, muted, "Installs to internal storage. Your ISO stays unchanged.");
         }
         box(76, 615, 1128, 1, line);
         if (!connected) text(78, 661, 27, muted, "Waiting for a controller...");
@@ -276,14 +277,18 @@ struct Home {
     void step(int delta) {
         size_t& item = inside ? pos : tab;
         const auto size = count();
-        if (!inside && !installed) tab = tab == 0 ? settings : 0;
+        if (!inside && !installed) {
+            constexpr size_t setup[] = {0, 1, settings};
+            const size_t index = tab == settings ? 2 : tab;
+            tab = setup[(index + (delta < 0 ? 2 : 1)) % 3];
+        }
         else item = (item + (delta < 0 ? size - 1 : 1)) % size;
         notice.clear();
         wheel.clearNote();
     }
     bool select() {
         if (!inside) {
-            if (!tab) return true;
+            if (!tab || (!installed && tab == 1)) return true;
             if (!installed && tab != settings) return false;
             if (tab != settings)
                 wheel.open(tab == 1 ? ps4options::Page::Mods : tab == 2 ? ps4options::Page::Shaders :
@@ -325,9 +330,15 @@ struct Home {
                                  fs::is_regular_file(root / "SCUS_974.64", ec) ? "USA" : "PS4";
             v.rounded(459, 409, 110, 37, 0xff2b1d12);
             v.text(480, 434, 21, v.muted, installed ? region : "PS4");
-            v.fit(273, 503, 41, 570, v.white, descriptions[tab][0]);
-            v.fit(273, 545, 25, 571, v.muted, !installed && !tab ? "Connect a USB drive with your Sly 3 ISO." : descriptions[tab][1]);
-            v.fit(273, 579, 23, 571, v.muted, !installed && !tab ? "Mods and packs unlock after installation." : descriptions[tab][2]);
+            if (!installed && tab < 2) {
+                v.fit(273, 503, 41, 570, v.white, descriptions[0][0]);
+                v.text(273, 545, 25, v.muted, tab ? "Put your Sly 3 PS2 ISO in this folder" : "Connect a USB drive with your Sly 3 ISO.");
+                v.text(273, 579, 23, tab ? v.gold : v.muted, tab ? internalIsoDir : "Mods and packs unlock after installation.");
+            } else {
+                v.fit(273, 503, 41, 570, v.white, descriptions[tab][0]);
+                v.fit(273, 545, 25, 571, v.muted, descriptions[tab][1]);
+                v.fit(273, 579, 23, 571, v.muted, descriptions[tab][2]);
+            }
             for (size_t i = 0; i < std::size(tabs); ++i) {
                 const int y = i ? 405 + 52 * (int(i) - 1) : 333;
                 const bool on = tab == i;
@@ -339,6 +350,8 @@ struct Home {
                 } else if (!i) {
                     for (int j = -9; j <= 9; ++j) v.box(990, y + 30 + j, 15 - std::abs(j)*3/2, 1, v.ink);
                     v.text(1017, y + 39, 29, v.ink, "Play");
+                } else if (!installed && i == 1) {
+                    v.text(895, y + 30, 24, v.white, "Install from internal storage");
                 } else if (!installed && i != settings) {
                     v.text(900, y + 30, 25, 0xff887565, tabs[i]);
                 } else {
@@ -388,6 +401,10 @@ struct Home {
 };
 
 bool runBrowser(bool installed) {
+    if (!installed) {
+        std::error_code ec;
+        if (!ensureIsoFolder(internalIsoDir, ec)) ps4_boot_trace("Internal ISO folder unavailable");
+    }
     Browser view;
     if (!stbtt_InitFont(&view.font, probe_font, 0)) throw std::runtime_error("PS4 launcher font unavailable");
 #define LOAD(type, name) auto name = reinterpret_cast<type>(CaneVk::ProcAddress("gl" #name)); if (!name) throw std::runtime_error("Missing gl" #name)
@@ -459,6 +476,7 @@ bool runBrowser(bool installed) {
                 } else if (pressed(GLFW_GAMEPAD_BUTTON_A)) {
                     if (home.select()) {
                         if (home.installed) return true;
+                        discovery.report.internal = home.tab == 1;
                         progress.stop = false;
                         error.clear();
                         mode = Mode::Scan;
@@ -472,10 +490,11 @@ bool runBrowser(bool installed) {
                 if (!scan.valid()) {
                     // A scan owns its report. Publish it together with the
                     // matching candidates only after the worker finishes.
-                    scan = std::async(std::launch::async, [&progress] {
-                        ps4_boot_trace("USB scan started");
+                    scan = std::async(std::launch::async, [&progress, internal = discovery.report.internal] {
+                        ps4_boot_trace(internal ? "Internal scan started" : "USB scan started");
                         ScanResult next;
-                        next.discs = scanUsb(progress.stop, "/mnt", &next.report);
+                        next.discs = internal ? scanDiscs(progress.stop, DiscSource::Internal, internalIsoDir, &next.report)
+                                              : scanUsb(progress.stop, "/mnt", &next.report);
                         ps4_boot_trace(next.report.summary().c_str());
                         return next;
                     });
@@ -491,13 +510,14 @@ bool runBrowser(bool installed) {
                     error = install.get();
                     home.installed = error.empty();
                     mode = home.installed ? Mode::Home : Mode::Choose;
-                    if (home.installed) discovery = {};
+                    if (home.installed) { home.tab = 0; discovery = {}; }
                     dirty = true;
                 } else if (Clock::now() >= nextPaint) dirty = true;
             } else if (pressed(GLFW_GAMEPAD_BUTTON_Y)) {
                 // Release the previous storage-service mapping before asking
                 // the PS4 for a fresh list, including after device removal.
                 discovery = {};
+                discovery.report.internal = home.tab == 1;
                 selected = 0;
                 mode = Mode::Scan;
                 progress.stop = false;
@@ -533,10 +553,11 @@ bool runBrowser(bool installed) {
             if (mode == Mode::Scan) {
                 discovery = {};
                 selected = 0;
-                error = "SafeHouse could not finish reading the USB drive.";
+                discovery.report.internal = home.tab == 1;
+                error = "SafeHouse could not finish reading the ISO folder.";
                 mode = progress.stop ? Mode::Home : Mode::Choose;
             } else {
-                error = "Check your USB drive and internal storage.";
+                error = "Check the ISO and internal storage.";
                 mode = Mode::Choose;
             }
             dirty = true;

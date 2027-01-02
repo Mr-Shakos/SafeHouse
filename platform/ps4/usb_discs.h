@@ -8,12 +8,30 @@
 
 namespace cane::ps4 {
 namespace fs = std::filesystem;
+inline constexpr char internalIsoDir[] = "/data/SafeHouse/Sly3/ISO";
+enum class DiscSource { Usb, Internal };
+
+// Keep the ISO outside both the staging directory and the committed game.
+inline bool ensureIsoFolder(const fs::path& dir, std::error_code& ec) {
+    fs::path parent = dir.root_path();
+    for (const auto& part : dir.relative_path()) {
+        parent /= part;
+        const auto type = fs::symlink_status(parent, ec).type();
+        if (type == fs::file_type::directory) continue;
+        if (type == fs::file_type::not_found && fs::create_directory(parent, ec)) continue;
+        if (!ec) ec = std::make_error_code(std::errc::not_a_directory);
+        return false;
+    }
+    ec.clear();
+    return true;
+}
 struct UsbDisc {
     fs::path path;
     uintmax_t size;
     fs::file_time_type modified;
     DiscIdentity identity;
     UsbMount mount{};
+    DiscSource source = DiscSource::Usb;
 };
 
 struct UsbScanReport {
@@ -24,6 +42,7 @@ struct UsbScanReport {
     bool limited = false;
     std::string serial;
     UsbServiceStatus service;
+    bool internal = false;
 
     void failed(const std::error_code& ec) {
         if (!error && ec && ec != std::errc::no_such_file_or_directory) error = ec.value();
@@ -35,6 +54,7 @@ struct UsbScanReport {
             serial = boot;
     }
     std::string heading() const {
+        if (internal && !drives) return "Cannot open the ISO folder";
         if (!drives && service.devices > 0) return "USB detected";
         if (!drives) return error ? "Cannot access USB" : "No USB drive visible";
         switch (issue) {
@@ -42,10 +62,11 @@ struct UsbScanReport {
         case Issue::Incomplete: return "Incomplete ISO";
         case Issue::Invalid: return "Unrecognized ISO";
         case Issue::Read: return "Cannot read ISO";
-        default: return error ? "USB scan incomplete" : "No ISO found";
+        default: return error ? "ISO scan incomplete" : "No ISO found";
         }
     }
     std::string detail() const {
+        if (internal && (!drives || issue == Issue::None)) return internalIsoDir;
         if (!drives && service.devices > 0) return "The PS4 sees a drive but could not share its folder with SafeHouse.";
         if (!drives && service.devices == 0) return "The PS4 storage service found no USB drives.";
         if (!drives) return "SafeHouse could not open any USB drive on ports 0 to 7.";
@@ -62,6 +83,9 @@ struct UsbScanReport {
         }
     }
     std::string hint() const {
+        if (internal && !drives) return "Check internal storage and folder access, then press Triangle.";
+        if (internal && issue == Issue::None) return error ? "Check folder access and press Triangle to rescan." :
+            "Copy your complete Sly 3 PS2 ISO here, then press Triangle.";
         if (!drives && service.devices > 0) return "Use SafeHouse/PS2/Sly3.iso. Leave USB connected until the app closes.";
         if (!drives) return "Keep the drive connected. Press Triangle to scan again.";
         if (issue != Issue::None) return "Use a complete, uncompressed Sly 3 PS2 ISO from Europe or the USA.";
@@ -112,12 +136,18 @@ inline bool isoExtension(const fs::path& path) {
     for (auto& ch : ext) if (ch >= 'A' && ch <= 'Z') ch += 'a' - 'A';
     return ext == fs::path(".iso").native();
 }
+inline bool allowedDiscSource(const UsbDisc& disc) {
+    if (disc.source == DiscSource::Usb) return onUsbMount(disc.path, disc.mount);
+    return !disc.mount && disc.path.parent_path() == internalIsoDir &&
+           disc.path.lexically_normal() == disc.path && isoExtension(disc.path);
+}
 
 // Each drive has a separate budget. Keep the report and results together so
 // a rescan after hot removal never reuses a stale path or an old error.
-inline std::vector<UsbDisc> scanUsb(const std::atomic<bool>& stop, const fs::path& mounts = "/mnt",
-                                    UsbScanReport* report = nullptr) {
+inline std::vector<UsbDisc> scanDiscs(const std::atomic<bool>& stop, DiscSource source,
+                                     const fs::path& mounts, UsbScanReport* report) {
     UsbScanReport scan;
+    scan.internal = source == DiscSource::Internal;
     std::vector<UsbDisc> found;
     auto visit = [&](const fs::path& drive, const UsbMount& mounted) {
         std::error_code ec;
@@ -137,7 +167,7 @@ inline std::vector<UsbDisc> scanUsb(const std::atomic<bool>& stop, const fs::pat
                 if (id.kind != DiscIdentity::Kind::Supported) return;
                 const auto stamp = fs::last_write_time(file, err);
                 if (!err) {
-                    found.push_back({file, bytes, stamp, std::move(id), mounted});
+                    found.push_back({file, bytes, stamp, std::move(id), mounted, source});
                     ++accepted;
                     return;
                 }
@@ -161,7 +191,7 @@ inline std::vector<UsbDisc> scanUsb(const std::atomic<bool>& stop, const fs::pat
                         scan.failed(err);
                         return true;
                     }
-                    if (fs::is_directory(status) && depth < 2) next.push_back(file);
+                    if (!scan.internal && fs::is_directory(status) && depth < 2) next.push_back(file);
                     if (fs::is_regular_file(status) && isoExtension(file)) inspect(file);
                     return true;
                 });
@@ -183,6 +213,13 @@ inline std::vector<UsbDisc> scanUsb(const std::atomic<bool>& stop, const fs::pat
         }
         return true;
     };
+    if (scan.internal) {
+        std::error_code ec;
+        if (!stop && ensureIsoFolder(mounts, ec)) visit(mounts, {});
+        else scan.failed(ec);
+        if (report) *report = std::move(scan);
+        return found;
+    }
     for (unsigned port = 0; port < 8 && !stop; ++port) {
         const auto drive = mounts / ("usb" + std::to_string(port));
         visit(drive, {});
@@ -199,5 +236,9 @@ inline std::vector<UsbDisc> scanUsb(const std::atomic<bool>& stop, const fs::pat
 #endif
     if (report) *report = std::move(scan);
     return found;
+}
+inline std::vector<UsbDisc> scanUsb(const std::atomic<bool>& stop, const fs::path& mounts = "/mnt",
+                                    UsbScanReport* report = nullptr) {
+    return scanDiscs(stop, DiscSource::Usb, mounts, report);
 }
 } // namespace cane::ps4

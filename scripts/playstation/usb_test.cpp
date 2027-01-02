@@ -177,4 +177,34 @@ int main()
     fs::remove(usa);
     assert(scan().empty() && report.drives == 1 && report.images == 0 && report.serial.empty());
     std::cout << "USB discovery tests passed\n";
+    const auto inbox = root / "Sly3/ISO";
+    auto internal = [&] { return scanDiscs(stop, DiscSource::Internal, inbox, &report); };
+    assert(internal().empty() && report.internal && fs::is_directory(inbox));
+    const auto local = inbox / "Sly3.iso";
+    image(inbox / "Nested/Game.iso", "SCES_534.09");
+    image(inbox / "Other.iso.part", "SCUS_974.64");
+    image(root / "Sly3/game/Bad.iso", "SCES_534.09");
+    assert(internal().empty() && !report.images);
+    std::ofstream(local) << "partial";
+    assert(internal().empty() && report.issue == Issue::Incomplete);
+    image(local, "SCES_534.09");
+    auto localDiscs = internal();
+    assert(localDiscs.size() == 1 && localDiscs[0].source == DiscSource::Internal);
+    auto disc = localDiscs.front();
+    assert(disc.path == local && !disc.mount && !allowedDiscSource(disc));
+    disc.path = fs::path(internalIsoDir) / "Sly3.iso";
+    assert(allowedDiscSource(disc));
+    disc.path = fs::path(internalIsoDir) / "../game/Sly3.iso";
+    assert(!allowedDiscSource(disc));
+    stop = true;
+    assert(internal().empty() && report.internal && report.images == 0);
+    stop = false;
+    image(local, "SCUS_974.64");
+    assert(internal().at(0).identity.bootFile == "SCUS_974.64");
+    assert(scan().empty() && !report.internal && fs::exists(local));
+#ifndef _WIN32
+    fs::create_directory_symlink(inbox, root / "alias");
+    assert(scanDiscs(stop, DiscSource::Internal, root / "alias", &report).empty() && report.error);
+#endif
+    std::cout << "Internal ISO tests passed\n";
 }

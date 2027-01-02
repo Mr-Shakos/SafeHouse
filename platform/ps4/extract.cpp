@@ -14,7 +14,7 @@ const fs::path destination = home / "game";
 
 bool sameSource(const UsbDisc& disc) {
     const auto& file = disc.path;
-    if (!onUsbMount(file, disc.mount)) return false;
+    if (!allowedDiscSource(disc)) return false;
     fs::path parent = file.root_path();
     for (const auto& part : file.parent_path().relative_path()) {
         parent /= part;
@@ -89,16 +89,16 @@ std::string extract(const UsbDisc& disc, const CaneConvertProgress& progress) {
     std::unique_lock<std::mutex> lock(installer, std::try_to_lock);
     if (!lock) return "Installation already running";
     try {
-        if (!progress || !progress(0, 1, "Checking USB disc", "")) return "cancelled";
+        if (!progress || !progress(0, 1, "Checking disc image", "")) return "cancelled";
         const auto* install = discImageInstall(GameId::Sly3);
         if (!install || disc.identity.game != GameId::Sly3 || disc.identity.kind != DiscIdentity::Kind::Supported)
             return "Select a supported Sly 3 ISO";
-        if (!sameSource(disc)) return "USB disc changed. Rescan USB";
+        if (!sameSource(disc)) return "ISO changed. Scan again";
         std::ifstream input(disc.path, std::ios::binary);
         const auto reader = discReader(input);
         const auto id = identifyDisc(reader);
         if (id.game != GameId::Sly3 || id.bootFile != disc.identity.bootFile)
-            return "USB disc changed. Rescan USB";
+            return "ISO changed. Scan again";
         const auto* variant = matchDiscImageVariant(*install, readIsoVolume(reader), reader, disc.size, id.bootFile);
         input.close();
         if (!variant) return "Damaged or unsupported Sly 3 ISO";
@@ -120,10 +120,10 @@ std::string extract(const UsbDisc& disc, const CaneConvertProgress& progress) {
         Staging stage{home / (".game-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()))};
         stage.created = fs::create_directory(stage.path);
         if (!stage.created) return "Cannot create staging folder";
-        if (!sameSource(disc)) return "USB disc changed. Rescan USB";
+        if (!sameSource(disc)) return "ISO changed. Scan again";
         const auto error = CaneConvertDisc(utf8(disc.path), utf8(stage.path), progress);
         if (!error.empty()) return error;
-        if (!sameSource(disc)) return "USB removed or changed";
+        if (!sameSource(disc)) return "ISO removed or changed";
         if (!validLayout(stage.path, *variant)) return "Incomplete converted game data";
         if (!inventory(stage.path, *install, *variant, disc, progress)) return "cancelled";
         if (fs::symlink_status(destination).type() != fs::file_type::not_found) return "Game folder already exists";
@@ -131,7 +131,7 @@ std::string extract(const UsbDisc& disc, const CaneConvertProgress& progress) {
         stage.created = false;
         return {};
     } catch (const std::exception&) {
-        return "Install failed. Check USB and storage";
+        return "Install failed. Check ISO and storage";
     }
 }
 } // namespace cane::ps4
