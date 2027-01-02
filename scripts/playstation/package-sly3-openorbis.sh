@@ -25,7 +25,9 @@ create_fself="${CREATE_FSELF:-$toolbin/create-fself}"
 create_gp4="${CREATE_GP4:-$toolbin/create-gp4}"
 pkgtool="${PKGTOOL_CORE:-$toolbin/PkgTool.Core}"
 title_id="SLSH00001"
-content_id="IV0000-SLSH00001_00-SAFEHOUSESLY30001"
+# PS4 content IDs are exactly 36 characters: the 16-character suffix is
+# validated by LibOrbisPkg before it derives the package keys.
+content_id="IV0000-SLSH00001_00-SAFEHOUSESLY3000"
 stage="$build_root/ps4-sly3-stage"
 out="$build_root/ps4-sly3-package"
 
