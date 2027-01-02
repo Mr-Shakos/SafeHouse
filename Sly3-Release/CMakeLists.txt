@@ -80,7 +80,12 @@ if(CANE_PS4_GAME)
   # main remains the entrypoint; only desktop platform services are swapped.
   target_compile_definitions(Sly3-Release PRIVATE CANE_PS4=1 __ORBIS__=1)
   target_include_directories(Sly3-Release PRIVATE "${CANE_ROOT}/platform/ps4")
-  target_sources(Sly3-Release PRIVATE "${CANE_ROOT}/platform/ps4/glfw_orbis.cpp")
+  target_sources(Sly3-Release PRIVATE
+    "${CANE_ROOT}/platform/ps4/glfw_orbis.cpp"
+    # The PS4 WSI and the OpenOrbis libc++/RADV glue use these small runtime
+    # entry points.  Keep them in the game target, not only in the diagnostic.
+    "${CANE_ROOT}/scripts/playstation/probe_runtime.cpp"
+    "${CANE_ROOT}/platform/ps4/sdl_timer_compat.cpp")
 endif()
 option(SLY3_SDK_EDITOR_MODULE "Build the in-process SlyForge Windows Map Editor module" OFF)
 # Desktop and physical iOS game builds can ship the metered host. Android and
@@ -346,6 +351,17 @@ if(CANE_PS4_GAME)
     file(WRITE "${safehouse_orbis_sdl2_thread_src}" "${safehouse_orbis_sdl2_thread_text}")
   endif()
   add_subdirectory("${safehouse_orbis_sdl2_source_dir}/orbis" "${CMAKE_BINARY_DIR}/sdl2-orbis")
+  # The pinned orbis-ports CMake selects the real Orbis joystick source but
+  # SDL_joystick.c can still retain its dummy-driver entry when the console
+  # config is consumed by a title.  Compile the matching dummy translation
+  # unit as well so the archive always contains that harmless fallback symbol.
+  set(safehouse_orbis_sdl2_dummy_joystick_src
+      "${safehouse_orbis_sdl2_source_dir}/src/joystick/dummy/SDL_sysjoystick.c")
+  if(TARGET SDL2-static AND EXISTS "${safehouse_orbis_sdl2_dummy_joystick_src}")
+    set_source_files_properties("${safehouse_orbis_sdl2_dummy_joystick_src}"
+      PROPERTIES COMPILE_DEFINITIONS "SDL_JOYSTICK_DUMMY=1")
+    target_sources(SDL2-static PRIVATE "${safehouse_orbis_sdl2_dummy_joystick_src}")
+  endif()
   if(TARGET SDL2-static AND NOT TARGET SDL2::SDL2)
     add_library(SDL2::SDL2 ALIAS SDL2-static)
   endif()
@@ -407,8 +423,8 @@ if(CANE_PS4_GAME)
   # presentation side without importing desktop libraries.
   target_link_libraries(Sly3-Release PRIVATE
     "${SAFEHOUSE_PS4_DRIVER_ROOT}/lib/radv.o"
-    -lSceFios2 -lSceGnmDriver -lScePad -lSceSysmodule -lSceSystemService
-    -lSceUserService -lSceVideoOut)
+    -lSceFios2 -lSceGnmDriver -lSceNet -lScePad -lSceSysmodule
+    -lSceSystemService -lSceUserService -lSceVideoOut -lz)
 endif()
 # ShadowNet (shadownet/: the save side files, Cross-Saves on the data access pages, speedrunner mode); the top level
 # includes cmake/shadownet.cmake first, a configure of this folder alone here
