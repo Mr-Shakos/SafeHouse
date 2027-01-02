@@ -69,6 +69,7 @@ jobs:
             launcher/assets
             licenses/vulkan-headers
             platform/ps4
+            platform/games.h
             platform/vulkan
             scripts/playstation
             cmake
