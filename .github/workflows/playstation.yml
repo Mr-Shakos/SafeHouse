@@ -70,6 +70,7 @@ jobs:
             platform/switch/sly1/deko
             Libraries/include/stb
             assets/trophies
+            assets/prompts
             launcher/assets
             licenses/*.txt
             licenses/vulkan-headers

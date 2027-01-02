@@ -814,9 +814,9 @@ private:
 
 // ------------------------------------------------------------------------------------------------ helpers for screens
 // "2026-12-01 14:05" in local time
-inline std::string formatTime(int64_t unix) {
-    if (unix <= 0) return {};
-    const std::time_t t = static_cast<std::time_t>(unix);
+inline std::string formatTime(int64_t unixSeconds) {
+    if (unixSeconds <= 0) return {};
+    const std::time_t t = static_cast<std::time_t>(unixSeconds);
     std::tm tm{};
 #if defined(_WIN32)
     localtime_s(&tm, &t);
