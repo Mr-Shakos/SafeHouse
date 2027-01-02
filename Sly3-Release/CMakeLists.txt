@@ -421,10 +421,15 @@ if(CANE_PS4_GAME)
   # OpenOrbis stubs used by the real platform layers. SDL2/orbis carries the
   # AudioOut/Pad/VideoOut subset; these cover the game, filesystem and Vulkan
   # presentation side without importing desktop libraries.
+  set(safehouse_ps4_zlib "${SAFEHOUSE_PS4_DRIVER_ROOT}/lib/libz.a")
+  if(NOT EXISTS "${safehouse_ps4_zlib}")
+    message(FATAL_ERROR "PS4 RADV cache is missing ${safehouse_ps4_zlib}; rebuild the pinned driver stage")
+  endif()
   target_link_libraries(Sly3-Release PRIVATE
     "${SAFEHOUSE_PS4_DRIVER_ROOT}/lib/radv.o"
     -lSceFios2 -lSceGnmDriver -lSceNet -lScePad -lSceSysmodule
-    -lSceSystemService -lSceUserService -lSceVideoOut -lz)
+    -lSceSystemService -lSceUserService -lSceVideoOut
+    "${safehouse_ps4_zlib}")
 endif()
 # ShadowNet (shadownet/: the save side files, Cross-Saves on the data access pages, speedrunner mode); the top level
 # includes cmake/shadownet.cmake first, a configure of this folder alone here
