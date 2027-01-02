@@ -309,6 +309,12 @@ if(NOT TARGET FAudio-shared AND NOT TARGET FAudio-static)
   if(POLICY CMP0135)
     cmake_policy(SET CMP0135 NEW)
   endif()
+  if(CANE_PS4_GAME)
+    # OpenOrbis ships a static SDL2/orbis target.  Keep FAudio static as well;
+    # the shared export would otherwise reference SDL2-static outside its
+    # export set and CMake refuses to generate the PS4 build files.
+    set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+  endif()
   set(BUILD_TESTS OFF CACHE BOOL "" FORCE)
   set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
   # Offline: -DFETCHCONTENT_SOURCE_DIR_FAUDIO=<FAudio-25.02 sources> (the dev machine's copy is found by itself).
