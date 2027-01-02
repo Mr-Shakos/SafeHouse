@@ -61,6 +61,7 @@ if(CANE_PS4_GAME)
   # OpenOrbis supplies the process entrypoint through crt1.o. The shared game
   # main remains the entrypoint; only desktop platform services are swapped.
   target_compile_definitions(Sly3-Release PRIVATE CANE_PS4=1 __ORBIS__=1)
+  target_include_directories(Sly3-Release PRIVATE "${CANE_ROOT}/platform/ps4")
   target_sources(Sly3-Release PRIVATE "${CANE_ROOT}/platform/ps4/glfw_orbis.cpp")
 endif()
 option(SLY3_SDK_EDITOR_MODULE "Build the in-process SlyForge Windows Map Editor module" OFF)
