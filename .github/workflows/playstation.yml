@@ -8,6 +8,7 @@ on:
       - 'CMakeLists.txt'
       - 'Sly3-Release/**'
       - 'platform/ps4/**'
+      - 'platform/safe_paths.h'
       - 'platform/vulkan/**'
       - 'cmake/**'
       - 'scripts/playstation/**'
