@@ -15,6 +15,13 @@
 #include <cstring>
 #include <utility>
 
+// OpenOrbis' GLFW-compatible header omits the optional platform-query
+// constants that desktop GLFW exposes.  Keep the canonical GLFW values local
+// to this ABI shim so shared platform code can still query the null backend.
+#ifndef GLFW_PLATFORM_NULL
+#define GLFW_PLATFORM_NULL 0x00060005
+#endif
+
 struct GLFWmonitor
 {
     GLFWvidmode mode{1920, 1080, 8, 8, 8, 60};
