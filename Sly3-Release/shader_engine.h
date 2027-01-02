@@ -199,6 +199,13 @@ struct Effect {
         captured=false;
         studioMaterial::clear();
         browser={};
+#ifdef CANE_PS4
+        // The console picker only selects profiles baked into this executable.
+        // No loose source compilation, live file watching or guest grant required.
+        auto source = ps4packs::selectedShader();
+        if (!source.empty()) running = Sources{stockVertex, "", std::move(source)};
+        return;
+#endif
         for(const auto& pkg:library::enabled) {
             if(pkg.id!=engine || pkg.kind!="hud" || !pkg.worldRead || pkg.content.empty()) continue;
             try {
@@ -411,6 +418,17 @@ struct Effect {
     // Resolve the selection before that, including for a one-frame capture.
     void prepare() {
         if(g_fMultiviewPass) return;
+#ifdef CANE_PS4
+        if (running && !attempted && CaneVk::Initialized()) {
+            attempted = running;
+            try { activate(*running, true, true); }
+            catch (const std::exception& e) {
+                std::fprintf(stderr, "PS4 shader: %.256s\n", e.what());
+                running.reset();
+            }
+        }
+        return;
+#endif
         if(!browser.available()) {
             live::session.pending=false;
             if(live::session.notice==live::Notice::Pending) live::session.notice=live::Notice::Ready;
@@ -526,7 +544,7 @@ struct Effect {
     void draw(const CAMERA& cam,float t,const SCENE* canalScene=nullptr,uint32_t world=0,
               const lightgrid::Fixture* fixture=nullptr,unsigned cap=0,
               const SCENE* scene=nullptr,int record=-1,bool allowAir=true,bool levelWater=false) {
-        if(!browser.available() || g_fMultiviewPass || cam.sEyeShift3!=0.f || !g_gl.FboScene()) return;
+        if(!program || g_fMultiviewPass || cam.sEyeShift3!=0.f || !g_gl.FboScene()) return;
         bool vk=false;
         if(cane::gl::ActiveBackend()){
 #ifdef CANE_VULKAN
@@ -627,7 +645,7 @@ struct Effect {
                 glActiveTexture(GL_TEXTURE0+i);
                 glBindTexture(GL_TEXTURE_2D,ready?waterTexture.image:texture[0]);
             }
-#if defined(CANE_VULKAN) && (defined(_WIN32) || defined(SLY3_ANDROID_SHADERC))
+#if defined(CANE_VULKAN) && (defined(_WIN32) || defined(SLY3_ANDROID_SHADERC) || defined(CANE_PS4))
             if(vk) {
                 StudioGraph::Block block{};
                 block.pass[103]=params;

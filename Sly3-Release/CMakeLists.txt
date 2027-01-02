@@ -252,6 +252,31 @@ if(SLY3_VULKAN)
     target_include_directories(Sly3-Release PRIVATE "${CANE_ROOT}/platform/vulkan")
     target_compile_definitions(Sly3-Release PRIVATE CANE_VULKAN=1)
     if(CANE_PS4_GAME)
+      set(laguna "${CMAKE_CURRENT_BINARY_DIR}/ps4_laguna.h")
+      set(art "${CMAKE_CURRENT_BINARY_DIR}/installer_art.h")
+      set(assets "${CANE_ROOT}/launcher/assets")
+      set(sprites "${CANE_ROOT}/scripts/playstation/installer-art.sh")
+      add_custom_command(OUTPUT "${art}"
+        COMMAND bash "${sprites}" "${art}" "${assets}"
+        DEPENDS "${sprites}" "${assets}/safehouse-logo.png" "${assets}/games/sly1-logo.png"
+          "${assets}/games/sly2-logo.png" "${assets}/games/sly3-logo.png"
+        VERBATIM)
+      target_sources(Sly3-Release PRIVATE "${art}")
+      set(profiles "${CMAKE_SOURCE_DIR}/downloads/slyforge-sdk/samples/shader-studio/profiles")
+      set(generator "${CMAKE_SOURCE_DIR}/scripts/playstation/laguna.py")
+      add_custom_command(OUTPUT "${laguna}"
+        COMMAND "${Python3_EXECUTABLE}" "${generator}" "${SLY3N_GLSLANG}" "${laguna}"
+        DEPENDS "${generator}" shader_compile.h shader_paths.h shader_canal_glsl.h shader_studio_glsl.h
+          "${profiles}/laguna-dorata/post.frag" "${profiles}/laguna-storm/post.frag"
+        VERBATIM)
+      target_include_directories(Sly3-Release PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+      target_sources(Sly3-Release PRIVATE "${laguna}" ../platform/ps4/laguna.cpp ../launcher/editor/mod_guest.cpp)
+      target_include_directories(Sly3-Release PRIVATE "${CANE_ROOT}/scripts/playstation")
+      target_sources(Sly3-Release PRIVATE ../platform/ps4/installer.cpp ../platform/ps4/extract.cpp ../platform/ps4/guests.cpp)
+      set_property(SOURCE ../launcher/editor/mod_guest.cpp APPEND PROPERTY COMPILE_DEFINITIONS SLY_RUNTIME_BEHAVIOR=1)
+      if(NOT SLY_RUNTIME_BEHAVIOR)
+        message(FATAL_ERROR "PS4 requires the metered guest host")
+      endif()
       # The full game uses the same VideoOut/RADV WSI as the standalone PS4
       # probe.  Keep the kit source in the target so ps4_vk_wsi.h resolves in
       # the sparse build without duplicating a second presentation backend.
@@ -483,7 +508,10 @@ if(SLY_RUNTIME_BEHAVIOR AND NOT SLY3_EDITOR)
   set_property(SOURCE ${sly3_behavior_sources} APPEND PROPERTY INCLUDE_DIRECTORIES "${CANE_ROOT}/editor")
   # Avoid propagating the editor's public include directory to unrelated engine sources.
   add_dependencies(Sly3-Release cane_editor_model)
-  target_link_libraries(Sly3-Release PRIVATE "$<TARGET_FILE:cane_editor_model>" m)
+  target_link_libraries(Sly3-Release PRIVATE "$<TARGET_FILE:cane_editor_model>")
+  if(NOT CANE_PS4_GAME)
+    target_link_libraries(Sly3-Release PRIVATE m)
+  endif()
 elseif(NOT SLY3_EDITOR AND NOT CANE_PS4_GAME AND (NOT DEFINED SLY_LEGACY_GADGETS OR SLY_LEGACY_GADGETS))
   include("${CANE_ROOT}/cmake/sly3-gadget-model.cmake")
   cane_sly3_gadget_model(Sly3-Release "${CANE_ROOT}")

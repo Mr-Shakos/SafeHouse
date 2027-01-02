@@ -1,6 +1,9 @@
 #pragma once
 #include "gl.h"
 #include "shader_paths.h"
+#ifdef CANE_PS4
+#include "../platform/ps4/laguna.h"
+#endif
 #include "shader_studio_glsl.h"
 #include "shader_studio_colour.h"
 #include "shader_studio_screen.h"
@@ -376,6 +379,13 @@ inline void validateProgram(const Sources& files) {
 #endif
 inline GLuint compile(const Sources& files, bool vk, bool operations=false, bool rayQuery=false,
                       const Pipeline* hostPlan=nullptr) {
+#ifdef CANE_PS4
+    require(vk && !operations && !rayQuery && !hostPlan && files.pipeline.empty() &&
+            files.vertex == stockVertex && files.common.empty(), "Unsupported PS4 shader");
+    const GLuint baked = ps4packs::createShader(files.fragment);
+    require(baked, "PS4 shader unavailable");
+    return baked;
+#endif
     auto code=prepare(files,vk,operations,rayQuery,hostPlan);
     if(vk) {
 #if defined(CANE_VULKAN) && (defined(_WIN32) || defined(SLY3_ANDROID_SHADERC))

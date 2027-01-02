@@ -8,7 +8,7 @@
 #include "emitter.h"
 #ifdef SLY_RUNTIME_BEHAVIOR
 #include "runtime/environment_api_draw.h"
-#if defined(_WIN32) || defined(SLY3_ANDROID_SHADERC)
+#if defined(_WIN32) || defined(SLY3_ANDROID_SHADERC) || defined(CANE_PS4)
 #include "shader_studio_weather.h"
 #include "regionids.h"
 #endif
@@ -219,7 +219,7 @@ struct PSYS
     // (Sly 3's particle effects, pe.cpp: a PE stream (orig3 0x200868) is this particle system; drawn once per matrix of
     // amatPe (0x201390's instances: a kind-2 effect's clones), none: untransformed; fPeHidden: not drawn)
     bool fPe = false, fPeHidden = false;
-#if (defined(_WIN32) || defined(SLY3_ANDROID_SHADERC)) && defined(SLY_RUNTIME_BEHAVIOR)
+#if (defined(_WIN32) || defined(SLY3_ANDROID_SHADERC) || defined(CANE_PS4)) && defined(SLY_RUNTIME_BEHAVIOR)
     bool cameraBox = false;
 #endif
     float sPeCull = 0.0f;              // (Sly 3 PE: the effect's radius, the draw's camera test; 0: none)
@@ -2359,7 +2359,7 @@ void ExpandParticles(const PSYS* pp, const glm::mat4& matModel, const glm::mat4&
                      float uAlpha = 1.0f, bool fAlphaOne = false)
 {
     const float t = g_clock.t;
-#if (defined(_WIN32) || defined(SLY3_ANDROID_SHADERC)) && defined(SLY_RUNTIME_BEHAVIOR)
+#if (defined(_WIN32) || defined(SLY3_ANDROID_SHADERC) || defined(CANE_PS4)) && defined(SLY_RUNTIME_BEHAVIOR)
     using WeatherKind = slyforge::packs::weather::Kind;
     auto& weather = slyforge::packs::weather::frame;
     WeatherKind kind = WeatherKind::dry;
@@ -2384,7 +2384,7 @@ void ExpandParticles(const PSYS* pp, const glm::mat4& matModel, const glm::mat4&
             const float age = t - pc.w;
             static const float s_rDbg = std::getenv("SLY2_PARTSCALE") ? float(std::atof(std::getenv("SLY2_PARTSCALE"))) : 1.0f;
             float scale = Curve(pp->clqScale, age) * s_rDbg;
-#if (defined(_WIN32) || defined(SLY3_ANDROID_SHADERC)) && defined(SLY_RUNTIME_BEHAVIOR)
+#if (defined(_WIN32) || defined(SLY3_ANDROID_SHADERC) || defined(CANE_PS4)) && defined(SLY_RUNTIME_BEHAVIOR)
             // Stable per-particle size variation, independent of the order
             // of rendering, the simulation RNG and any sky replay.
             if (kind!=WeatherKind::dry) {
@@ -2419,7 +2419,7 @@ void ExpandParticles(const PSYS* pp, const glm::mat4& matModel, const glm::mat4&
             if (pp->kDraw == 1)
             {
                 glm::vec3 motion = glm::mat3(matModel) * glm::vec3(vd) * (pp->gFlying * g_clock.dt40);
-#if (defined(_WIN32) || defined(SLY3_ANDROID_SHADERC)) && defined(SLY_RUNTIME_BEHAVIOR)
+#if (defined(_WIN32) || defined(SLY3_ANDROID_SHADERC) || defined(CANE_PS4)) && defined(SLY_RUNTIME_BEHAVIOR)
                 if (kind==WeatherKind::rain) motion *= 1.f + .18f*weather.strength;
 #endif
                 const float diameter = scale + scale;
@@ -2475,7 +2475,7 @@ void ExpandParticles(const PSYS* pp, const glm::mat4& matModel, const glm::mat4&
             // the strip's corners (0, 1, 2, 3) with STQ (0, 1) (1, 1) (0, 0) (1, 0) -> two triangles
             static const glm::vec2 s_auv[4] = {{0, 1}, {1, 1}, {0, 0}, {1, 0}};
             static const int s_ai[6] = {0, 1, 2, 2, 1, 3};
-#if (defined(_WIN32) || defined(SLY3_ANDROID_SHADERC)) && defined(SLY_RUNTIME_BEHAVIOR)
+#if (defined(_WIN32) || defined(SLY3_ANDROID_SHADERC) || defined(CANE_PS4)) && defined(SLY_RUNTIME_BEHAVIOR)
             // Reject only quads wholly beyond one clip plane. A close-up
             // spiral can cover the screen even with all four corners outside.
             if (!slyforge::packs::weather::inViewport(clip)) continue;
@@ -2661,7 +2661,7 @@ void WrapPepsysInBox(PEPSYS* ph, const glm::mat4& mat, const glm::vec3& lo, cons
 {
     PSYS* pp = reinterpret_cast<PSYS*>(ph);
     if (!pp) return;
-#if (defined(_WIN32) || defined(SLY3_ANDROID_SHADERC)) && defined(SLY_RUNTIME_BEHAVIOR)
+#if (defined(_WIN32) || defined(SLY3_ANDROID_SHADERC) || defined(CANE_PS4)) && defined(SLY_RUNTIME_BEHAVIOR)
     // Only PE kind 3 with camera-relative wrapping reaches this path.
     pp->cameraBox = true;
 #endif
@@ -3116,7 +3116,7 @@ void StepParticles(SW* psw, int cframe, float dt)
 
 void DrawParticles(const glm::mat4& matWorldToClip, const glm::vec3& posCamera, float aspect, const glm::mat4* pmatView1,
                    const glm::vec3* pposView1, bool fStencilOff)
-#if (defined(_WIN32) || defined(SLY3_ANDROID_SHADERC)) && defined(SLY_RUNTIME_BEHAVIOR)
+#if (defined(_WIN32) || defined(SLY3_ANDROID_SHADERC) || defined(CANE_PS4)) && defined(SLY_RUNTIME_BEHAVIOR)
 {
     DrawParticles(matWorldToClip, posCamera, aspect, pmatView1, pposView1, fStencilOff, nullptr);
 }
@@ -3270,7 +3270,7 @@ void DrawParticles(const glm::mat4& matWorldToClip, const glm::vec3& posCamera, 
 #else
     std::vector<PVTX> av;
 #endif
-#if (defined(_WIN32) || defined(SLY3_ANDROID_SHADERC)) && defined(SLY_RUNTIME_BEHAVIOR)
+#if (defined(_WIN32) || defined(SLY3_ANDROID_SHADERC) || defined(CANE_PS4)) && defined(SLY_RUNTIME_BEHAVIOR)
     bool trackFlying = false;
 #endif
     auto submit = [&](const SHD* shader, bool additive, bool fPrepass, size_t cPrepass) {
@@ -3281,7 +3281,7 @@ void DrawParticles(const glm::mat4& matWorldToClip, const glm::vec3& posCamera, 
         const bool canWriteZ = std::any_of(av.begin(), av.begin() + cMain,
                                          [](const PVTX& v) { return v.rgba.a > 64.0f; });
         const auto [tex, ctex] = TexArrayOf(shader);
-#if (defined(_WIN32) || defined(SLY3_ANDROID_SHADERC)) && defined(SLY_RUNTIME_BEHAVIOR)
+#if (defined(_WIN32) || defined(SLY3_ANDROID_SHADERC) || defined(CANE_PS4)) && defined(SLY_RUNTIME_BEHAVIOR)
         if (replay && !replay->failed && trackFlying && additive && cMain)
         {
             // Hard limits for this optional capture. Discard the whole
@@ -3454,7 +3454,7 @@ void DrawParticles(const glm::mat4& matWorldToClip, const glm::vec3& posCamera, 
             for (size_t im = 0; im < amat.size(); ++im) ExpandParticles(pp.get(), amat[im], matWorldToClip, av, im < aw.size() ? aw[im] : 1.0f, true);
             cPrepass = av.size() - c0;
         }
-#if (defined(_WIN32) || defined(SLY3_ANDROID_SHADERC)) && defined(SLY_RUNTIME_BEHAVIOR)
+#if (defined(_WIN32) || defined(SLY3_ANDROID_SHADERC) || defined(CANE_PS4)) && defined(SLY_RUNTIME_BEHAVIOR)
         trackFlying = pp->fPe && pp->cameraBox && pp->kDraw == 1;
 #endif
         submit(pp->pshd, pp->fAdditive, fPrepass, cPrepass);

@@ -56,7 +56,7 @@ namespace
 {
 uint32_t Le32(const uint8_t* p) { uint32_t v; std::memcpy(&v, p, 4); return v; }
 
-#ifdef __SWITCH__
+#if defined(__SWITCH__) || defined(CANE_PS4)
 // (the Switch installer's progress: false from it cancels the conversion)
 const CaneConvertProgress* s_pprogress = nullptr;
 bool s_fCancelled = false;
@@ -690,6 +690,8 @@ int ConvertCommand(const std::string& out)
     const auto limits = cane::installer::AndroidConversionLimits::read();
     // Explicit threads also prevent the desktop SLY2N_CONVERT_THREADS override raising the ceiling.
     CWorkPool pool(int(limits.threads), limits.budget, true);
+#elif defined(CANE_PS4)
+    CWorkPool pool(2, uint64_t(512) << 20, true);
 #else
     CWorkPool pool;
 #endif
@@ -937,7 +939,7 @@ std::vector<uint8_t> AbConvertDialogVag(const std::vector<uint8_t>& abVag, bool 
     if (pcframe) *pcframe = as.size();
     return fFlac ? AbFlac(int(rate), 1, as.data(), as.size(), &error) : AbWav(int(rate), 1, as.data(), as.size());
 }
-#ifdef __SWITCH__
+#if defined(__SWITCH__) || defined(CANE_PS4)
 // The Switch installer's conversion (platform/switch/installer.cpp): the disc image opened and checked, its files
 // converted into out. The textures' PNG dump (for modders) is left out: minutes of the console's CPU, ~80 MB.
 std::string CaneConvertDisc(const std::string& iso, const std::string& out, const CaneConvertProgress& progress)
@@ -950,9 +952,13 @@ std::string CaneConvertDisc(const std::string& iso, const std::string& out, cons
     if (!g_disc.FOpen(iso, error)) return error;
     InitLanguage();
     g_fConvertTextures = false;
+#ifdef CANE_PS4
+    g_nConvertFlac = -1;
+#else
     // (WAV, never FLAC: encoding the European discs' dialog in five languages would take the console's CPU a long
     // time, and the game then decodes no FLAC while playing; it costs some SD space)
     g_nConvertFlac = 0;
+#endif
     const int rc = ConvertCommand(out);
     if (s_fCancelled) return "cancelled";
     if (rc != 0) return "The conversion stopped with an error.";

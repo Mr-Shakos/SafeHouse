@@ -103,7 +103,7 @@ void SetSwapInterval(int interval);
 // A program compiled at build time: the GLSL files and the prefix gl.cpp inserts after #version; 0 when that variant
 // does not exist here (the caller falls back as after a link failure).
 GLuint CreateProgram(const char* vertexFile, const char* geometryFile, const char* fragmentFile, const char* prefix = "");
-#if defined(_WIN32) || defined(SLY3_ANDROID_SHADERC)
+#if defined(_WIN32) || defined(SLY3_ANDROID_SHADERC) || defined(CANE_PS4)
 // Host-compiled post effects only. Fixed scene, depth and frame layout.
 GLuint CreatePostEffect(const uint32_t* vertex, size_t vsBytes, const uint32_t* fragment, size_t fsBytes);
 // Version 2 extends the same 400-byte prefix with a private std140 block.

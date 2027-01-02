@@ -60,6 +60,10 @@
 #include "transition.h"
 #include "../platform/controller_family.h"
 #include "../platform/platform.h"
+#ifdef CANE_PS4
+#include "ps4_options.h"
+#include "../platform/ps4/installer.h"
+#endif
 #include "../platform/system_settings.h"
 #include "modsave.h"
 #if defined(_WIN32) || defined(SLY3_ANDROID_SHADERC)
@@ -187,6 +191,10 @@ enum NATIVEID : int
     NID_GraphicsPage = NID_Base + 0x3010, NID_RenderScale, NID_Aniso, NID_MipFilter, NID_MipBias, NID_MaxMip,
     NID_Pom, NID_Pbr, NID_PomRange, NID_PomFade,
     NID_Packs, NID_PackChoice, NID_Bounces, NID_ReloadPack, NID_WatchPack,
+#ifdef CANE_PS4
+    NID_ConsoleDebug = NID_Base + 0x3100, NID_ConsoleShaders, NID_ConsoleResources, NID_ConsoleMods, NID_ConsoleDirect,
+    NID_ConsoleRow = NID_Base + 0x10000,
+#endif
     NID_Trophies = NID_Base + 0x0800,        // the Trophies page (trophies.h)
     NID_LanguageFirst = NID_Base + 0x4000,  // custom languages
 };
@@ -197,6 +205,13 @@ constexpr uint32_t PFN_NativeControls = 0xFFFF0004;      // (a controls option: 
 constexpr uint32_t PFN_NativeControlsPage = 0xFFFF0005;
 constexpr uint32_t PFN_NativeKeyboardPage = 0xFFFF0006;
 constexpr uint32_t PFN_GraphicsPage = 0xFFFF0030;
+#ifdef CANE_PS4
+constexpr uint32_t PFN_ConsoleOption = 0xFFFF0031;
+constexpr uint32_t VA_ConsolePacks = 0xFFFF0131;
+ps4options::Wheel s_console;
+bool s_debugSaveError = false;
+bool s_directLaunch = false, s_directSaveError = false;
+#endif
 #if defined(_WIN32) || defined(SLY3_ANDROID_SHADERC)
 constexpr uint32_t PFN_ShaderPage = 0xFFFF0024, PFN_ShaderOption = 0xFFFF0025;
 #endif
@@ -225,6 +240,16 @@ struct MENUENT
 
 // the executable's tables hold the disc's text ids; the menu's entries USA ids
 int ReadMenuTextId(uint32_t va) { return IdTextUsa(NElf(va)); }
+
+#ifdef CANE_PS4
+std::vector<MENUENT> ConsoleRows()
+{
+    std::vector<MENUENT> result;
+    for (size_t i = 0; i < s_console.rows().size(); ++i)
+        result.push_back({NID_ConsoleRow + int(i), PFN_ConsoleOption});
+    return result;
+}
+#endif
 
 std::vector<MENUENT> AentFromElf(uint32_t va, int c)
 {
@@ -641,6 +666,23 @@ bool StepShaderOption(int id, int direction, bool wrap, bool fromGraphics = fals
 
 std::string StrNative(int id)
 {
+#ifdef CANE_PS4
+    if (id >= NID_ConsoleRow) return s_console.label(size_t(id - NID_ConsoleRow));
+    if (id == NID_ConsoleDebug)
+    {
+        if (s_debugSaveError) return LangText() == LANG_Dutch ? "Opslaan debug.ini mislukt" : "Cannot save debug.ini";
+        return "Debug (R1 + Touchpad) - " + StrPort(g_pcinput.fDebugKeys ? PTX_On : PTX_Off);
+    }
+    if (id == NID_ConsoleShaders) return "Shaders...";
+    if (id == NID_ConsoleResources) return LangText() == LANG_Dutch ? "Textuurpakketten..." : "Resource packs...";
+    if (id == NID_ConsoleMods) return "Mods...";
+    if (id == NID_ConsoleDirect)
+    {
+        if (s_directSaveError) return LangText() == LANG_Dutch ? "Opslaan mislukt" : "Cannot save launch setting";
+        return (LangText() == LANG_Dutch ? "Direct naar Sly 3 - " : "Direct to Sly 3 - ") +
+               StrPort(s_directLaunch ? PTX_On : PTX_Off);
+    }
+#endif
     if (id >= NID_LanguageFirst) return StrLangStoreDisplayName(id - NID_LanguageFirst);
 #if defined(_WIN32) && defined(SLY_RUNTIME_BEHAVIOR)
     if (id == NID_ShaderStudio) return slyforge::studio_page::plain(slyforge::live::title(0));
@@ -1917,6 +1959,14 @@ std::vector<MENUENT> AentOptions()
     e.id = NID_ControlsPage;
     e.pfnSelect = PFN_NativeControlsPage;
     a.push_back(e);
+#ifdef CANE_PS4
+    a.push_back({NID_ConsoleShaders, PFN_ConsoleOption});
+    a.push_back({NID_ConsoleResources, PFN_ConsoleOption});
+    a.push_back({NID_ConsoleMods, PFN_ConsoleOption});
+    a.push_back({NID_ConsoleDebug, PFN_ConsoleOption});
+    s_directLaunch = cane::ps4::directLaunch();
+    a.push_back({NID_ConsoleDirect, PFN_ConsoleOption});
+#endif
     // Audio Devices... (desktop builds, with Settings.ini; not on the Switch)
     if (FAudioDeviceChoiceShown() && g_saveopts.fStore)
     {
@@ -2220,6 +2270,30 @@ void SelectEntry(MENUENT& e)
         if (changed) RequestTransition(s_psw, nullptr, sly3::POINT_DEFAULT, -1, 2, -1);
         break;
     }
+#ifdef CANE_PS4
+    case PFN_ConsoleOption:
+        e.grf |= 2;
+        if (s_console.busy()) break;
+        if (e.id == NID_ConsoleDebug)
+        {
+            const bool enabled = !g_pcinput.fDebugKeys;
+            s_debugSaveError = !cane::saveDebugMode(enabled);
+            if (!s_debugSaveError) g_pcinput.fDebugKeys = enabled;
+        }
+        else if (e.id == NID_ConsoleDirect)
+        {
+            s_directSaveError = !cane::ps4::setDirectLaunch(!s_directLaunch);
+            if (!s_directSaveError) s_directLaunch = !s_directLaunch;
+        }
+        else
+        {
+            s_console.open(e.id == NID_ConsoleShaders ? ps4options::Page::Shaders :
+                           e.id == NID_ConsoleResources ? ps4options::Page::Resources : ps4options::Page::Mods,
+                           LangText() == LANG_Dutch);
+            ReplacePage(ConsoleRows(), VA_ConsolePacks);
+        }
+        break;
+#endif
     case PFN_NativeDisplay: CycleNative(e.id); e.grf |= 2; break;
     case PFN_NativeControls: CycleControls(e); e.grf |= 2; break;
     case PFN_NativeAudio: CycleAudio(e); e.grf |= 2; break;
@@ -2532,6 +2606,9 @@ void UpdateMenu(SW* psw)
         else PopPage();
     };
     auto step = [&](int n) {
+#ifdef CANE_PS4
+        if (n) { s_console.clearNote(); s_debugSaveError = s_directSaveError = false; }
+#endif
         if (n < 0) SetMenuState(6);
         else if (n > 0) SetMenuState(5);
     };
@@ -2582,6 +2659,19 @@ void UpdateMenu(SW* psw)
         return;
     case 7:
     {
+#ifdef CANE_PS4
+        if (s_console.busy())
+        {
+            GrfbtnTakePressed(0xFFFF);
+            ClearJoySteps();
+            if (s_console.poll() && pe->vaTab == VA_ConsolePacks)
+            {
+                pe->aent = ConsoleRows();
+                pe->isel = 0;
+            }
+            return;
+        }
+#endif
 #if defined(_WIN32) && defined(SLY_RUNTIME_BEHAVIOR)
         if (pe->studio.open())
         {
@@ -2614,6 +2704,19 @@ void UpdateMenu(SW* psw)
         const uint32_t grf = GrfbtnTakePressed(0x800 | BtnMenuBack() | BtnMenuConfirm() | BtnMenuErase() |
                                                (FDataAccess() ? 0xC | 0x100 | cloudsave::BtnUpload() : 0));
         if (grf & 0x800) { CloseMenu(); return; }
+#ifdef CANE_PS4
+        if (pe->vaTab == VA_ConsolePacks &&
+            ((grf & BtnMenuConfirm()) || ((grf & BtnMenuBack()) && s_console.reviewing())))
+        {
+            if (s_console.select(size_t(pe->isel), (grf & BtnMenuBack()) != 0))
+            {
+                pe->aent = ConsoleRows();
+                pe->isel = 0;
+                ClearJoySteps();
+            }
+            return;
+        }
+#endif
         if (grf & BtnMenuBack()) { confirm(); return; }
         if (pe->aent.empty() && grf != 0) { confirm(); return; }
         if (s_menu.depth > 0 && (grf & BtnMenuConfirm()) && !pe->aent.empty())

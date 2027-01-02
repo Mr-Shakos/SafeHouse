@@ -82,7 +82,12 @@ inline fs::path shareDirectory() {
  return contents/"share";
 }
 inline fs::path dataDirectory() {return dataOverride.empty()?executableDirectory():dataOverride;}
+#if defined(CANE_PS4)
+// The PS4 application image is read-only. Keep saves and preferences off USB.
+inline fs::path userDirectory() {return userOverride.empty()?fs::path("/data/SafeHouse/Sly3"):userOverride;}
+#else
 inline fs::path userDirectory() {return userOverride.empty()?executableDirectory():userOverride;}
+#endif
 // Files that can be made again at any time (a game's texture cache, platform/texture_cache.h): --cache-dir, else the
 // system's cache folder for this user (Linux: $XDG_CACHE_HOME or ~/.cache; Windows: %LOCALAPPDATA%; macOS:
 // ~/Library/Caches; each with brand::userFolder), a portable copy's data/cache, and on the Switch and Android (no
@@ -164,11 +169,28 @@ inline bool debugModeIn(const fs::path& p) {
  return value=="true" || std::strtol(value.c_str(),nullptr,10)!=0;
  } return false;
 }
+#if defined(CANE_PS4)
+inline bool saveDebugMode(bool enabled) {
+ const auto dest=userDirectory()/"debug.ini", temp=userDirectory()/".debug.ini.tmp";
+ std::ofstream out(temp);
+ out<<"[Debug]\nDebug Mode="<<(enabled?1:0)<<"\n";
+ out.close();
+ if(out && atomicReplace(temp,dest)) return true;
+ std::error_code ec;fs::remove(temp,ec);return false;
+}
+inline bool debugMode() {
+ const auto p=userDirectory()/"debug.ini";
+ std::error_code ec;
+ if(!fs::exists(p,ec) && !ec) {saveDebugMode(false);return false;}
+ return !ec && debugModeIn(p);
+}
+#else
 inline bool debugMode() {
  auto p=userDirectory()/"Debug Mode.ini";
  if(!fs::exists(p)) {std::ofstream(p)<<"[Debug]\nDebug Mode=0\n";return false;}
  return debugModeIn(p);
 }
+#endif
 inline int compareInsensitive(const char* a,const char* b) {
  while(*a && *b) {int d=std::tolower(static_cast<unsigned char>(*a++))-std::tolower(static_cast<unsigned char>(*b++));if(d)return d;}
  return static_cast<unsigned char>(*a)-static_cast<unsigned char>(*b);

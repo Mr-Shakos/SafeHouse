@@ -102,7 +102,9 @@ if(CANE_PS4_GAME)
   # absent; it never falls back to desktop libraries or silent stubs.
   set(SLY3_GUEST_PLATFORM ps4 CACHE STRING "Sly 3 guest platform" FORCE)
   set(SLY3_VULKAN ON CACHE BOOL "Sly 3 Vulkan renderer" FORCE)
-  set(SLY_RUNTIME OFF CACHE BOOL "Disable desktop WASM host on PS4" FORCE)
+  set(SLY_RUNTIME ON CACHE BOOL "Native Sly 3 services" FORCE)
+  set(SLY_RUNTIME_WASM ON CACHE BOOL "Metered WAMR interpreter" FORCE)
+  set(SLY_RUNTIME_BEHAVIOR ON CACHE BOOL "Approved guest packages" FORCE)
   add_subdirectory("${CMAKE_SOURCE_DIR}/Sly3-Release" "${CMAKE_BINARY_DIR}/sly3-ps4")
   if(NOT TARGET Sly3-Release)
     message(FATAL_ERROR "CANE_PS4_GAME did not create the Sly3-Release target")
@@ -112,7 +114,9 @@ if(CANE_PS4_GAME)
     "Build the full Sly 3 OpenOrbis executable (package staging is separate)")
   option(SAFEHOUSE_PS4_BUILD_SLY3_PKG "Package the full Sly 3 OpenOrbis executable" ON)
   if(SAFEHOUSE_PS4_BUILD_SLY3_PKG)
-    find_program(SAFEHOUSE_PS4_BASH bash REQUIRED)
+    find_program(SAFEHOUSE_PS4_CONVERT NAMES magick convert REQUIRED)
+    set(_ps4_art "${CMAKE_SOURCE_DIR}/launcher/assets/steam/sly3")
+    set(_ps4_profiles "${CMAKE_SOURCE_DIR}/downloads/slyforge-sdk/samples/shader-studio/profiles")
     set(SAFEHOUSE_PS4_GAME_DATA "" CACHE PATH
         "Private Sly 3 data directory to include in the PS4 package (never committed)")
     # Keep the full-game package beside the diagnostic output.  The workflow
@@ -127,10 +131,14 @@ if(CANE_PS4_GAME)
               "CREATE_FSELF=${SAFEHOUSE_PS4_CREATE_FSELF}"
               "CREATE_GP4=${SAFEHOUSE_PS4_CREATE_GP4}"
               "PKGTOOL_CORE=${SAFEHOUSE_PS4_PKGTOOL}"
+              "PS4_CONVERT=${SAFEHOUSE_PS4_CONVERT}"
               "SAFEHOUSE_PS4_GAME_ELF=$<TARGET_FILE:Sly3-Release>"
               "SAFEHOUSE_PS4_GAME_DATA=${SAFEHOUSE_PS4_GAME_DATA}"
               "${SAFEHOUSE_PS4_BASH}" "${CMAKE_SOURCE_DIR}/scripts/playstation/package-sly3-openorbis.sh"
       DEPENDS Sly3-Release "${CMAKE_SOURCE_DIR}/scripts/playstation/package-sly3-openorbis.sh"
+              "${_ps4_art}/icon.png" "${_ps4_art}/hero.jpg"
+              "${_ps4_profiles}/laguna-dorata/post.frag"
+              "${_ps4_profiles}/laguna-storm/post.frag"
       VERBATIM)
     add_custom_target(SafeHouse-PS4-Sly3-PKG ALL
       DEPENDS "${SAFEHOUSE_PS4_SLY3_PKG_ROOT}/SafeHouse-Sly3-PS4.pkg")

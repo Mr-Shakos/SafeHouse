@@ -34,6 +34,10 @@
 #include "shd.h"
 #ifdef SLY_RUNTIME_BEHAVIOR
 #include "../platform/shader_packs.h"
+#ifdef CANE_PS4
+#include "../platform/ps4/laguna.h"
+#include "../platform/ps4/installer.h"
+#endif
 #include "../platform/sly3_material_support.h"
 namespace slyforge::packs { void configureMaterials(const std::filesystem::path&); }
 #endif
@@ -1359,6 +1363,24 @@ int main(int argc, char** argv)
         return list.available ? 0 : 1;
     }
     std::string error;
+#ifdef CANE_PS4
+    if (!command && disc.empty()) {
+        std::error_code ec;
+        const auto game = cane::userDirectory() / "game";
+        const bool installed = std::filesystem::is_regular_file(game / "extraction_manifest.json", ec);
+        disc = cane::utf8(game);
+        rendererArg = RENDERER::Vulkan;
+        fRendererArg = true;
+        if (!installed || !cane::ps4::directLaunch()) {
+            g_disc.SetModPackages(false, {});
+            g_disc.DisableWorldParts();
+            if (!cane::ps4::chooseDisc(disc, installed)) return 0;
+            // Conversion uses the global disc for the source ISO. Reopen from
+            // a clean state, with normal discovery and world parts restored.
+            g_disc = CDisc{};
+        }
+    }
+#endif
     // the mods folder: --mods DIR, SLY2_MODS, else <user dir>/Mods; empty: none
     if (!fModsGiven)
     {
@@ -1380,6 +1402,9 @@ int main(int argc, char** argv)
     }
 #endif
     g_disc.SetModPackages(!fNoModPackages, adirModPackage);
+#ifdef CANE_PS4
+    if (!fNoModPackages && texturePack.empty()) texturePack = ps4packs::selectedResources();
+#endif
 #ifdef SLY_RUNTIME_BEHAVIOR
     if (!texturePack.empty()) slyforge::packs::configureMaterials(cane::path(texturePack));
 #endif

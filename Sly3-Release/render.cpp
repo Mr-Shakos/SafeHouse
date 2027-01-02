@@ -15,7 +15,7 @@
 #include "runtime/pack_materials.h"
 #include "optics3.h"
 #include "shader_studio_material.h"
-#if (defined(_WIN32) || defined(SLY3_ANDROID_SHADERC)) && defined(SLY_RUNTIME_BEHAVIOR)
+#if (defined(_WIN32) || defined(SLY3_ANDROID_SHADERC) || defined(CANE_PS4)) && defined(SLY_RUNTIME_BEHAVIOR)
 #include "shader_studio_projection.h"
 #include "shader_water_mask.h"
 #include "shader_studio_weather.h"
@@ -1315,7 +1315,7 @@ struct CMD
     uint8_t fAlphaKept = 0;     // (CMDK_ShadowBegin) nothing in the phase writes the frame's alpha (ShadowFetchMode)
     uint8_t fClipFixed = 0;     // (SLY2N_SORTJOIN) fNoClip is its run's in the order as recorded: runs join only draws of one choice
     uint32_t irect = UINT32_MAX;   // (the sorted kinds' pass draws) its screen rectangles (SortJoinSegment); none: the frame
-#if (defined(_WIN32) || defined(SLY3_ANDROID_SHADERC)) && defined(SLY_RUNTIME_BEHAVIOR)
+#if (defined(_WIN32) || defined(SLY3_ANDROID_SHADERC) || defined(CANE_PS4)) && defined(SLY_RUNTIME_BEHAVIOR)
     // Remember the source pass even if the cached state has had its alpha
     // test folded away. This fits the existing padding on 64-bit hosts.
     bool foldedSkyOver = false;
@@ -5220,11 +5220,11 @@ void RenderPass(const SCENE& scene, const PASSVIEW& pv, const RENDEROPTS& native
     if (fFadeSkyOpen)
     {
         g_fFadeSkyPass = true;
-#if (defined(_WIN32) || defined(SLY3_ANDROID_SHADERC)) && defined(SLY_RUNTIME_BEHAVIOR)
+#if (defined(_WIN32) || defined(SLY3_ANDROID_SHADERC) || defined(CANE_PS4)) && defined(SLY_RUNTIME_BEHAVIOR)
         slyforge::packs::weather::frame.inSky = !pv.pstereo;
 #endif
         s_cFadeSky = CFadesSky3(s_argbaFadeSky, 8);
-#if (defined(_WIN32) || defined(SLY3_ANDROID_SHADERC)) && defined(SLY_RUNTIME_BEHAVIOR)
+#if (defined(_WIN32) || defined(SLY3_ANDROID_SHADERC) || defined(CANE_PS4)) && defined(SLY_RUNTIME_BEHAVIOR)
         slyforge::packs::weather::frame.inSky = false;
 #endif
         fFadeSkyOpen = s_cFadeSky > 0;
@@ -5235,7 +5235,7 @@ void RenderPass(const SCENE& scene, const PASSVIEW& pv, const RENDEROPTS& native
 #ifdef SLY_RUNTIME_BEHAVIOR
     bool materialSkyReady=false;
 #endif
-#if (defined(_WIN32) || defined(SLY3_ANDROID_SHADERC)) && defined(SLY_RUNTIME_BEHAVIOR)
+#if (defined(_WIN32) || defined(SLY3_ANDROID_SHADERC) || defined(CANE_PS4)) && defined(SLY_RUNTIME_BEHAVIOR)
     // Separate the actual SKY prefix from any later kind-1 screen layers.
     // Reuse an existing command barrier without drawing a fade or modifying
     // scene colour, depth, stencil or alpha. A foreign prefix fails closed.
@@ -5444,7 +5444,7 @@ void RenderPass(const SCENE& scene, const PASSVIEW& pv, const RENDEROPTS& native
         if (s_grfSkipKinds && rec.kind >= 0 && rec.kind < 64 && ((s_grfSkipKinds >> rec.kind) & 1)) continue;
         const GLOB& glob = *rec.pglob;
         const GLOB& geom = *rec.pglobGeom;
-#if (defined(_WIN32) || defined(SLY3_ANDROID_SHADERC)) && defined(SLY_RUNTIME_BEHAVIOR)
+#if (defined(_WIN32) || defined(SLY3_ANDROID_SHADERC) || defined(CANE_PS4)) && defined(SLY_RUNTIME_BEHAVIOR)
         if(skyOpen && !s_acmd.empty() && (rec.kind>1 || !skyView.ownsSky(rec.psgs))) endSkySnapshot();
 #endif
         if (fFadeSkyOpen && rec.kind > 1) addFadeSky();
@@ -5732,7 +5732,7 @@ void RenderPass(const SCENE& scene, const PASSVIEW& pv, const RENDEROPTS& native
                         }
                     }
                 }
-#if defined(_WIN32) || defined(SLY3_ANDROID_SHADERC)
+#if defined(_WIN32) || defined(SLY3_ANDROID_SHADERC) || defined(CANE_PS4)
                 auto& waterMask = slyforge::packs::water::frame;
                 const auto* captureWater = waterMask.active && pv.irtgt < 0 && !pv.fForeground && !pv.pstereo &&
                     rec.kind > 1 && !rec.pamatBone && rec.pmat && rec.alpha > 0.f ? waterMask.find(sub.pshd) : nullptr;
@@ -5774,7 +5774,7 @@ void RenderPass(const SCENE& scene, const PASSVIEW& pv, const RENDEROPTS& native
                         istate = IstateOf(state);
                     }
 #endif
-#if (defined(_WIN32) || defined(SLY3_ANDROID_SHADERC)) && defined(SLY_RUNTIME_BEHAVIOR)
+#if (defined(_WIN32) || defined(SLY3_ANDROID_SHADERC) || defined(CANE_PS4)) && defined(SLY_RUNTIME_BEHAVIOR)
                     base.foldedSkyOver = false;
 #endif
                     if (s_astate[istate].ate)
@@ -5788,7 +5788,7 @@ void RenderPass(const SCENE& scene, const PASSVIEW& pv, const RENDEROPTS& native
                         else if ((fSingleSample || vMin == vMax) && vMax <= ap.vFail)
                         {
                             if (ap.istateAltFail == UINT32_MAX) { ++g_renderstats.cfailAll; continue; }   // (the passing sub-draw: keeps nothing)
-#if (defined(_WIN32) || defined(SLY3_ANDROID_SHADERC)) && defined(SLY_RUNTIME_BEHAVIOR)
+#if (defined(_WIN32) || defined(SLY3_ANDROID_SHADERC) || defined(CANE_PS4)) && defined(SLY_RUNTIME_BEHAVIOR)
                             const DSTATE& src = s_astate[istate];
                             base.foldedSkyOver = src.atst==5 && src.aref==126 && src.afailMode==2;
 #endif
@@ -5797,7 +5797,7 @@ void RenderPass(const SCENE& scene, const PASSVIEW& pv, const RENDEROPTS& native
                     }
                     base.istate = fFbaPass && (rec.kind == 4 || rec.kind == 6) ? IstateFba(istate) : istate;
                     base.order = pc.order;
-#if (defined(_WIN32) || defined(SLY3_ANDROID_SHADERC)) && defined(SLY_RUNTIME_BEHAVIOR)
+#if (defined(_WIN32) || defined(SLY3_ANDROID_SHADERC) || defined(CANE_PS4)) && defined(SLY_RUNTIME_BEHAVIOR)
                     // EmitPass splits an alpha test into passing and failing
                     // draws. FB_ONLY and RGB_ONLY still colour the background
                     // without writing depth. Aggregate surviving subdraws of
@@ -5854,7 +5854,7 @@ void RenderPass(const SCENE& scene, const PASSVIEW& pv, const RENDEROPTS& native
                     }
 #endif
                 }
-#if (defined(_WIN32) || defined(SLY3_ANDROID_SHADERC)) && defined(SLY_RUNTIME_BEHAVIOR)
+#if (defined(_WIN32) || defined(SLY3_ANDROID_SHADERC) || defined(CANE_PS4)) && defined(SLY_RUNTIME_BEHAVIOR)
                 if (captureWater && waterPass!=UINT32_MAX)
                     waterMask.capture(*captureWater, geom, sub, *rec.pmat, pv.matWorldToClip, pv.pos, waterSolid, waterCull,
                         slyforge::packs::water::Warp::drawn(s_arecgpu[irec].warp, geom.avtx.size(), s_awarpst, s_amatWarp));
@@ -5888,7 +5888,7 @@ void RenderPass(const SCENE& scene, const PASSVIEW& pv, const RENDEROPTS& native
             endSegment(false);
         }
     }
-#if (defined(_WIN32) || defined(SLY3_ANDROID_SHADERC)) && defined(SLY_RUNTIME_BEHAVIOR)
+#if (defined(_WIN32) || defined(SLY3_ANDROID_SHADERC) || defined(CANE_PS4)) && defined(SLY_RUNTIME_BEHAVIOR)
     if(skyOpen) endSkySnapshot();
     // Read the same warp matrices and state that glob.vert will see, only
     // after warpOf has staged them. No writes or second warp evaluation.
@@ -6674,7 +6674,7 @@ void RenderPass(const SCENE& scene, const PASSVIEW& pv, const RENDEROPTS& native
         return true;
     };
 #endif
-#if (defined(_WIN32) || defined(SLY3_ANDROID_SHADERC)) && defined(SLY_RUNTIME_BEHAVIOR)
+#if (defined(_WIN32) || defined(SLY3_ANDROID_SHADERC) || defined(CANE_PS4)) && defined(SLY_RUNTIME_BEHAVIOR)
     SkyParticleReplay skyParticles;
     const auto& skyCoverage=slyforge::packs::projection::skyCoverage();
 #endif
@@ -6965,7 +6965,7 @@ void RenderPass(const SCENE& scene, const PASSVIEW& pv, const RENDEROPTS& native
             sc.Invalidate();
             break;
         case CMDK_FadeSky:
-#if (defined(_WIN32) || defined(SLY3_ANDROID_SHADERC)) && defined(SLY_RUNTIME_BEHAVIOR)
+#if (defined(_WIN32) || defined(SLY3_ANDROID_SHADERC) || defined(CANE_PS4)) && defined(SLY_RUNTIME_BEHAVIOR)
             if(cmd.order==1) {
                 // Same formats, size and sample resolve as the final scene pair.
                 // Keep all game draws in their existing framebuffer.
@@ -7014,7 +7014,7 @@ void RenderPass(const SCENE& scene, const PASSVIEW& pv, const RENDEROPTS& native
             break;
         }
         case CMDK_Particles:
-#if (defined(_WIN32) || defined(SLY3_ANDROID_SHADERC)) && defined(SLY_RUNTIME_BEHAVIOR)
+#if (defined(_WIN32) || defined(SLY3_ANDROID_SHADERC) || defined(CANE_PS4)) && defined(SLY_RUNTIME_BEHAVIOR)
             // Both particle paths expand the same visible quads. Mobile vertex
             // pulling and single-blend draws exclude the sky replay only.
             slyforge::packs::weather::frame.inParticles = pv.irtgt<0 && !pv.fForeground && !pv.pstereo &&
@@ -7027,7 +7027,7 @@ void RenderPass(const SCENE& scene, const PASSVIEW& pv, const RENDEROPTS& native
 #endif
             if (opts.fMeshes) DrawParticles(matWorldToClip, cam.pos, aspect, nullptr, nullptr, true);
             else glDisable(GL_STENCIL_TEST);
-#if (defined(_WIN32) || defined(SLY3_ANDROID_SHADERC)) && defined(SLY_RUNTIME_BEHAVIOR)
+#if (defined(_WIN32) || defined(SLY3_ANDROID_SHADERC) || defined(CANE_PS4)) && defined(SLY_RUNTIME_BEHAVIOR)
             slyforge::packs::weather::frame.inParticles = false;
 #endif
             otherProgram();
@@ -7138,7 +7138,7 @@ void RenderPass(const SCENE& scene, const PASSVIEW& pv, const RENDEROPTS& native
         ++g_renderstats.cbatch;
     }
 #endif
-#if (defined(_WIN32) || defined(SLY3_ANDROID_SHADERC)) && defined(SLY_RUNTIME_BEHAVIOR)
+#if (defined(_WIN32) || defined(SLY3_ANDROID_SHADERC) || defined(CANE_PS4)) && defined(SLY_RUNTIME_BEHAVIOR)
     // The optional late SKY replay has its own target, switched by group.
     // The native scene, its depth and its alpha channel stay untouched.
     if(skyView.sky.layers && skyView.sky.copied && pv.irtgt<0 && !pv.fForeground &&
@@ -7514,7 +7514,7 @@ void RenderScene(const SCENE& scene, const CAMERA& cam, const RENDEROPTS& opts)
 #if SLY3_EDITOR
     if (map) pv.matWorldToClip = cam.MatWorldToClip(g_display.rAspectPicture);
 #endif
-#if (defined(_WIN32) || defined(SLY3_ANDROID_SHADERC)) && defined(SLY_RUNTIME_BEHAVIOR)
+#if (defined(_WIN32) || defined(SLY3_ANDROID_SHADERC) || defined(CANE_PS4)) && defined(SLY_RUNTIME_BEHAVIOR)
     slyforge::packs::projection::apply(pv.matWorldToClip);
 #endif
     pv.rMRDAdjust = cam.rMRDAdjust;

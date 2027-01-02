@@ -4,7 +4,7 @@
 
 #ifdef SLY_RUNTIME_BEHAVIOR
 #include "runtime/voyage.h"
-#if defined(_WIN32) || defined(SLY3_ANDROID_SHADERC)
+#if defined(_WIN32) || defined(SLY3_ANDROID_SHADERC) || defined(CANE_PS4)
 #include "shader_studio_weather.h"
 #endif
 #endif
@@ -688,7 +688,7 @@ int CFadesOf(const SW* psw, FADEPH ph, int iview, bool fSkyToo, glm::vec4* argba
         if (phFade != ph && !(fSkyToo && phFade == FADEPH_Sky)) continue;
         if (c < cmax) {
             argba[c++] = RgbaFade(plo, dt);
-#if (defined(_WIN32) || defined(SLY3_ANDROID_SHADERC)) && defined(SLY_RUNTIME_BEHAVIOR)
+#if (defined(_WIN32) || defined(SLY3_ANDROID_SHADERC) || defined(CANE_PS4)) && defined(SLY_RUNTIME_BEHAVIOR)
             if (phFade == FADEPH_Sky) slyforge::packs::weather::frame.skyFade(plo->oid,argba[c-1].a);
             else argba[c-1].a = slyforge::packs::weather::storm.alpha(plo->oid,argba[c-1].a);
 #endif

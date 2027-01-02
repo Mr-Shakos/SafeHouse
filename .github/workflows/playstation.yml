@@ -8,6 +8,11 @@ on:
       - 'CMakeLists.txt'
       - 'Sly3-Release/**'
       - 'platform/ps4/**'
+      - 'downloads/slyforge-sdk/samples/shader-studio/profiles/laguna-*/post.frag'
+      - 'launcher/assets/steam/sly3/**'
+      - 'launcher/assets/games/sly*-logo.png'
+      - 'launcher/assets/safehouse-logo.png'
+      - 'launcher/editor/mod_guest.*'
       - 'platform/safe_paths.h'
       - 'platform/vulkan/**'
       - 'cmake/**'
@@ -73,6 +78,12 @@ jobs:
             assets/trophies
             assets/prompts
             launcher/assets
+            launcher/editor
+            editor/CMakeLists.txt
+            editor/core
+            tools/SlyForgeSDK/guest/include-host
+            downloads/slyforge-sdk/samples/shader-studio/profiles/laguna-dorata
+            downloads/slyforge-sdk/samples/shader-studio/profiles/laguna-storm
             licenses/*.txt
             licenses/vulkan-headers
             platform
@@ -86,6 +97,9 @@ jobs:
         run: |
           c++ -std=c++20 -Wall -Wextra -Iplatform scripts/playstation/usb_test.cpp -o "$RUNNER_TEMP/usb-test"
           "$RUNNER_TEMP/usb-test"
+          cc -I Libraries/miniz -c Libraries/miniz/miniz.c -o "$RUNNER_TEMP/packs-miniz.o"
+          c++ -std=c++20 -Wall -Wextra -Iplatform -ILibraries/miniz -ILibraries/include scripts/playstation/packs_test.cpp "$RUNNER_TEMP/packs-miniz.o" -o "$RUNNER_TEMP/packs-test"
+          "$RUNNER_TEMP/packs-test"
       - name: Fetch PS4 Kit VideoOut sources
         if: matrix.console == 'ps4'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -102,7 +116,7 @@ jobs:
         env:
           DRIVER: ${{ github.event_name == 'push' || inputs.videoout }}
         run: |
-          tools=(glslang-tools xxd)
+          tools=(glslang-tools xxd imagemagick)
           if [[ $DRIVER == true ]]; then
             tools+=(llvm-18 lld-18 python3-venv flex bison ninja-build)
           fi
@@ -218,7 +232,7 @@ jobs:
         if: matrix.console == 'ps4' && (github.event_name == 'push' || inputs.videoout) && (github.event_name == 'push' || inputs.package_input)
         run: |
           if [[ "${{ github.event_name == 'push' || inputs.full_game }}" == true ]]; then
-            cmake --build build/ps4-cmake --target SafeHouse-PS4-Sly3-PKG
+            cmake --build build/ps4-cmake --target SafeHouse-PS4-Sly3-PKG -- -k 12
           else
             cmake --build build/ps4-cmake --target SafeHouse-PS4-PackageInput
           fi
@@ -227,6 +241,8 @@ jobs:
         run: |
           if [[ "${{ github.event_name == 'push' || inputs.full_game }}" == true ]]; then
             test -s build/ps4-sly3-package/SafeHouse-Sly3-PS4.pkg
+            (cd build/ps4-sly3-package && sha256sum -c SHA256SUMS.txt)
+            install -Dm644 build/ps4-cmake/_deps/sly3_wamr-src/LICENSE build/ps4-sly3-package/notices/WAMR.txt
           else
             test -s build/ps4-package-input/SafeHouse-PS4-USB-Test.elf
           fi

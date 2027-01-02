@@ -125,7 +125,7 @@ extern uint32_t g_uRandState;  // xfmath.cpp
 #include "mod_atmosphere_native_water.h"
 #include "runtime/guest_atmosphere.h"
 #include <optional>
-#if defined(_WIN32) || defined(SLY3_ANDROID_SHADERC)
+#if defined(_WIN32) || defined(SLY3_ANDROID_SHADERC) || defined(CANE_PS4)
 #include "shader_engine.h"
 #ifdef _WIN32
 #include "shader_live_menu.h"
@@ -1224,7 +1224,7 @@ int RunGame(const GAMEOPTS& go)
     AllowTextureModStreaming(fWindow && !embeddedTest);
     bool needsAtmosphere = false;
 #ifdef SLY_RUNTIME_BEHAVIOR
-#if defined(_WIN32) || defined(SLY3_ANDROID_SHADERC)
+#if defined(_WIN32) || defined(SLY3_ANDROID_SHADERC) || defined(CANE_PS4)
     slyforge::packs::Effect shaderPacks;
     shaderPacks.start();
     const int canalRecord = g_disc.IworldFromName("v_canal");
@@ -3083,7 +3083,7 @@ int RunGame(const GAMEOPTS& go)
             }
             STEREOVIEW sv;
             const bool fEyes = fVr && FAnimatedOverlayDrawNormal() && !FAnimatedOverlayNeedsFrame() && vr::FEyeViews(cam, &sv);
-#if (defined(_WIN32) || defined(SLY3_ANDROID_SHADERC)) && defined(SLY_RUNTIME_BEHAVIOR)
+#if (defined(_WIN32) || defined(SLY3_ANDROID_SHADERC) || defined(CANE_PS4)) && defined(SLY_RUNTIME_BEHAVIOR)
             // Split views, menu frames and skipped passes keep the native fades.
             slyforge::packs::weather::storm = {};
 #endif
@@ -3260,7 +3260,7 @@ int RunGame(const GAMEOPTS& go)
                             psw ? psw->serial : 0, scene, apalo, cam, profiles.specified[record] || guestProfile);
                     }
 #endif
-#if (defined(_WIN32) || defined(SLY3_ANDROID_SHADERC)) && defined(SLY_RUNTIME_BEHAVIOR)
+#if (defined(_WIN32) || defined(SLY3_ANDROID_SHADERC) || defined(CANE_PS4)) && defined(SLY_RUNTIME_BEHAVIOR)
                     shaderPacks.prepare();
                     // Track submitted water independently of sky/atmosphere overrides.
                     // Vehicle and synthetic previews have no disc-world surfaces.
@@ -3286,7 +3286,7 @@ int RunGame(const GAMEOPTS& go)
                         const slyforge::native_water::Pass::Mask mask{guestWater, scene};
 #endif
                         RenderScene(scene, cam, opts);
-#if (defined(_WIN32) || defined(SLY3_ANDROID_SHADERC)) && defined(SLY_RUNTIME_BEHAVIOR)
+#if (defined(_WIN32) || defined(SLY3_ANDROID_SHADERC) || defined(CANE_PS4)) && defined(SLY_RUNTIME_BEHAVIOR)
                         slyforge::packs::water::frame.active = false;
 #endif
                     }
@@ -3304,7 +3304,7 @@ int RunGame(const GAMEOPTS& go)
                                         int(effect->sky), int(effect->water), int(effect->moon), int(effect->fog), effect->post.exposure);
                     }
                     lastAtmosphere = record;
-#if defined(_WIN32) || defined(SLY3_ANDROID_SHADERC)
+#if defined(_WIN32) || defined(SLY3_ANDROID_SHADERC) || defined(CANE_PS4)
                     if (!g_transition.fPending) {
                         // Explicit Studio settings, including a disabled effect, override
                         // the optional Canal preset. Never reuse that preset on another map.
@@ -3505,7 +3505,7 @@ int RunGame(const GAMEOPTS& go)
     vr::Shutdown();
 #ifdef SLY_RUNTIME_BEHAVIOR
     if (fDraws && needsAtmosphere) slyforge::ReleaseAtmosphere();
-#if defined(_WIN32) || defined(SLY3_ANDROID_SHADERC)
+#if defined(_WIN32) || defined(SLY3_ANDROID_SHADERC) || defined(CANE_PS4)
     if (fDraws) shaderPacks.release();
 #endif
 #endif

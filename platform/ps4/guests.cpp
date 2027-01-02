@@ -1,0 +1,113 @@
+#include "guests.h"
+#include "../../launcher/editor/mod_guest.h"
+#include <algorithm>
+#include <filesystem>
+#include <fstream>
+#include <nlohmann/json.hpp>
+
+namespace ps4guests {
+namespace fs = std::filesystem;
+namespace guest = cane::ui::modguest;
+namespace {
+const fs::path home = "/data/SafeHouse/Sly3";
+const fs::path mods = home / "Mods";
+using Review = std::shared_ptr<guest::Review>;
+struct Source { fs::path path; Review review; };
+std::vector<Entry> rows;
+std::vector<Source> sources;
+Review pending;
+
+std::string region() {
+    // The converter's sorted manifest may have a very large "files" array.
+    // Parse incrementally, ignoring any nested region metadata.
+    std::ifstream in(home / "game/extraction_manifest.json", std::ios::binary);
+    if (!in) return {};
+    bool key = false;
+    struct Found { std::string value; };
+    using Json = nlohmann::json;
+    try {
+        auto result = Json::parse(in, [&](int depth, Json::parse_event_t event, Json& value) {
+            if (depth == 1 && event == Json::parse_event_t::key) key = value == "region";
+            if (depth == 1 && key && event == Json::parse_event_t::value && value.is_string())
+                throw Found{value.get<std::string>()};
+            return depth < 1;
+        }, false);
+        (void)result;
+    } catch (const Found& match) { return match.value; }
+    return {};
+}
+
+void add(const Review& r, bool active) {
+    auto details = r->permissions;
+    details.insert(details.begin(), r->id + " " + r->version);
+    if (!r->levels.empty()) details.push_back("Replaces level files");
+    rows.push_back({r->name, false, active, r->runsHere && !r->standalone, std::move(details)});
+    sources.push_back({{}, r});
+}
+
+void scan(const fs::path& dir) {
+    std::error_code ec;
+    if (!fs::is_directory(fs::symlink_status(dir, ec))) return;
+    size_t visited = 0;
+    for (fs::directory_iterator it(dir, ec), end; !ec && it != end && ++visited <= 2048 && rows.size() < 256; it.increment(ec)) {
+        const auto& file = it->path();
+        if (!fs::is_regular_file(it->symlink_status(ec))) continue;
+        std::string ext = file.extension().string();
+        for (auto& ch : ext) if (ch >= 'A' && ch <= 'Z') ch += 'a' - 'A';
+        if (ext != ".sly3mod") continue;
+        rows.push_back({file.stem().string(), true, false, true, {}});
+        sources.push_back({file, {}});
+    }
+}
+}
+
+void refresh() {
+    rows.clear();
+    sources.clear();
+    const auto edition = region();
+    if (pending) add(pending, false);
+    std::error_code ec;
+    if (fs::is_directory(fs::symlink_status(mods, ec))) {
+        for (const auto& [id, state] : guest::list(mods, edition)) {
+            if (pending && pending->id == id) continue;
+            try { add(guest::reviewInstalled(mods, id, edition), state.approved); }
+            catch (const std::exception&) { /* invalid packages never receive a grant */ }
+        }
+    }
+    for (unsigned port=0; port<8; ++port) {
+        const fs::path drive = "/mnt/usb" + std::to_string(port);
+        if (!fs::is_directory(fs::symlink_status(drive, ec))) continue;
+        scan(drive / "Mods");
+        scan(drive);
+    }
+}
+const std::vector<Entry>& entries() { return rows; }
+
+std::string install(size_t index) {
+    if (index >= sources.size() || !rows[index].usb) return "Rescan USB";
+    try {
+        auto r = guest::reviewArchive(sources[index].path, mods, region());
+        if (!r->runsHere || r->standalone) return "Unsupported game or region";
+        if (r->replaces) return "Already installed";
+        // Keep this exact staged review, without a grant, until confirmed.
+        pending = std::move(r);
+        return {};
+    } catch (const std::exception& e) { return e.what(); }
+}
+
+std::string setEnabled(size_t index, bool enabled) {
+    if (index >= sources.size() || !sources[index].review) return "Review mod again";
+    const auto& r = sources[index].review;
+    try {
+        if (enabled) {
+            if (!rows[index].supported || rows[index].active) return "Review mod again";
+            guest::approve(mods, *r);
+            if (pending == r) pending.reset();
+        } else {
+            if (!rows[index].active) return "Review mod again";
+            guest::disable(mods, r->id);
+        }
+        return {};
+    } catch (const std::exception& e) { return e.what(); }
+}
+}

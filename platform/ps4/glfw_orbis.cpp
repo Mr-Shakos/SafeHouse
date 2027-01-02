@@ -60,6 +60,7 @@ OrbisPadData g_lastPad{};
 int g_errorCode = GLFW_NO_ERROR;
 const char* g_errorDescription = nullptr;
 bool g_initialized = false;
+bool g_ownsUserService = false;
 int g_user = -1;
 int g_pad = -1;
 auto g_epoch = std::chrono::steady_clock::now();
@@ -94,6 +95,7 @@ GLFWAPI int glfwInit(void)
 {
     if (g_initialized) return GLFW_TRUE;
     g_initialized = true;
+    g_ownsUserService = sceUserServiceInitialize(nullptr) == 0;
     scePadInit();
     return GLFW_TRUE;
 }
@@ -101,7 +103,8 @@ GLFWAPI int glfwInit(void)
 GLFWAPI void glfwTerminate(void)
 {
     if (g_pad >= 0) { scePadClose(g_pad); g_pad = -1; }
-    if (g_user >= 0) { sceUserServiceTerminate(); g_user = -1; }
+    if (g_ownsUserService) { sceUserServiceTerminate(); g_ownsUserService = false; }
+    g_user = -1;
     g_window = nullptr;
     g_initialized = false;
 }
@@ -216,7 +219,10 @@ GLFWAPI int glfwGetGamepadState(int jid, GLFWgamepadstate* state)
     state->buttons[GLFW_GAMEPAD_BUTTON_Y] = (data.buttons & ORBIS_PAD_BUTTON_TRIANGLE) != 0;
     state->buttons[GLFW_GAMEPAD_BUTTON_LEFT_BUMPER] = (data.buttons & ORBIS_PAD_BUTTON_L1) != 0;
     state->buttons[GLFW_GAMEPAD_BUTTON_RIGHT_BUMPER] = (data.buttons & ORBIS_PAD_BUTTON_R1) != 0;
-    state->buttons[GLFW_GAMEPAD_BUTTON_BACK] = 0;
+    // Click the pad to send Select, including R1 + Select for the debug menu.
+    state->buttons[GLFW_GAMEPAD_BUTTON_BACK] = (data.buttons & ORBIS_PAD_BUTTON_TOUCH_PAD) != 0;
+    state->buttons[GLFW_GAMEPAD_BUTTON_LEFT_THUMB] = (data.buttons & ORBIS_PAD_BUTTON_L3) != 0;
+    state->buttons[GLFW_GAMEPAD_BUTTON_RIGHT_THUMB] = (data.buttons & ORBIS_PAD_BUTTON_R3) != 0;
     state->buttons[GLFW_GAMEPAD_BUTTON_START] = (data.buttons & ORBIS_PAD_BUTTON_OPTIONS) != 0;
     state->buttons[GLFW_GAMEPAD_BUTTON_DPAD_UP] = (data.buttons & ORBIS_PAD_BUTTON_UP) != 0;
     state->buttons[GLFW_GAMEPAD_BUTTON_DPAD_RIGHT] = (data.buttons & ORBIS_PAD_BUTTON_RIGHT) != 0;

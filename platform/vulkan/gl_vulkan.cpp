@@ -78,7 +78,7 @@ constexpr uint32_t kPushBytes = 256;
 constexpr uint32_t kUniformBlockBytes = 2048;
 // Windows and shaderc-enabled Android build post effects at runtime. Their layout is not in the
 // precompiled shader table scanned at startup (see CreatePostEffect).
-#if defined(_WIN32) || defined(SLY3_ANDROID_SHADERC)
+#if defined(_WIN32) || defined(SLY3_ANDROID_SHADERC) || defined(CANE_PS4)
 constexpr uint32_t kPostFrameBytes = 128 + 17 * 16;
 // Append to the v1 Frame block. Passes can omit the metadata on upload. The
 // descriptor pairs are host-owned and never part of the caller's payload.
@@ -171,7 +171,7 @@ struct Features
     bool multiviewGeometry = false; // (multiviewGeometryShader: the near-clip geometry stage in such a pass)
     float lineWidthMax = 1.0f, anisotropyMax = 1.0f;
     VkFormat depthStencil = VK_FORMAT_D32_SFLOAT_S8_UINT, depth24 = VK_FORMAT_D24_UNORM_S8_UINT;
-#if defined(_WIN32) || defined(SLY3_ANDROID_SHADERC)
+#if defined(_WIN32) || defined(SLY3_ANDROID_SHADERC) || defined(CANE_PS4)
     VkImageFormatProperties postFloat{};
 #endif
     uint32_t compat = 0;         // (cane::vk::compat: what vk_compat.h replaces; 0 on a device with everything)
@@ -524,7 +524,7 @@ struct Program
     std::array<uint16_t, 8> specOffset{};   // (per-state specialization) the SPEC uniforms' block offsets (info->specMask)
     uint32_t hash = 0;             // (prewarm manifest: the build-time key, the block's source and the SPIR-V)
 };
-#if defined(_WIN32) || defined(SLY3_ANDROID_SHADERC)
+#if defined(_WIN32) || defined(SLY3_ANDROID_SHADERC) || defined(CANE_PS4)
 const Shaders::Program& PostLayout(bool extended);
 bool IsPostV2(const Program& p)
 {
@@ -714,7 +714,7 @@ struct Frame
     uint64_t serial = 0;
     std::vector<Alloc> garbage;
     std::vector<std::unique_ptr<Image>> garbageImages;
-#if defined(_WIN32) || defined(SLY3_ANDROID_SHADERC)
+#if defined(_WIN32) || defined(SLY3_ANDROID_SHADERC) || defined(CANE_PS4)
     std::vector<VkPipeline> retiredPostPipelines;
 #endif
     std::vector<uint32_t> garbageSlots2D, garbageSlotsArray;
@@ -1530,7 +1530,7 @@ void ReleaseImage(std::unique_ptr<Image>& im)
     Cur().garbageImages.push_back(std::move(im));
 }
 
-#if defined(_WIN32) || defined(SLY3_ANDROID_SHADERC)
+#if defined(_WIN32) || defined(SLY3_ANDROID_SHADERC) || defined(CANE_PS4)
 // Optional post-processing surfaces. A separate path keeps the optimized
 // sample-only game texture allocation untouched. These private, single-level
 // images never use framebuffer fetch, MSAA, mip generation or array views.
@@ -2456,7 +2456,7 @@ void RetireFrame(Frame& f)
     f.setPoolIndex = 0;
     f.uniformSets.clear();
     f.textureSets.clear();
-#if defined(_WIN32) || defined(SLY3_ANDROID_SHADERC)
+#if defined(_WIN32) || defined(SLY3_ANDROID_SHADERC) || defined(CANE_PS4)
     for (VkPipeline pipeline : f.retiredPostPipelines) vkDestroyPipeline(g_device, pipeline, nullptr);
     f.retiredPostPipelines.clear();
 #endif
@@ -3177,7 +3177,7 @@ void APIENTRY TexStorage2D(GLenum target, GLsizei levels, GLenum internalFormat,
     VkFormat format = VK_FORMAT_R8G8B8A8_UNORM;
     switch (internalFormat)
     {
-#if defined(_WIN32) || defined(SLY3_ANDROID_SHADERC)
+#if defined(_WIN32) || defined(SLY3_ANDROID_SHADERC) || defined(CANE_PS4)
     case GL_RGBA16F:
     {
         if (target != GL_TEXTURE_2D || levels != 1 || !PostEffectFloatSupported()) { SetError(GL_INVALID_OPERATION); return; }
@@ -3216,7 +3216,7 @@ void APIENTRY TexSubImage2D(GLenum target, GLint level, GLint x, GLint y, GLsize
     ResTime rt;
     Texture* t = BoundTexture(target);
     if (!t || !t->image || level < 0 || width < 0 || height < 0) { SetError(GL_INVALID_OPERATION); return; }
-#if defined(_WIN32) || defined(SLY3_ANDROID_SHADERC)
+#if defined(_WIN32) || defined(SLY3_ANDROID_SHADERC) || defined(CANE_PS4)
     // Float surfaces are rendered into. The game's upload path is RGBA8.
     if (t->image->format == kPostFloatFormat) { SetError(GL_INVALID_OPERATION); return; }
 #endif
@@ -4329,7 +4329,7 @@ uint64_t EntryHash(const ManifestEntry& e) { return Fnv64(&e, sizeof e); }
 void NoteManifest(const PipelineKey& k, const Program& p, const VertexLayout& layout)
 {
     if (!g_prewarmOn || g_scope == INT32_MIN || !p.info) return;
-#if defined(_WIN32) || defined(SLY3_ANDROID_SHADERC)
+#if defined(_WIN32) || defined(SLY3_ANDROID_SHADERC) || defined(CANE_PS4)
     // Interactive post modules can be replaced during a level. They are
     // prepared synchronously and never borrowed by the prewarm worker.
     if (IsPostV2(p)) return;
@@ -5853,7 +5853,7 @@ void APIENTRY BlitFramebuffer(GLint sx0, GLint sy0, GLint sx1, GLint sy1, GLint 
     Image* src = ColorImageOf(s.readFramebuffer, &sl, &sla);
     Image* dst = ColorImageOf(s.drawFramebuffer, &dl, &dla);
     if (!src || !dst || src == dst) return;
-#if defined(_WIN32) || defined(SLY3_ANDROID_SHADERC)
+#if defined(_WIN32) || defined(SLY3_ANDROID_SHADERC) || defined(CANE_PS4)
     // vkCmdResolveImage cannot perform a format conversion. Resolve the
     // multisampled scene first and draw the first effect into a float target.
     if ((src->format == kPostFloatFormat || dst->format == kPostFloatFormat) && (src->samples > 1 || dst->samples > 1))
@@ -5933,7 +5933,7 @@ void APIENTRY BlitFramebuffer(GLint sx0, GLint sy0, GLint sx1, GLint sy1, GLint 
 void APIENTRY FinishGL() { Finish(); }
 
 Alloc g_readback;
-#if defined(_WIN32) || defined(SLY3_ANDROID_SHADERC)
+#if defined(_WIN32) || defined(SLY3_ANDROID_SHADERC) || defined(CANE_PS4)
 // Only for explicit inspection of a post-processing attachment. Preserve
 // negative and overbright values in float readbacks, clamp only for RGBA8.
 float PostFloatComponent(uint16_t h)
@@ -5972,7 +5972,7 @@ void APIENTRY ReadPixels(GLint x, GLint y, GLsizei width, GLsizei height, GLenum
     Image* im = ColorImageOf(s.readFramebuffer, &level, &layer);
     if (!im || im->samples > 1) return;
     size_t pixelBytes = 4;
-#if defined(_WIN32) || defined(SLY3_ANDROID_SHADERC)
+#if defined(_WIN32) || defined(SLY3_ANDROID_SHADERC) || defined(CANE_PS4)
     if (im->format == kPostFloatFormat)
     {
         if (format != GL_RGBA || (type != GL_UNSIGNED_BYTE && type != GL_HALF_FLOAT && type != GL_FLOAT))
@@ -6013,7 +6013,7 @@ void APIENTRY ReadPixels(GLint x, GLint y, GLsizei width, GLsizei height, GLenum
     const VkMappedMemoryRange range{VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE, nullptr, g_readback.block->memory, 0, VK_WHOLE_SIZE};
     VKCHECK(vkInvalidateMappedMemoryRanges(g_device, 1, &range));
     const uint8_t* src = g_readback.Cpu();
-#if defined(_WIN32) || defined(SLY3_ANDROID_SHADERC)
+#if defined(_WIN32) || defined(SLY3_ANDROID_SHADERC) || defined(CANE_PS4)
     if (pixelBytes == 8) { ReadPostFloat(src, width, height, type, pixels); return; }
 #endif
     const size_t pitch = size_t(width) * 4;
@@ -6047,7 +6047,7 @@ void APIENTRY DeleteProgram(GLuint program)
 {
     auto p = g_programs.Take(program);
     if (!p) return;
-#if defined(_WIN32) || defined(SLY3_ANDROID_SHADERC)
+#if defined(_WIN32) || defined(SLY3_ANDROID_SHADERC) || defined(CANE_PS4)
     if (IsPostV2(*p))
     {
         // Hot-reload can replace many programs. No worker holds these modules.
@@ -7705,7 +7705,7 @@ bool Initialize(GLFWwindow* window, const Options& options, std::string* error)
         g_feat.eds3 = false;
         std::printf("Vulkan: %s: static blend state for shadow compatibility\n", g_props.deviceName);
     }
-#if defined(_WIN32) || defined(SLY3_ANDROID_SHADERC)
+#if defined(_WIN32) || defined(SLY3_ANDROID_SHADERC) || defined(CANE_PS4)
     g_feat.postFloat = QueryPostFloat();
 #endif
     // (diagnosis on a device we cannot test: SLY2N_VKNOFEAT=a,b,...: those optional features taken as missing, so the
@@ -7723,7 +7723,7 @@ bool Initialize(GLFWwindow* window, const Options& options, std::string* error)
         if (off("vstores")) g_feat.vertexStores = false;
         if (off("computefill")) g_feat.computeFill = false;
         if (off("float16")) g_feat.float16 = false;
-#if defined(_WIN32) || defined(SLY3_ANDROID_SHADERC)
+#if defined(_WIN32) || defined(SLY3_ANDROID_SHADERC) || defined(CANE_PS4)
         if (off("postfloat")) g_feat.postFloat = {};
 #endif
         if (off("nonuniform")) g_feat.nonUniform = false;
@@ -8176,7 +8176,7 @@ void PrewarmPipelines(int32_t scope, unsigned waitMs)
     for (GLuint name = 1; name < g_programs.Limit(); ++name)
         if (const Program* p = g_programs.Get(name); p && p->info)
         {
-#if defined(_WIN32) || defined(SLY3_ANDROID_SHADERC)
+#if defined(_WIN32) || defined(SLY3_ANDROID_SHADERC) || defined(CANE_PS4)
             if (IsPostV2(*p)) continue;
 #endif
             programs[ProgramHash(*p)].push_back(p);
@@ -8966,7 +8966,7 @@ void FrameTimes(double* pmsGpu, uint32_t* pframesGpu, double* pmsWait)
     *pmsWait = g_gpuWaitMs;
 }
 
-#if defined(_WIN32) || defined(SLY3_ANDROID_SHADERC)
+#if defined(_WIN32) || defined(SLY3_ANDROID_SHADERC) || defined(CANE_PS4)
 namespace
 {
 const Shaders::Program& PostLayout(bool extended)

@@ -52,7 +52,7 @@ struct CONVLANGFILE
 bool FConvertLanguageFiles(std::vector<CONVLANGFILE>& afile, std::string& error);
 // A dialog line's VAG as the converter writes it (fFlac: FLAC, else WAV); the frames in *pcframe. Empty on error.
 std::vector<uint8_t> AbConvertDialogVag(const std::vector<uint8_t>& abVag, bool fFlac, std::size_t* pcframe, std::string& error);
-#ifdef __SWITCH__
+#if defined(__SWITCH__) || defined(CANE_PS4)
 #include <cstddef>
 #include <functional>
 // The Switch installer's conversion (platform/switch/installer.h, main.cpp's install job): the disc image opened and

@@ -5,6 +5,10 @@
 set -euo pipefail
 export LC_ALL=C
 
+source_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+art="$source_root/launcher/assets/steam/sly3"
+profiles="$source_root/downloads/slyforge-sdk/samples/shader-studio/profiles"
+converter="${PS4_CONVERT:-convert}"
 build_root="${BUILD_ROOT:-$PWD/build}"
 elf="${SAFEHOUSE_PS4_GAME_ELF:?SAFEHOUSE_PS4_GAME_ELF must point to the built Sly3-Release ELF}"
 toolchain="${OPENORBIS:?OPENORBIS must point to OpenOrbis}"
@@ -55,13 +59,35 @@ fi
 "$pkgtool" sfo_setentry "$stage/sce_sys/param.sfo" CONTENT_ID --type Utf8 --maxsize 48 --value "$content_id"
 "$pkgtool" sfo_setentry "$stage/sce_sys/param.sfo" DOWNLOAD_DATA_SIZE --type Integer --maxsize 4 --value 0
 "$pkgtool" sfo_setentry "$stage/sce_sys/param.sfo" SYSTEM_VER --type Integer --maxsize 4 --value 0
-"$pkgtool" sfo_setentry "$stage/sce_sys/param.sfo" TITLE --type Utf8 --maxsize 128 --value 'SafeHouse Sly 3 (OpenOrbis)'
+"$pkgtool" sfo_setentry "$stage/sce_sys/param.sfo" TITLE --type Utf8 --maxsize 128 --value 'Sly3 Safehouse'
 "$pkgtool" sfo_setentry "$stage/sce_sys/param.sfo" TITLE_ID --type Utf8 --maxsize 12 --value "$title_id"
 "$pkgtool" sfo_setentry "$stage/sce_sys/param.sfo" VERSION --type Utf8 --maxsize 8 --value 0.1
 
-files=(eboot.bin sce_sys/param.sfo)
+files=(eboot.bin sce_sys/param.sfo sce_sys/icon0.png sce_sys/pic1.png)
+# Keep the trio on the right of the ultrawide launcher banner in frame.
+package_art() {
+    local dest="$stage/sce_sys/$1.png" size="$2" src="$3"
+    "$converter" "$src" -resize "${size}^" -gravity East -extent "$size" \
+        -alpha off -strip -interlace none "PNG24:$dest"
+    if [[ $("$converter" "$dest" -format '%wx%h %z' info:) != "$size 8" ]]; then
+        echo "Invalid PS4 artwork: $dest" >&2
+        exit 1
+    fi
+}
+package_art icon0 512x512 "$art/icon.png"
+package_art pic1 1920x1080 "$art/hero.jpg"
+
+for id in laguna-dorata laguna-storm; do
+    path="ShaderPacks/$id/post.frag"
+    test -s "$profiles/$id/post.frag"
+    install -Dm644 "$profiles/$id/post.frag" "$stage/$path"
+    files+=("$path")
+done
 if [[ -d "$stage/data" ]]; then files+=(data); fi
 (cd "$stage" && "$create_gp4" -out pkg.gp4 --content-id="$content_id" --files "${files[*]}")
+for path in "${files[@]}"; do
+    grep -Fq "targ_path=\"$path\"" "$stage/pkg.gp4" || { echo "Missing GP4 entry: $path" >&2; exit 1; }
+done
 (cd "$stage" && "$pkgtool" pkg_build pkg.gp4 .)
 
 pkg=$(find "$stage" -maxdepth 1 -type f -name '*.pkg' -print -quit)
