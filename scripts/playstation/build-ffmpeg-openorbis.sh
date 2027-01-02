@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# Build only the FFmpeg libraries used by Sly3's PSS/FLAC path for OpenOrbis.
+# This is a build dependency, not a game-data or asset downloader.  The
+# resulting prefix is local to the build directory and is never committed.
+set -euo pipefail
+export LC_ALL=C
+
+: "${OPENORBIS:?Set OPENORBIS to the OpenOrbis toolchain root}"
+build_root="${BUILD_ROOT:-$PWD/build}"
+prefix="${SAFEHOUSE_PS4_FFMPEG_ROOT:-$build_root/ps4-ffmpeg}"
+src_root="$build_root/third_party"
+src="$src_root/ffmpeg-6.1.1"
+mkdir -p "$src_root" "$prefix"
+
+if [[ ! -f "$src/configure" ]]; then
+    rm -rf "$src" "$src_root/ffmpeg-src"
+    git clone --filter=blob:none --no-checkout https://github.com/FFmpeg/FFmpeg.git "$src_root/ffmpeg-src"
+    git -C "$src_root/ffmpeg-src" checkout --detach 6f4048827982a8f48f71f551a6e1ed2362816eec
+    mv "$src_root/ffmpeg-src" "$src"
+fi
+
+cc="clang --target=x86_64-pc-freebsd12-elf --sysroot=$OPENORBIS"
+cxx="clang++ --target=x86_64-pc-freebsd12-elf --sysroot=$OPENORBIS"
+common="-fPIC -funwind-tables -march=btver2 -D_BSD_SOURCE=1 -isystem $OPENORBIS/include"
+export CC="$cc $common"
+export CXX="$cxx $common -nostdinc++ -isystem $OPENORBIS/include/c++/v1"
+export AR="llvm-ar"
+export NM="llvm-nm"
+export RANLIB="llvm-ranlib"
+export STRIP="llvm-strip"
+
+cd "$src"
+if [[ ! -f "$prefix/lib/libavcodec.a" || "${SAFEHOUSE_PS4_FFMPEG_RECONFIGURE:-0}" == 1 ]]; then
+    make distclean >/dev/null 2>&1 || true
+    ./configure \
+        --prefix="$prefix" \
+        --enable-cross-compile --cross-prefix= \
+        --arch=x86_64 --cpu=btver2 --target-os=freebsd \
+        --disable-shared --enable-static \
+        --disable-programs --disable-doc --disable-debug \
+        --disable-avdevice --disable-avformat --disable-avfilter --disable-postproc \
+        --disable-network --disable-hwaccels --disable-encoders --disable-muxers \
+        --disable-x86asm --disable-runtime-cpudetect \
+        --disable-everything \
+        --enable-avcodec --enable-avutil --enable-swscale \
+        --enable-decoder=mpeg2video --enable-decoder=flac \
+        --enable-parser=mpeg2video --enable-parser=flac \
+        --enable-protocol=file \
+        --cc="$CC" --cxx="$CXX" --ar="$AR" --nm="$NM" --ranlib="$RANLIB" --strip="$STRIP" \
+        --extra-cflags="$common" \
+        --extra-ldflags="-nostdlib -fuse-ld=lld -Wl,--no-dynamic-linker -Wl,-m,elf_x86_64 -Wl,-pie -Wl,--script=$OPENORBIS/link.x -Wl,--eh-frame-hdr -L$OPENORBIS/lib $OPENORBIS/lib/crt1.o -lc -lkernel -lSceLibcInternal $OPENORBIS/lib/libclang_rt.builtins-x86_64.a"
+fi
+make -j"${JOBS:-$(nproc)}" libavcodec/libavcodec.a libavutil/libavutil.a libswscale/libswscale.a
+make install-libs install-headers
+test -s "$prefix/lib/libavcodec.a"
+test -s "$prefix/lib/libavutil.a"
+test -s "$prefix/lib/libswscale.a"
+printf 'OpenOrbis FFmpeg prefix: %s\n' "$prefix"

@@ -49,6 +49,12 @@ target_include_directories(Sly3-Release PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "$
                            "${CANE_ROOT}/platform/render"
                            "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_compile_definitions(Sly3-Release PRIVATE _CRT_SECURE_NO_WARNINGS "CANE_TEXMOD_CACHE_GAME=\"sly3\"")
+if(CANE_PS4_GAME)
+  # OpenOrbis supplies the process entrypoint through crt1.o. The shared game
+  # main remains the entrypoint; only desktop platform services are swapped.
+  target_compile_definitions(Sly3-Release PRIVATE CANE_PS4=1 __ORBIS__=1)
+  target_sources(Sly3-Release PRIVATE "${CANE_ROOT}/platform/ps4/glfw_orbis.cpp")
+endif()
 option(SLY3_SDK_EDITOR_MODULE "Build the in-process SlyForge Windows Map Editor module" OFF)
 # Desktop and physical iOS game builds can ship the metered host. Android and
 # Switch set their defaults in sly3-mobile.cmake. Each mod still needs approval.
@@ -155,7 +161,7 @@ if(NOT MSVC)
 endif()
 
 # Renderer: GLFW window + OpenGL 4.3+ (glad from Sly1-Release), shaders embedded like Sly1-Release's.
-if(NOT TARGET glfw)
+if(NOT CANE_PS4_GAME AND NOT TARGET glfw)
   include(FetchContent)
   set(GLFW_BUILD_DOCS OFF CACHE BOOL "" FORCE)
   set(GLFW_BUILD_TESTS OFF CACHE BOOL "" FORCE)
@@ -174,7 +180,9 @@ target_include_directories(Sly3-Release PRIVATE "${CANE_ROOT}/Libraries/miniz")
 # LZ4 1.10.0 (BSD 2-Clause; Libraries/lz4): the texture cache's records (platform/texture_cache.h, texmod.cpp)
 target_sources(Sly3-Release PRIVATE "${CANE_ROOT}/Libraries/lz4/lz4.c" "${CANE_ROOT}/Libraries/lz4/lz4hc.c")
 target_include_directories(Sly3-Release PRIVATE "${CANE_ROOT}/Libraries/lz4")
-target_link_libraries(Sly3-Release PRIVATE glfw ${CMAKE_DL_LIBS})
+if(NOT CANE_PS4_GAME)
+  target_link_libraries(Sly3-Release PRIVATE glfw ${CMAKE_DL_LIBS})
+endif()
 target_compile_definitions(Sly3-Release PRIVATE GLFW_INCLUDE_NONE)
 file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/generated")
 file(GLOB sly2n_shaders CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.vert" "${CMAKE_CURRENT_SOURCE_DIR}/*.frag" "${CMAKE_CURRENT_SOURCE_DIR}/*.geom")
@@ -188,7 +196,7 @@ target_sources(Sly3-Release PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated/embed
 # Vulkan renderer (platform/vulkan: the game's GL calls on Vulkan, chosen at run time, OpenGL the fallback; notes/
 # VULKAN_2026-11-10.md): Linux, Windows and Android (as Sly 2's: OpenGL / GLES the fallback). The programs are compiled to SPIR-V at build time (cmake/vulkan_shaders.py,
 # glslangValidator); without glslangValidator or Python the game builds without it (OpenGL only).
-if(WIN32 OR ANDROID OR (UNIX AND NOT APPLE))
+if(CANE_PS4_GAME OR WIN32 OR ANDROID OR (UNIX AND NOT APPLE))
   set(sly3n_vulkan_default ON)
 else()
   set(sly3n_vulkan_default OFF)
@@ -211,6 +219,9 @@ if(SLY3_VULKAN)
                    "${CMAKE_CURRENT_BINARY_DIR}/generated/vk_shaders.cpp")
     target_include_directories(Sly3-Release PRIVATE "${CANE_ROOT}/platform/vulkan")
     target_compile_definitions(Sly3-Release PRIVATE CANE_VULKAN=1)
+    if(CANE_PS4_GAME)
+      target_compile_definitions(Sly3-Release PRIVATE CANE_PS4_VIDEOOUT=1)
+    endif()
     if(ANDROID AND SLY_RUNTIME_BEHAVIOR)
       # Host glslang builds the fixed shader table. Approved user effects need
       # an on-device compiler with the game's ABI and shared C++ runtime.
@@ -239,7 +250,22 @@ target_sources(Sly3-Release PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated/sly2n
 
 # Sound and movies (sound.cpp, snd989.cpp, spiop.cpp, fmv.cpp): FAudio (XAudio2 on SDL2, as Sly1-Release on Linux),
 # FFmpeg's MPEG-2 decoder for the PSS movies, SDL2 for the stand-alone movie window (--play-movie).
-if(ANDROID)
+if(CANE_PS4_GAME)
+  # PSS/FLAC playback is part of the actual game and cannot be replaced with
+  # a silent stub. Supply a PS4-built FFmpeg prefix from the platform build.
+  set(SAFEHOUSE_PS4_FFMPEG_ROOT "" CACHE PATH
+      "PS4-built FFmpeg prefix containing include/libav* and lib/*.a")
+  if(NOT SAFEHOUSE_PS4_FFMPEG_ROOT OR
+     NOT EXISTS "${SAFEHOUSE_PS4_FFMPEG_ROOT}/include/libavcodec/avcodec.h" OR
+     NOT EXISTS "${SAFEHOUSE_PS4_FFMPEG_ROOT}/lib/libavcodec.a")
+    message(FATAL_ERROR
+      "CANE_PS4_GAME needs a PS4-built FFmpeg prefix for movies/FLAC. "
+      "Set SAFEHOUSE_PS4_FFMPEG_ROOT; do not disable movies with a stub.")
+  endif()
+  target_include_directories(Sly3-Release PRIVATE "${SAFEHOUSE_PS4_FFMPEG_ROOT}/include")
+  target_link_directories(Sly3-Release PRIVATE "${SAFEHOUSE_PS4_FFMPEG_ROOT}/lib")
+  target_link_libraries(Sly3-Release PRIVATE avcodec avutil swscale)
+elseif(ANDROID)
   target_link_libraries(Sly3-Release PRIVATE cane_android_ffmpeg)
 elseif(WIN32)
   if(NOT CANE_FFMPEG_ROOT)
@@ -255,7 +281,27 @@ endif()
 if(APPLE)
   target_link_libraries(Sly3-Release PRIVATE cane_gl_metal)
 endif()
-if(NOT TARGET SDL2::SDL2)
+if(CANE_PS4_GAME)
+  # The upstream desktop SDL build cannot target the Orbis ABI. Use the
+  # maintained orbis-ports SDL2 branch, whose CMake target contains real
+  # sceAudioOut, scePad and VideoOut drivers. Pin it so CI is reproducible.
+  include(FetchContent)
+  set(SAFEHOUSE_PS4_SDL2_SOURCE_DIR "" CACHE PATH
+      "Checked-out orbis-ports/SDL2 source directory (optional; fetched when empty)")
+  if(SAFEHOUSE_PS4_SDL2_SOURCE_DIR AND EXISTS "${SAFEHOUSE_PS4_SDL2_SOURCE_DIR}/orbis/CMakeLists.txt")
+    add_subdirectory("${SAFEHOUSE_PS4_SDL2_SOURCE_DIR}/orbis" "${CMAKE_BINARY_DIR}/sdl2-orbis")
+  else()
+    FetchContent_Declare(safehouse_orbis_sdl2
+      GIT_REPOSITORY https://github.com/orbis-ports/SDL2.git
+      GIT_TAG 8967814a1e2c1a7ffd9da5c3eb8ffbeec4aed81
+      GIT_SHALLOW FALSE)
+    FetchContent_Populate(safehouse_orbis_sdl2)
+    add_subdirectory("${safehouse_orbis_sdl2_SOURCE_DIR}/orbis" "${CMAKE_BINARY_DIR}/sdl2-orbis")
+  endif()
+  if(TARGET SDL2-static AND NOT TARGET SDL2::SDL2)
+    add_library(SDL2::SDL2 ALIAS SDL2-static)
+  endif()
+elseif(NOT TARGET SDL2::SDL2)
   find_package(SDL2 2.24 CONFIG QUIET)
 endif()
 if(NOT TARGET FAudio-shared AND NOT TARGET FAudio-static)
@@ -291,6 +337,15 @@ endif()
 target_compile_definitions(Sly3-Release PRIVATE CANE_SDL_RUMBLE)
 find_package(Threads REQUIRED)
 target_link_libraries(Sly3-Release PRIVATE Threads::Threads)
+if(CANE_PS4_GAME)
+  # OpenOrbis stubs used by the real platform layers. SDL2/orbis carries the
+  # AudioOut/Pad/VideoOut subset; these cover the game, filesystem and Vulkan
+  # presentation side without importing desktop libraries.
+  target_link_libraries(Sly3-Release PRIVATE
+    "${SAFEHOUSE_PS4_DRIVER_ROOT}/lib/radv.o"
+    -lSceFios2 -lSceGnmDriver -lScePad -lSceSysmodule -lSceSystemService
+    -lSceUserService -lSceVideoOut)
+endif()
 # ShadowNet (shadownet/: the save side files, Cross-Saves on the data access pages, speedrunner mode); the top level
 # includes cmake/shadownet.cmake first, a configure of this folder alone here
 if(NOT TARGET cane_shadownet)

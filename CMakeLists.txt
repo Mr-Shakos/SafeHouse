@@ -3,10 +3,11 @@ cmake_minimum_required(VERSION 3.22)
 # directories depend on it. The product is called SafeHouse (platform/brand.h).
 project(ProjectCane VERSION 0.6.0 LANGUAGES C CXX)
 option(CANE_PS4 "Configure the OpenOrbis PS4 diagnostic/package-input target" OFF)
+option(CANE_PS4_GAME "Enable the experimental full Sly game PS4 target" OFF)
 # PS4 uses the OpenOrbis/FreeBSD ABI and does not use the desktop GLFW,
 # launcher, or game targets below. Keep this branch explicit so a native
 # FreeBSD build cannot accidentally be treated as a PS4 build.
-if(CANE_PS4)
+if(CANE_PS4 OR CANE_PS4_GAME)
  include(cmake/ps4.cmake)
  return()
 endif()

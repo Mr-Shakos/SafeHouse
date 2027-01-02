@@ -179,6 +179,15 @@ GLFWAPI void glfwPollEvents(void) {}
 GLFWAPI void glfwWaitEvents(void) { glfwPollEvents(); }
 GLFWAPI void glfwWaitEventsTimeout(double) { glfwPollEvents(); }
 GLFWAPI void glfwPostEmptyEvent(void) {}
+// Some shared UI/GL code still asks GLFW for an entry point even though the
+// PS4 renderer records the calls through the Vulkan/VideoOut backend.  Keep
+// this symbol in the shim so the OpenOrbis target does not accidentally fall
+// back to a desktop GLFW import.  Returning nullptr for an unknown symbol is
+// the same contract as GLFW on the other platforms.
+GLFWAPI GLFWglproc glfwGetProcAddress(const char* name)
+{
+    return name ? reinterpret_cast<GLFWglproc>(CaneVk::ProcAddress(name)) : nullptr;
+}
 GLFWAPI void glfwSwapBuffers(GLFWwindow*) { CaneVk::Present(); }
 GLFWAPI void glfwSwapInterval(int) {}
 
@@ -247,6 +256,10 @@ GLFWAPI void glfwGetVersion(int* major, int* minor, int* revision) { if (major) 
 GLFWAPI const char* glfwGetVersionString(void) { return "SafeHouse OpenOrbis GLFW shim"; }
 GLFWAPI int glfwGetPlatform(void) { return GLFW_PLATFORM_NULL; }
 GLFWAPI int glfwPlatformSupported(int platform) { return platform == GLFW_PLATFORM_NULL; }
+// The PS4 backend exposes Vulkan/VideoOut rather than desktop GL extensions.
+// Returning false keeps the shared renderer on its portable code paths instead
+// of advertising a desktop-only extension that cannot be provided by Orbis.
+GLFWAPI int glfwExtensionSupported(const char*) { return GLFW_FALSE; }
 
 GLFWAPI GLFWframebuffersizefun glfwSetFramebufferSizeCallback(GLFWwindow* w, GLFWframebuffersizefun cb) { return w ? std::exchange(w->framebuffer, cb) : nullptr; }
 GLFWAPI GLFWwindowsizefun glfwSetWindowSizeCallback(GLFWwindow* w, GLFWwindowsizefun cb) { return w ? std::exchange(w->size, cb) : nullptr; }

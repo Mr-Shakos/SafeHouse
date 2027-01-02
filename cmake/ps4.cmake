@@ -1,9 +1,9 @@
 # OpenOrbis PS4 configuration.
 #
-# This deliberately exposes the verified USB/VideoOut diagnostic as a CMake
-# target. It does not pretend that the desktop Sly 3 runtime is already a PS4
-# target: the game still depends on GLFW/desktop services and has no PS4 entry
-# point or authorized package signer in this tree.
+# This exposes both the verified USB/VideoOut diagnostic and an explicit full
+# Sly 3 target. The latter uses only OpenOrbis-compatible platform layers and
+# fails closed when a real PS4 multimedia dependency is missing; it never
+# silently substitutes desktop services or a no-audio stub.
 
 if(NOT CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux")
   message(FATAL_ERROR "CANE_PS4 requires a Linux host with the OpenOrbis tools")
@@ -27,6 +27,11 @@ endif()
 find_program(SAFEHOUSE_PS4_BASH bash REQUIRED)
 find_program(SAFEHOUSE_PS4_PYTHON python3 REQUIRED)
 find_program(SAFEHOUSE_PS4_GLSLANG glslangValidator REQUIRED)
+set(_safehouse_ps4_diag_default ON)
+if(CANE_PS4_GAME)
+  set(_safehouse_ps4_diag_default OFF)
+endif()
+option(SAFEHOUSE_PS4_BUILD_DIAGNOSTIC "Build the standalone PS4 diagnostic" ${_safehouse_ps4_diag_default})
 option(SAFEHOUSE_PS4_BUILD_PKG "Build the OpenOrbis diagnostic PKG" ON)
 if(SAFEHOUSE_PS4_BUILD_PKG)
   find_program(SAFEHOUSE_PS4_CREATE_FSELF create-fself HINTS "${OO_PS4_TOOLCHAIN}/bin/linux" REQUIRED)
@@ -64,6 +69,7 @@ if(SAFEHOUSE_PS4_BUILD_PKG)
   set(_ps4_package_dependency "${CMAKE_SOURCE_DIR}/scripts/playstation/package-openorbis.sh")
 endif()
 
+if(SAFEHOUSE_PS4_BUILD_DIAGNOSTIC)
 add_custom_command(
   OUTPUT "${SAFEHOUSE_PS4_BUILD_ROOT}/ps4-package-input/SafeHouse-PS4-USB-Test.elf"
   COMMAND ${CMAKE_COMMAND} -E env ${_ps4_env}
@@ -88,6 +94,51 @@ add_custom_target(SafeHouse-PS4-PackageInput ALL
   DEPENDS "${SAFEHOUSE_PS4_BUILD_ROOT}/ps4-package-input/SafeHouse-PS4-USB-Test.elf")
 set_property(TARGET SafeHouse-PS4-PackageInput PROPERTY DESCRIPTION
   "Build the verified OpenOrbis PS4 diagnostic and package-input manifest")
+endif()
 
-message(STATUS "SafeHouse PS4: OpenOrbis diagnostic target enabled")
+if(CANE_PS4_GAME)
+  # This is the real Sly 3 target, separate from the USB diagnostic.  Its
+  # configure step fails loudly when PS4 FFmpeg or the Orbis SDL dependency is
+  # absent; it never falls back to desktop libraries or silent stubs.
+  set(SLY3_GUEST_PLATFORM ps4 CACHE STRING "Sly 3 guest platform" FORCE)
+  set(SLY3_VULKAN ON CACHE BOOL "Sly 3 Vulkan renderer" FORCE)
+  set(SLY_RUNTIME OFF CACHE BOOL "Disable desktop WASM host on PS4" FORCE)
+  add_subdirectory("${CMAKE_SOURCE_DIR}/Sly3-Release" "${CMAKE_BINARY_DIR}/sly3-ps4")
+  if(NOT TARGET Sly3-Release)
+    message(FATAL_ERROR "CANE_PS4_GAME did not create the Sly3-Release target")
+  endif()
+  add_custom_target(SafeHouse-PS4-Sly3 ALL DEPENDS Sly3-Release)
+  set_property(TARGET SafeHouse-PS4-Sly3 PROPERTY DESCRIPTION
+    "Build the full Sly 3 OpenOrbis executable (package staging is separate)")
+  option(SAFEHOUSE_PS4_BUILD_SLY3_PKG "Package the full Sly 3 OpenOrbis executable" ON)
+  if(SAFEHOUSE_PS4_BUILD_SLY3_PKG)
+    find_program(SAFEHOUSE_PS4_BASH bash REQUIRED)
+    set(SAFEHOUSE_PS4_GAME_DATA "" CACHE PATH
+        "Private Sly 3 data directory to include in the PS4 package (never committed)")
+    set(SAFEHOUSE_PS4_SLY3_PKG_ROOT "${CMAKE_BINARY_DIR}/ps4-sly3-package")
+    add_custom_command(
+      OUTPUT "${SAFEHOUSE_PS4_SLY3_PKG_ROOT}/SafeHouse-Sly3-PS4.pkg"
+      COMMAND ${CMAKE_COMMAND} -E env
+              "BUILD_ROOT=${CMAKE_BINARY_DIR}"
+              "OPENORBIS=${OO_PS4_TOOLCHAIN}"
+              "CREATE_FSELF=${SAFEHOUSE_PS4_CREATE_FSELF}"
+              "CREATE_GP4=${SAFEHOUSE_PS4_CREATE_GP4}"
+              "PKGTOOL_CORE=${SAFEHOUSE_PS4_PKGTOOL}"
+              "SAFEHOUSE_PS4_GAME_ELF=$<TARGET_FILE:Sly3-Release>"
+              "SAFEHOUSE_PS4_GAME_DATA=${SAFEHOUSE_PS4_GAME_DATA}"
+              "${SAFEHOUSE_PS4_BASH}" "${CMAKE_SOURCE_DIR}/scripts/playstation/package-sly3-openorbis.sh"
+      DEPENDS Sly3-Release "${CMAKE_SOURCE_DIR}/scripts/playstation/package-sly3-openorbis.sh"
+      VERBATIM)
+    add_custom_target(SafeHouse-PS4-Sly3-PKG ALL
+      DEPENDS "${SAFEHOUSE_PS4_SLY3_PKG_ROOT}/SafeHouse-Sly3-PS4.pkg")
+    add_dependencies(SafeHouse-PS4-Sly3-PKG Sly3-Release)
+    set_property(TARGET SafeHouse-PS4-Sly3-PKG PROPERTY DESCRIPTION
+      "Build the Sly 3 OpenOrbis development PKG; private game data is optional")
+  endif()
+  message(STATUS "SafeHouse PS4: full Sly 3 target enabled")
+endif()
+
+if(SAFEHOUSE_PS4_BUILD_DIAGNOSTIC)
+  message(STATUS "SafeHouse PS4: OpenOrbis diagnostic target enabled")
+endif()
 message(STATUS "SafeHouse PS4: package output is ${SAFEHOUSE_PS4_BUILD_ROOT}/ps4-package-input")

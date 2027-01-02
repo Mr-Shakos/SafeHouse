@@ -23,6 +23,30 @@ The OpenOrbis toolchain and the already-built RADV library must be supplied by
 the environment; CMake does not download a console runtime or game data. The
 OpenOrbis package tools create the development package when they are present.
 
+## Full Sly 3 target
+
+The full target is deliberately separate from the small USB diagnostic.  It
+uses the real `orbis-ports/SDL2` drivers for `sceAudioOut`, `scePad` and
+VideoOut, and requires a PS4-built FFmpeg prefix for the game's MPEG-2/FLAC
+path.  On Linux/WSL, after OpenOrbis and the PS4 driver are available:
+
+```sh
+bash scripts/playstation/build-ffmpeg-openorbis.sh
+cmake -S . -B build/ps4-sly3 -G Ninja \
+  -DCMAKE_TOOLCHAIN_FILE=cmake/openorbis-ps4-toolchain.cmake \
+  -DCANE_PS4=ON -DCANE_PS4_GAME=ON \
+  -DSAFEHOUSE_PS4_DRIVER_ROOT="$PWD/build/ps4-driver" \
+  -DSAFEHOUSE_PS4_FFMPEG_ROOT="$PWD/build/ps4-ffmpeg" \
+  -DSAFEHOUSE_PS4_GAME_DATA=/private/path/to/your/extracted/Sly3
+cmake --build build/ps4-sly3 --target SafeHouse-PS4-Sly3-PKG
+```
+
+The last variable is optional.  If it is empty, the package contains the
+development executable and metadata but no copyrighted game data; the game
+cannot be played until the owner supplies the extracted files locally.  The
+build refuses to continue when FFmpeg is missing and never substitutes a
+silent audio/movie stub.
+
 ## Expected behaviour on supported hardware
 
 1. VideoOut displays black and teal. The test checks a framebuffer readback of both colours and counts submitted flips.
