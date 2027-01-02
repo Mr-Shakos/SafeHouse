@@ -384,7 +384,7 @@ endif()
 # The map editor's 3D view for Sly 3 (editor.cpp: the shell shared with Sly 2, editor/game/; --editor W; Sly2-Release/
 # notes/EDITOR_2026-11-12.md "Phase 5"): desktop Linux / Windows only, as Sly 2's. ImGui on OpenGL. Every other build
 # compiles the stubs. The mod-package loading (platform/mod_package.h, disc.cpp) is in every build.
-if((WIN32 OR (UNIX AND NOT APPLE)) AND NOT ANDROID AND NOT CANE_IOS)
+if((WIN32 OR (UNIX AND NOT APPLE)) AND NOT ANDROID AND NOT CANE_IOS AND NOT CANE_PS4)
   set(sly3n_editor_default ON)
 else()
   set(sly3n_editor_default OFF)
