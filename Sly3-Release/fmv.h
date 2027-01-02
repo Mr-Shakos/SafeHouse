@@ -36,7 +36,7 @@ struct MOVIEAUDIOTRACK
 bool FDemuxMovie(const FK& fk, std::vector<uint8_t>& abVideo, std::map<int, MOVIEAUDIOTRACK>& mpaudio);
 // The same from the file's bytes already read (the converter's).
 bool FDemuxMovie(const std::vector<uint8_t>& abFile, std::vector<uint8_t>& abVideo, std::map<int, MOVIEAUDIOTRACK>& mpaudio);
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(CANE_PS4)
 // Install only: stream video to path and encode each sound track before decoding the next.
 bool FConvertMovie(const FK& fk, const std::string& path, uint64_t& videoSize,
                    const std::function<bool(int, const MOVIEAUDIOTRACK&)>& writeTrack, std::string& error);

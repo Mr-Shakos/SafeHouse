@@ -619,9 +619,14 @@ bool FConvertAudio(FILEINFO& f, std::vector<uint8_t>& ab, const fs::path& root, 
             aaudio.push_back(ea);
             return true;
         };
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(CANE_PS4)
         uint64_t videoSize = 0;
         if (!FConvertMovie(f.fk, cane::utf8(root / cane::path(f.path)), videoSize, writeTrack, error)) return false;
+#ifdef CANE_PS4
+        // The streamed video bypasses FWriteFile. Count it once, after close.
+        s_writtenBytes.fetch_add(videoSize, std::memory_order_relaxed);
+        s_writtenFiles.fetch_add(1, std::memory_order_relaxed);
+#endif
         if (!aaudio.empty()) e["audio"] = aaudio;
         e["size"] = videoSize;
         cbOut += videoSize;
@@ -715,7 +720,8 @@ static int ConvertToDirectory(const std::string& out, std::string& error)
     // Explicit threads also prevent the desktop SLY2N_CONVERT_THREADS override raising the ceiling.
     CWorkPool pool(int(limits.threads), limits.budget, true);
 #elif defined(CANE_PS4)
-    CWorkPool pool(2, uint64_t(512) << 20, true);
+    constexpr uint64_t ps4Budget = uint64_t(128) << 20;
+    CWorkPool pool(2, ps4Budget, true);
 #else
     CWorkPool pool;
 #endif
@@ -775,7 +781,7 @@ static int ConvertToDirectory(const std::string& out, std::string& error)
         JOBOUT& o = aout[i];
         std::string& error = o.error;
         uint64_t& cbOut = o.cbOut;
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(CANE_PS4)
         const bool fStreamMovie = !g_fConvertPs2 && f.kind == "movie";
 #else
         constexpr bool fStreamMovie = false;
@@ -885,6 +891,12 @@ static int ConvertToDirectory(const std::string& out, std::string& error)
     {
 #ifdef __ANDROID__
         const uint64_t cbWeight = limits.weight(ajob[i]->second.kind, ajob[i]->second.fk.cb);
+#elif defined(CANE_PS4)
+        // Admit a movie or a compressed world alone, including against zero-weight jobs.
+        const auto& file = ajob[i]->second;
+        const bool exclusive = file.kind == "movie" || file.kind == "world" || file.kind == "screen";
+        const uint64_t cbWeight = exclusive ? ps4Budget + 1 :
+            uint64_t(file.fk.cb) * (file.kind == "music" || file.kind == "ambience" ? 12 : 8);
 #else
         // (the memory a job holds: its disc bytes and its decoded PCM, about 4x; a world's parts 2x)
         const uint64_t cbWeight = uint64_t(ajob[i]->second.fk.cb) * 4;

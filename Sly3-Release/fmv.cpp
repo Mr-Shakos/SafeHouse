@@ -15,7 +15,7 @@
 #include "wavfile.h"
 
 #include "../platform/platform.h"
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(CANE_PS4)
 #include "../platform/installer/android_conversion.h"
 #endif
 
@@ -363,7 +363,7 @@ bool FDemuxMovie(const std::vector<uint8_t>& abFile, std::vector<uint8_t>& abVid
     return FDemuxPss(reader, abVideo, mpaudio);
 }
 
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(CANE_PS4)
 bool FConvertMovie(const FK& fk, const std::string& path, uint64_t& videoSize,
                    const std::function<bool(int, const MOVIEAUDIOTRACK&)>& writeTrack, std::string& error)
 {
