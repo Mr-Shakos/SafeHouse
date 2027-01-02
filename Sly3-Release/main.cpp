@@ -37,6 +37,7 @@
 #ifdef CANE_PS4
 #include "../platform/ps4/laguna.h"
 #include "../platform/ps4/installer.h"
+#include "../platform/ps4/guests.h"
 #endif
 #include "../platform/sly3_material_support.h"
 namespace slyforge::packs { void configureMaterials(const std::filesystem::path&); }
@@ -1368,6 +1369,7 @@ int main(int argc, char** argv)
         std::error_code ec;
         const auto game = cane::userDirectory() / "game";
         const bool installed = std::filesystem::is_regular_file(game / "extraction_manifest.json", ec);
+        if (installed) ps4guests::seedAstra();
         disc = cane::utf8(game);
         rendererArg = RENDERER::Vulkan;
         fRendererArg = true;

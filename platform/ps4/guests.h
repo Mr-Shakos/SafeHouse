@@ -9,6 +9,7 @@ struct Entry {
     std::vector<std::string> permissions;
 };
 void refresh();
+void seedAstra();
 const std::vector<Entry>& entries();
 std::string install(size_t index);
 std::string setEnabled(size_t index, bool enabled);

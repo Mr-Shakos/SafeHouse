@@ -49,6 +49,9 @@ inline bool validName(const std::string& name) {
 }
 inline std::string saved(bool shader) {
     auto path = preference(shader);
+    // An empty settings file means an explicit Off. Never undo that choice.
+    if (shader && type(path) == fs::file_type::not_found)
+        return (app / "ShaderPacks/laguna-dorata").generic_string();
     if (!directory(internal) || type(path) != fs::file_type::regular) return {};
     std::ifstream input(path);
     char line[512];

@@ -13,6 +13,7 @@ on:
       - 'launcher/assets/games/sly*-logo.png'
       - 'launcher/assets/safehouse-logo.png'
       - 'launcher/editor/mod_guest.*'
+      - 'downloads/slyforge-sdk/samples/astra-jetpack-pro/dist/astra-jetpack-pro.sly3mod'
       - 'platform/safe_paths.h'
       - 'platform/vulkan/**'
       - 'cmake/**'
@@ -85,6 +86,7 @@ jobs:
             tools/SlyForgeSDK/guest/include
             downloads/slyforge-sdk/samples/shader-studio/profiles/laguna-dorata
             downloads/slyforge-sdk/samples/shader-studio/profiles/laguna-storm
+            downloads/slyforge-sdk/samples/astra-jetpack-pro/dist
             licenses/*.txt
             licenses/vulkan-headers
             platform

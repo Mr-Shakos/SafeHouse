@@ -136,7 +136,9 @@ if(CANE_PS4_GAME)
               "SAFEHOUSE_PS4_GAME_DATA=${SAFEHOUSE_PS4_GAME_DATA}"
               "${SAFEHOUSE_PS4_BASH}" "${CMAKE_SOURCE_DIR}/scripts/playstation/package-sly3-openorbis.sh"
       DEPENDS Sly3-Release "${CMAKE_SOURCE_DIR}/scripts/playstation/package-sly3-openorbis.sh"
+              "${CMAKE_SOURCE_DIR}/scripts/playstation/package_tree.py"
               "${_ps4_art}/icon.png" "${_ps4_art}/hero.jpg"
+              "${CMAKE_SOURCE_DIR}/downloads/slyforge-sdk/samples/astra-jetpack-pro/dist/astra-jetpack-pro.sly3mod"
               "${_ps4_profiles}/laguna-dorata/post.frag"
               "${_ps4_profiles}/laguna-storm/post.frag"
       VERBATIM)

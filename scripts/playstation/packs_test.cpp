@@ -61,6 +61,10 @@ int main() {
     fs::create_directory_symlink(pack, usb / "ResourcePacks/Linked", ec);
     p::refresh();
     assert(p::entries().size() == 5);
+    assert(p::selectedPath(true) == builtin.generic_string());
+    assert(p::disable(true).empty());
+    p::refresh();
+    assert(p::selectedPath(true).empty());
     auto index = [&](const fs::path& path) {
         size_t i = 0;
         for (auto& e : p::entries()) {

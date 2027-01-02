@@ -22,6 +22,11 @@ Compilation alone cannot confirm VideoOut, USB access or gameplay on PS4.
 
 ## Optional content
 
+A fresh PS4 profile starts with Astra Jetpack Pro and Laguna Dorata enabled.
+Switch to Laguna Storm in **Shaders** or disable either feature from the launcher.
+Only the exact bundled Astra module receives the initial grant. USB modules
+require explicit permission. Existing selections are kept.
+
 | Launcher page | USB location | Behaviour |
 | --- | --- | --- |
 | Mods | `Mods/<name>.sly3mod` | Open a compatible SlyForge guest, review its permissions and approve to install. Cancel grants no rights. |

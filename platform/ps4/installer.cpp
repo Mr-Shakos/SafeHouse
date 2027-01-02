@@ -461,12 +461,14 @@ bool runBrowser(bool installed) {
                     progress.stage.clear();
                     progress.percent = -1;
                     install = std::async(std::launch::async, [&, disc = list[selected]] {
-                        return extract(disc, [&](size_t done, size_t total, const char* stage, const char*) {
+                        auto result = extract(disc, [&](size_t done, size_t total, const char* stage, const char*) {
                             std::lock_guard<std::mutex> guard(progress.lock);
                             progress.stage = stage ? stage : "";
                             progress.percent = total ? int(100.0 * std::min(done, total) / total) : -1;
                             return !progress.stop.load();
                         });
+                        if (result.empty()) ps4guests::seedAstra();
+                        return result;
                     });
                     mode = Mode::Install;
                     dirty = true;

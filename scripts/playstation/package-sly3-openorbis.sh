@@ -77,14 +77,19 @@ package_art() {
 package_art icon0 512x512 "$art/icon.png"
 package_art pic1 1920x1080 "$art/hero.jpg"
 
+astra="$source_root/downloads/slyforge-sdk/samples/astra-jetpack-pro/dist/astra-jetpack-pro.sly3mod"
+echo "b634f3da7d1c6bf03996a3d2e35ba42dc2dbeba5d15d08f99926de0b6513fd49  $astra" | sha256sum --check
+install -Dm644 "$astra" "$stage/Mods/astra-jetpack-pro.sly3mod"
+files+=(Mods/astra-jetpack-pro.sly3mod)
+
 for id in laguna-dorata laguna-storm; do
     path="ShaderPacks/$id/post.frag"
     test -s "$profiles/$id/post.frag"
     install -Dm644 "$profiles/$id/post.frag" "$stage/$path"
     files+=("$path")
 done
-if [[ -d "$stage/data" ]]; then files+=(data); fi
 (cd "$stage" && "$create_gp4" -out pkg.gp4 --content-id="$content_id" --files "${files[*]}")
+python3 "$source_root/scripts/playstation/package_tree.py" "$stage/pkg.gp4"
 for path in "${files[@]}"; do
     grep -Fq "targ_path=\"$path\"" "$stage/pkg.gp4" || { echo "Missing GP4 entry: $path" >&2; exit 1; }
 done
@@ -95,6 +100,9 @@ test -n "$pkg" || { echo "OpenOrbis did not produce the Sly 3 PKG" >&2; exit 1; 
 cp "$pkg" "$out/SafeHouse-Sly3-PS4.pkg"
 cat > "$out/PKG-README.txt" <<'EOF'
 This is an OpenOrbis development package for the Sly 3 runtime target.
+Use Install from USB with a supported Sly 3 ISO. The original stays on USB.
+Astra Jetpack Pro and Laguna Dorata are on by default for a fresh profile.
+Use Mods to disable Astra and Shaders to switch to Laguna Storm or turn effects off.
 It contains no game data unless SAFEHOUSE_PS4_GAME_DATA was explicitly supplied
 by the local build owner. Install only on a compatible homebrew-enabled device.
 The package has not been declared a retail-compatible build by this repository.

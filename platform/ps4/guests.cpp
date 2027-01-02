@@ -1,4 +1,6 @@
 #include "guests.h"
+#include "../sha256.h"
+#include <cstdio>
 #include "../../launcher/editor/mod_guest.h"
 #include <algorithm>
 #include <filesystem>
@@ -96,6 +98,36 @@ void scan(const fs::path& dir) {
         sources.push_back({file, {}});
     }
 }
+}
+
+void seedAstra() {
+    // Only the pinned, immutable application sample is a default. Never grant
+    // a USB import, restore a revoked grant or replace a user's own version.
+    try {
+        const auto marker = mods / ".samples/astra-jetpack-pro";
+        const auto edition = region();
+        if (edition != "Europe" && edition != "USA") return;
+        if (!safeParents(mods)) return;
+        for (const auto& dir : {mods, marker.parent_path()}) {
+            if (fs::symlink_status(dir).type() == fs::file_type::not_found) fs::create_directory(dir);
+            if (!fs::is_directory(fs::symlink_status(dir))) return;
+        }
+        if (fs::symlink_status(marker).type() != fs::file_type::not_found) return;
+        const fs::path file = "/app0/Mods/astra-jetpack-pro.sly3mod";
+        if (!safeFile(file) || fs::file_size(file) != 1282417) throw std::runtime_error("Missing Astra sample");
+        std::ifstream input(file, std::ios::binary);
+        std::vector<char> bytes(1282417);
+        if (!input.read(bytes.data(), bytes.size()) ||
+            cane::sha256Hex(bytes.data(), bytes.size()) !=
+            "b634f3da7d1c6bf03996a3d2e35ba42dc2dbeba5d15d08f99926de0b6513fd49")
+            throw std::runtime_error("Astra sample changed");
+        auto review = guest::reviewArchive(file, mods, edition);
+        if (review->id != "astra-jetpack-pro" || !review->runsHere || review->standalone) return;
+        if (!review->replaces) guest::approve(mods, *review);
+        std::ofstream(marker) << "PS4 bundled sample offered\n";
+    } catch (const std::exception& e) {
+        std::fprintf(stderr, "PS4 Astra installation: %.180s\n", e.what());
+    }
 }
 
 void refresh() {
