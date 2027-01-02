@@ -8,11 +8,18 @@ export PS4_KIT="$PWD/build/ps4-kit" CLANG_VER=18
 export PS4_SYSROOT="$PSB/sysroot"
 mkdir -p "$PSB/src" "$PSB/lib" "$PS4_SYSROOT"
 fetch() {
-    local url=$1 sha=$2 dest=$3 archive="$PSB/src/${1##*/}"
-    curl -fsSL --retry 3 --max-time 240 "$url" -o "$archive"
-    echo "$sha  $archive" | sha256sum --check
-    mkdir -p "$dest"
-    tar -xf "$archive" --no-same-owner --strip-components=1 -C "$dest"
+    local url sha=$2 dest=$3 archive="$PSB/src/${1##*/}"
+    # A mirror may return HTML with HTTP 200. Only extract a verified archive.
+    for url in "$1" "${@:4}"; do
+        if curl -fsSL --retry 3 --max-time 240 "$url" -o "$archive" &&
+           echo "$sha  $archive" | sha256sum --check; then
+            mkdir -p "$dest"
+            tar -xf "$archive" --no-same-owner --strip-components=1 -C "$dest"
+            return
+        fi
+        echo "Could not verify $url" >&2
+    done
+    return 1
 }
 
 # OpenOrbis supplies the LLVM 18 C++ headers and static runtimes. Keep one ABI
@@ -20,8 +27,9 @@ fetch() {
 ln -s "$OPENORBIS/include" "$PS4_SYSROOT/include"
 ln -s "$OPENORBIS/lib" "$PS4_SYSROOT/lib"
 bash "$PS4_KIT/toolchain/prepare-sysroot.sh"
-fetch https://zlib.net/fossils/zlib-1.3.1.tar.gz \
-    9a93b2b7dfdac77ceba5a558a580e74667dd6fede4585b91eefb60f03b72df23 "$PSB/src/zlib"
+fetch https://github.com/madler/zlib/releases/download/v1.3.1/zlib-1.3.1.tar.gz \
+    9a93b2b7dfdac77ceba5a558a580e74667dd6fede4585b91eefb60f03b72df23 "$PSB/src/zlib" \
+    https://zlib.net/fossils/zlib-1.3.1.tar.gz
 (
     cd "$PSB/src/zlib"
     export CC=clang-18 AR=llvm-ar-18 RANLIB=llvm-ranlib-18 CHOST=x86_64-pc-freebsd12
