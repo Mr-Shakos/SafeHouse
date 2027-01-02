@@ -1,5 +1,17 @@
 name: PlayStation port checks
 on:
+  push:
+    branches:
+      - feature/openorbis-sly3
+    paths:
+      - '.github/workflows/playstation.yml'
+      - 'CMakeLists.txt'
+      - 'Sly3-Release/**'
+      - 'platform/ps4/**'
+      - 'platform/vulkan/**'
+      - 'cmake/**'
+      - 'scripts/playstation/**'
+      - 'Libraries/**'
   workflow_dispatch:
     inputs:
       target:
