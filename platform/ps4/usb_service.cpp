@@ -126,7 +126,8 @@ void visitUsbStorage(const std::atomic<bool>& stop, UsbServiceStatus& state, con
     state.devices = count;
     state.step.clear();
     for (int32_t i = 0; i < count && !stop; ++i) {
-        for (const char* folder : {"/", "/SafeHouse"}) {
+        for (size_t j = 0; j < std::size(usbFolders); ++j) {
+            const char* folder = usbFolders[j];
             if (stop) return;
             auto m = std::make_shared<Mapping>();
             m->owner = service;
@@ -135,7 +136,7 @@ void visitUsbStorage(const std::atomic<bool>& stop, UsbServiceStatus& state, con
             uint64_t features = 0;
             const int rc = service->map(m->id, folder, 0, 0, output.data(), &features, nullptr, 0);
             if (rc != 0) {
-                if (state.step.empty()) { state.step = "Map"; state.code = rc; }
+                state.record(i, j, rc);
                 continue;
             }
             m->directory = folder;
@@ -143,15 +144,16 @@ void visitUsbStorage(const std::atomic<bool>& stop, UsbServiceStatus& state, con
             std::string path(output.data(), length);
             if (!path.empty() && path.back() == '/') path.pop_back();
             if (!usbMountName(path)) {
-                state.step = "Path";
+                state.results[i][j] = "Path";
                 continue;
             }
             m->root = path;
-            if (visit(UsbMount(m, &m->root))) {
-                state.step.clear();
-                state.code = 0;
+            const auto outcome = visit(UsbMount(m, &m->root));
+            if (outcome == UsbVisit::Found) {
+                state.results[i][j] = "Read";
                 break;
             }
+            state.results[i][j] = outcome == UsbVisit::Empty ? "No match" : "Open failed";
         }
     }
 }

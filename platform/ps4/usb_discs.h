@@ -62,7 +62,7 @@ struct UsbScanReport {
         }
     }
     std::string hint() const {
-        if (!drives && service.devices > 0) return "Try SafeHouse/PS2/Sly3.iso on the drive and restart the app.";
+        if (!drives && service.devices > 0) return "Use SafeHouse/PS2/Sly3.iso. Leave USB connected until the app closes.";
         if (!drives) return "Keep the drive connected. Press Triangle to scan again.";
         if (issue != Issue::None) return "Use a complete, uncompressed Sly 3 PS2 ISO from Europe or the USA.";
         return "Try Sly3.iso at the top of the USB drive, then press Triangle.";
@@ -190,8 +190,12 @@ inline std::vector<UsbDisc> scanUsb(const std::atomic<bool>& stop, const fs::pat
 #ifdef CANE_PS4_VIDEOOUT
     // On some systems a game sees only a storage-service mapping.
     // Never use a guessed path as a substitute for that grant.
-    if (!stop && mounts == "/mnt" && found.empty() && (!scan.drives || !scan.entries || scan.error))
-        visitUsbStorage(stop, scan.service, [&](const UsbMount& root) { return visit(*root, root); });
+    if (!stop && mounts == "/mnt" && found.empty())
+        visitUsbStorage(stop, scan.service, [&](const UsbMount& root) {
+            const auto before = found.size();
+            if (!visit(*root, root)) return UsbVisit::Failed;
+            return found.size() > before ? UsbVisit::Found : UsbVisit::Empty;
+        });
 #endif
     if (report) *report = std::move(scan);
     return found;

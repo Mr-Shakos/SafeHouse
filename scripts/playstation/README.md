@@ -20,7 +20,8 @@ It is replaced on launch. A missing trace alone cannot identify the cause.
    normal discovery. Connect it and select **Install from USB**.
    The scan checks `/mnt/usb0` through `/mnt/usb7` and two subfolder levels.
    If normal USB paths are inaccessible, it asks the PS4 USB storage service
-   for an application mount of the root or the `SafeHouse` folder. This is
+   for `/SafeHouse/PS2` first, then `/SafeHouse` and the root. A failed
+   request is shown separately for each folder and device. This is
    optional and depends on console support. Directories are opened read-only.
    On an empty result, **Readable** counts accessible roots, **PS4 devices** counts
    devices reported by the service when available. Any error follows the

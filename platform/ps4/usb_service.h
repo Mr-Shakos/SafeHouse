@@ -1,5 +1,7 @@
 #pragma once
 #include <atomic>
+#include <array>
+#include <cstdio>
 #include <cstring>
 #include <cstdint>
 #include <filesystem>
@@ -12,12 +14,20 @@ namespace cane::ps4 {
 // The lifetime of the returned path owns the OS mapping. Only a selected
 // image needs to retain it while inspecting or converting disc sectors.
 using UsbMount = std::shared_ptr<const std::filesystem::path>;
+inline constexpr const char* usbFolders[] = {"/SafeHouse/PS2", "/SafeHouse", "/"};
 struct UsbServiceStatus {
     int devices = -1;
     std::string step;
     int32_t code = 0;
+    std::array<std::array<std::string, 3>, 8> results{};
+    void record(size_t device, size_t folder, int32_t rc) {
+        char value[12]{};
+        std::snprintf(value, sizeof(value), "%08X", unsigned(rc));
+        results[device][folder] = value;
+    }
 };
-using UsbVisitor = std::function<bool(const UsbMount&)>;
+enum class UsbVisit { Failed, Empty, Found };
+using UsbVisitor = std::function<UsbVisit(const UsbMount&)>;
 
 inline bool usbMountName(const std::string& path) {
     // Accept only the application's assigned USB mount, never a path from

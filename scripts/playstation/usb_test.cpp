@@ -56,6 +56,11 @@ static void image(const fs::path& file, const std::string& serial, bool complete
 int main()
 {
     using namespace cane::ps4;
+    UsbServiceStatus service;
+    service.record(0, 2, int32_t(0x80F40014u));
+    service.record(1, 0, int32_t(0x80F4000Au));
+    assert(service.results[0][2] == "80F40014" && service.results[1][0] == "80F4000A");
+    assert(service.results[0][0].empty() && std::string(usbFolders[0]) == "/SafeHouse/PS2");
     assert(usbMountName("/usb00_") && usbMountName("/usb00000002_SafeHouse"));
     assert(usbMountName("/mnt/usb7") && !usbMountName("/mnt/usb8"));
     assert(!usbMountName("/usb00/../app0") && !usbMountName("/data/SafeHouse"));

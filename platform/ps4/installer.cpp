@@ -168,11 +168,25 @@ struct Browser : probe::Panel {
         } else if (list.empty()) {
             const bool failed = !error.empty();
             fit(76, 202, 48, 1128, white, failed ? "USB scan failed" : report.heading());
-            rounded(76, 246, 1128, 228, 0xff352113);
-            box(76, 263, 6, 194, failed ? 0xff86a4ff : gold);
-            message(307, 30, white, failed ? error : report.detail());
-            message(395, 28, blue, failed ? "Reconnect the USB drive and press Triangle to try again." : report.hint());
-            if (!failed) message(536, 25, muted, report.summary());
+            const auto& usb = report.service;
+            const bool showDevices = !failed && usb.devices > 0;
+            rounded(76, 246, 1128, showDevices ? 291 : 228, 0xff352113);
+            box(76, 263, 6, showDevices ? 257 : 194, failed ? 0xff86a4ff : gold);
+            message(showDevices ? 286 : 307, 28, white, failed ? error : report.detail());
+            message(showDevices ? 343 : 395, 26, blue, failed ? "Leave USB connected and press Triangle to try again." : report.hint());
+            if (showDevices) {
+                for (int i = 0; i < usb.devices && i < 8; ++i) {
+                    const int x = 106 + (i / 4) * 546, y = 422 + (i % 4) * 31;
+                    text(x, y, 23, white, "USB " + std::to_string(i + 1));
+                    for (int j = 0; j < 3; ++j) {
+                        const int col = x + 81 + j * 148;
+                        if (i % 4 == 0) text(col, 390, 21, muted, j == 0 ? "SafeHouse/PS2" : j == 1 ? "SafeHouse" : "Root");
+                        const auto& result = usb.results[i][j];
+                        text(col, y, 23, white, result.empty() ? "-" : result);
+                    }
+                }
+            }
+            if (!failed) message(showDevices ? 573 : 536, 25, muted, report.summary());
         } else {
             text(76, 175, 43, white, "Install from USB");
             text(1010, 173, 25, muted, std::to_string(selected + 1) + " / " + std::to_string(list.size()));
