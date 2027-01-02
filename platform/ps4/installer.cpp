@@ -266,7 +266,7 @@ struct Browser : probe::Panel {
         if (mode == Mode::Choose && !list.empty()) {
             if (error == "cancelled") text(78, 588, 25, muted, "Installation cancelled.");
             else if (error == confirmSpace) fit(78, 588, 25, 1124, gold, error);
-            else if (!error.empty()) fit(78, 588, 25, 1124, 0xff86a4ff, "Installation failed - " + error);
+            else if (!error.empty()) message(568, 23, 0xff86a4ff, "Installation failed - " + error);
             else text(78, 588, 25, muted, "Installs to internal storage. Your ISO stays unchanged.");
         }
         box(76, 615, 1128, 1, line);

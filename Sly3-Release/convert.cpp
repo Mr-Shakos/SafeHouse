@@ -703,11 +703,10 @@ int ConvertListCommand()
 }
 
 // --convert OUT: the layout written into OUT (an empty or new folder; cane-extractor stages it)
-int ConvertCommand(const std::string& out)
+static int ConvertToDirectory(const std::string& out, std::string& error)
 {
     const auto t0 = std::chrono::steady_clock::now();
     auto tNow = [&] { return std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count(); };
-    std::string error;
     const fs::path root = cane::path(out);
     fs::create_directories(root);
     // the worker threads: the textures' PNGs while the crawl loads the worlds, then every file (CONVERTER.md "Speed")
@@ -739,7 +738,8 @@ int ConvertCommand(const std::string& out)
         std::vector<uint8_t> ab;
         if (!g_disc.FReadRootFile(name, ab) || !FWriteFile(root / name, ab.data(), ab.size()))
         {
-            std::fprintf(stderr, "convert: cannot copy %s\n", name.c_str());
+            error = "cannot copy " + name;
+            std::fprintf(stderr, "convert: %s\n", error.c_str());
             return 1;
         }
     }
@@ -878,6 +878,9 @@ int ConvertCommand(const std::string& out)
         }
     };
     auto ajobPath = [&](std::size_t i) { return ajob[i]->second.path; };
+#ifdef CANE_PS4
+    std::atomic<bool> failed{false};
+#endif
     for (std::size_t i : aorder)
     {
 #ifdef __ANDROID__
@@ -886,14 +889,20 @@ int ConvertCommand(const std::string& out)
         // (the memory a job holds: its disc bytes and its decoded PCM, about 4x; a world's parts 2x)
         const uint64_t cbWeight = uint64_t(ajob[i]->second.fk.cb) * 4;
 #endif
-        pool.Push([&convertOne, &aout, &ajobPath, i] {
+        pool.Push([&, i] {
+#ifdef CANE_PS4
+            if (failed.load()) return;
+#endif
             try { convertOne(i); }
             catch (const std::exception& e) { aout[i].error = ajobPath(i) + ": " + e.what(); }
+#ifdef CANE_PS4
+            if (!aout[i].error.empty()) failed.store(true);
+#endif
         }, cbWeight);
     }
     pool.Wait();
 #ifdef CANE_PS4
-    if (!FProgress(cdone, ajob.size(), "Writing file index", "extraction_manifest.json")) return 1;
+    if (!failed.load() && !FProgress(cdone, ajob.size(), "Writing file index", "extraction_manifest.json")) return 1;
 #endif
     json files = json::array();
     uint64_t cbDisc = 0, cbOut = 0;
@@ -901,7 +910,8 @@ int ConvertCommand(const std::string& out)
     {
         if (!aout[i].error.empty())
         {
-            std::fprintf(stderr, "convert: %s\n", aout[i].error.c_str());
+            error = aout[i].error;
+            std::fprintf(stderr, "convert: %s\n", error.c_str());
             return 1;
         }
         files.push_back(std::move(aout[i].e));
@@ -936,7 +946,8 @@ int ConvertCommand(const std::string& out)
     {
         std::ofstream o(root / "extraction_manifest.json", std::ios::trunc);
         o << manifest.dump(1) << '\n';
-        if (!o) { std::fprintf(stderr, "convert: cannot write the manifest\n"); return 1; }
+        o.close();
+        if (!o) { error = "cannot write extraction_manifest.json"; std::fprintf(stderr, "convert: %s\n", error.c_str()); return 1; }
     }
     // the textures (on unless --no-export-textures): every world's textures as the PNGs Mods/Textures takes (texmod.cpp),
     // in Textures/ (one file per texture: the names are their contents' hashes, so a texture several worlds draw is
@@ -947,6 +958,12 @@ int ConvertCommand(const std::string& out)
     std::printf("converted %zu files: %.1f MB on the disc, %.1f MB written, %.1f s (crawl and textures %.1f s, files %.1f s, %d threads)\n",
                 s_mpfile.size(), cbDisc / 1048576.0, cbOut / 1048576.0, tNow(), tCrawl, tFiles - tCrawl, pool.Cthread());
     return 0;
+}
+
+int ConvertCommand(const std::string& out)
+{
+    std::string error;
+    return ConvertToDirectory(out, error);
 }
 
 // (languages, langstore.h)
@@ -1011,8 +1028,9 @@ std::string CaneConvertDisc(const std::string& iso, const std::string& out, cons
     // time, and the game then decodes no FLAC while playing; it costs some SD space)
     g_nConvertFlac = 0;
 #endif
-    const int rc = ConvertCommand(out);
+    const int rc = ConvertToDirectory(out, error);
     if (s_fCancelled) return "cancelled";
+    if (rc != 0 && !error.empty()) return error;
     if (rc != 0) return "The conversion stopped with an error.";
     return "";
 }

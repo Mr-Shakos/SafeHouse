@@ -39,7 +39,8 @@ for tool in "$AR" "$NM" "$RANLIB" "$STRIP"; do
 done
 
 cd "$src"
-if [[ ! -f "$prefix/lib/libavcodec.a" || "${SAFEHOUSE_PS4_FFMPEG_RECONFIGURE:-0}" == 1 ]]; then
+if [[ ! -f "$prefix/lib/libavcodec.a" || "${SAFEHOUSE_PS4_FFMPEG_RECONFIGURE:-0}" == 1 ]] ||
+   ! grep -qx '#define CONFIG_FLAC_ENCODER 1' config_components.h; then
     make distclean >/dev/null 2>&1 || true
     ./configure \
         --prefix="$prefix" \
@@ -48,11 +49,12 @@ if [[ ! -f "$prefix/lib/libavcodec.a" || "${SAFEHOUSE_PS4_FFMPEG_RECONFIGURE:-0}
         --disable-shared --enable-static \
         --disable-programs --disable-doc --disable-debug \
         --disable-avdevice --disable-avformat --disable-avfilter --disable-postproc \
-        --disable-network --disable-hwaccels --disable-encoders --disable-muxers \
+        --disable-network --disable-hwaccels --disable-muxers \
         --disable-x86asm --disable-runtime-cpudetect \
         --disable-everything \
         --enable-avcodec --enable-avutil --enable-swscale \
         --enable-decoder=mpeg2video --enable-decoder=flac \
+        --enable-encoder=flac \
         --enable-parser=mpeg2video --enable-parser=flac \
         --enable-protocol=file \
         --cc="$CC" --cxx="$CXX" --ar="$AR" --nm="$NM" --ranlib="$RANLIB" --strip="$STRIP" \
@@ -65,9 +67,13 @@ if [[ ! -f "$prefix/lib/libavcodec.a" || "${SAFEHOUSE_PS4_FFMPEG_RECONFIGURE:-0}
     # honest instead of carrying a host-only include into the console build.
     sed -i -E 's/^#define HAVE_SYSCTL 1$/#define HAVE_SYSCTL 0/' config.h
 fi
+# PAL converts dialogue and movie audio to FLAC during installation.
+grep -qx '#define CONFIG_FLAC_ENCODER 1' config_components.h
+grep -q 'ff_flac_encoder' libavcodec/codec_list.c
 make -j"${JOBS:-$(nproc)}" libavcodec/libavcodec.a libavutil/libavutil.a libswscale/libswscale.a
 make install-libs install-headers
 test -s "$prefix/lib/libavcodec.a"
 test -s "$prefix/lib/libavutil.a"
 test -s "$prefix/lib/libswscale.a"
+"$NM" --defined-only "$prefix/lib/libavcodec.a" | grep -E '[[:space:]]ff_flac_encoder$'
 printf 'OpenOrbis FFmpeg prefix: %s\n' "$prefix"
