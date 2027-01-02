@@ -24,10 +24,19 @@ cxx="clang++ --target=x86_64-pc-freebsd12-elf --sysroot=$OPENORBIS"
 common="-fPIC -funwind-tables -march=btver2 -D_BSD_SOURCE=1 -isystem $OPENORBIS/include"
 export CC="$cc $common"
 export CXX="$cxx $common -nostdinc++ -isystem $OPENORBIS/include/c++/v1"
-export AR="llvm-ar"
-export NM="llvm-nm"
-export RANLIB="llvm-ranlib"
-export STRIP="llvm-strip"
+
+# Ubuntu's runner installs the versioned LLVM 18 tools.  Resolve those names
+# explicitly so configure never falls back to the host binutils by accident.
+llvm_tool() {
+    command -v "$1-18" 2>/dev/null || command -v "$1" 2>/dev/null
+}
+export AR="${AR:-$(llvm_tool llvm-ar)}"
+export NM="${NM:-$(llvm_tool llvm-nm)}"
+export RANLIB="${RANLIB:-$(llvm_tool llvm-ranlib)}"
+export STRIP="${STRIP:-$(llvm_tool llvm-strip)}"
+for tool in "$AR" "$NM" "$RANLIB" "$STRIP"; do
+    test -x "$tool"
+done
 
 cd "$src"
 if [[ ! -f "$prefix/lib/libavcodec.a" || "${SAFEHOUSE_PS4_FFMPEG_RECONFIGURE:-0}" == 1 ]]; then
@@ -49,6 +58,12 @@ if [[ ! -f "$prefix/lib/libavcodec.a" || "${SAFEHOUSE_PS4_FFMPEG_RECONFIGURE:-0}
         --cc="$CC" --cxx="$CXX" --ar="$AR" --nm="$NM" --ranlib="$RANLIB" --strip="$STRIP" \
         --extra-cflags="$common" \
         --extra-ldflags="-nostdlib -fuse-ld=lld -Wl,--no-dynamic-linker -Wl,-m,elf_x86_64 -Wl,-pie -Wl,--script=$OPENORBIS/link.x -Wl,--eh-frame-hdr -L$OPENORBIS/lib $OPENORBIS/lib/crt1.o -lc -lkernel -lSceLibcInternal $OPENORBIS/lib/libclang_rt.builtins-x86_64.a"
+
+    # The OpenOrbis libc has no BSD sysctl header or implementation.  FFmpeg's
+    # FreeBSD probe enables it by target default, but CPU-count probing is not
+    # needed (runtime cpudetect is disabled above).  Keep the generated config
+    # honest instead of carrying a host-only include into the console build.
+    sed -i -E 's/^#define HAVE_SYSCTL 1$/#define HAVE_SYSCTL 0/' config.h
 fi
 make -j"${JOBS:-$(nproc)}" libavcodec/libavcodec.a libavutil/libavutil.a libswscale/libswscale.a
 make install-libs install-headers
