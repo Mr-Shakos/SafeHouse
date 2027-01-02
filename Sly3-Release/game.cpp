@@ -77,6 +77,7 @@ extern uint32_t g_uRandState;  // xfmath.cpp
 #include "climbsurf.h"
 #include "hide.h"
 #include "worldaccess.h"
+#include "pcloader.h"
 
 #include "anim.h"
 #include "activate.h"
@@ -1400,7 +1401,9 @@ int RunGame(const GAMEOPTS& go)
             s_cHeapCheck > 0 && frame % s_cHeapCheck == 0)
         {
             std::fprintf(stderr, "heapcheck: frame %d\n", frame);
+#if defined(__GLIBC__)
             malloc_trim(0);
+#endif
         }
         bool failedPort = false;
         auto stepSim = [&](int frame) {
