@@ -544,7 +544,11 @@ struct Effect {
     void draw(const CAMERA& cam,float t,const SCENE* canalScene=nullptr,uint32_t world=0,
               const lightgrid::Fixture* fixture=nullptr,unsigned cap=0,
               const SCENE* scene=nullptr,int record=-1,bool allowAir=true,bool levelWater=false) {
+#ifdef CANE_PS4
         if(!program || g_fMultiviewPass || cam.sEyeShift3!=0.f || !g_gl.FboScene()) return;
+#else
+        if(!browser.available() || g_fMultiviewPass || cam.sEyeShift3!=0.f || !g_gl.FboScene()) return;
+#endif
         bool vk=false;
         if(cane::gl::ActiveBackend()){
 #ifdef CANE_VULKAN
