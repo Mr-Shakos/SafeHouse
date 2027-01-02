@@ -56,6 +56,27 @@ static void image(const fs::path& file, const std::string& serial, bool complete
 int main()
 {
     using namespace cane::ps4;
+    VolumeInfo vol{0x20030518, 0, 0, 4096, 65536, 20000000, 6000000, 5000000};
+    assert(volumeBytes(vol) == 20480000000ull);
+    vol.available = 0;
+    assert(volumeBytes(vol) == 0);
+    vol.available = 6000001;
+    assert(!volumeBytes(vol));
+    vol.available = 1;
+    vol.version = 0;
+    assert(!volumeBytes(vol));
+    vol.version = 0x20030518;
+    vol.total = UINT64_MAX;
+    assert(!volumeBytes(vol));
+    constexpr uint64_t need = 8232036906ull + (256ull << 20);
+    for (bool confirmed : {false, true}) {
+        assert(spaceDecision(0, need, confirmed) == SpaceDecision::Insufficient);
+        assert(spaceDecision(need - 1, need, confirmed) == SpaceDecision::Insufficient);
+        assert(spaceDecision(need, need, confirmed) == SpaceDecision::Enough);
+    }
+    assert(spaceDecision({}, need, false) == SpaceDecision::Confirm);
+    assert(spaceDecision({}, need, true) == SpaceDecision::Enough);
+    std::cout << "PS4 free space tests passed\n";
     UsbServiceStatus service;
     service.record(0, 2, int32_t(0x80F40014u));
     service.record(1, 0, int32_t(0x80F4000Au));

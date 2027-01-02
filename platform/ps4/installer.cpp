@@ -207,6 +207,7 @@ struct Browser : probe::Panel {
         }
         if (mode == Mode::Choose && !list.empty()) {
             if (error == "cancelled") text(78, 588, 25, muted, "Installation cancelled.");
+            else if (error == confirmSpace) fit(78, 588, 25, 1124, gold, error);
             else if (!error.empty()) fit(78, 588, 25, 1124, 0xff86a4ff, "Installation failed - " + error);
             else text(78, 588, 25, muted, "Installs to internal storage. Your ISO stays unchanged.");
         }
@@ -217,7 +218,8 @@ struct Browser : probe::Panel {
         else {
             if (mode == Mode::Choose) {
                 if (!list.empty()) {
-                    text(78, 661, 27, gold, "X   Install");
+                    if (error == confirmSpace) text(78, 661, 24, gold, "Square   Confirm");
+                    else text(78, 661, 27, gold, "X   Install");
                     text(311, 661, 27, white, "Up / Down   Select");
                 }
                 text(list.empty() ? 78 : 682, 661, 27, list.empty() ? gold : white, "Triangle   Rescan");
@@ -529,19 +531,21 @@ bool runBrowser(bool installed) {
                     selected = (selected + delta) % list.size();
                     error.clear();
                     dirty = true;
-                } else if (pressed(GLFW_GAMEPAD_BUTTON_A)) {
+                } else if (pressed(GLFW_GAMEPAD_BUTTON_A) ||
+                           (error == confirmSpace && pressed(GLFW_GAMEPAD_BUTTON_X))) {
+                    const bool confirmed = error == confirmSpace && pressed(GLFW_GAMEPAD_BUTTON_X);
                     error.clear();
                     progress.stop = false;
                     progress.stage.clear();
                     progress.percent = -1;
                     mode = Mode::Install;
-                    install = std::async(std::launch::async, [&, disc = list[selected]] {
+                    install = std::async(std::launch::async, [&, confirmed, disc = list[selected]] {
                         auto result = extract(disc, [&](size_t done, size_t total, const char* stage, const char*) {
                             std::lock_guard<std::mutex> guard(progress.lock);
                             progress.stage = stage ? stage : "";
                             progress.percent = total ? int(100.0 * std::min(done, total) / total) : -1;
                             return !progress.stop.load();
-                        });
+                        }, confirmed);
                         if (result.empty()) ps4guests::seedAstra();
                         return result;
                     });

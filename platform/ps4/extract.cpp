@@ -84,7 +84,7 @@ struct Staging {
 };
 } // namespace
 
-std::string extract(const UsbDisc& disc, const CaneConvertProgress& progress) {
+std::string extract(const UsbDisc& disc, const CaneConvertProgress& progress, bool spaceConfirmed) {
     static std::mutex installer;
     std::unique_lock<std::mutex> lock(installer, std::try_to_lock);
     if (!lock) return "Installation already running";
@@ -112,8 +112,10 @@ std::string extract(const UsbDisc& disc, const CaneConvertProgress& progress) {
         }
         if (fs::symlink_status(destination).type() != fs::file_type::not_found) return "Game folder already exists";
         const auto space = availableSpace(home);
-        if (!space) return "Cannot check internal free space";
-        if (*space < installNeedBytes(*variant)) return "Not enough internal free space";
+        const auto decision = spaceDecision(space, installNeedBytes(*variant), spaceConfirmed);
+        if (decision == SpaceDecision::Insufficient) return "Not enough internal free space";
+        if (decision == SpaceDecision::Confirm) return confirmSpace;
+        if (!progress(0, 1, "Preparing internal storage", "")) return "cancelled";
 
         // Same filesystem as the final folder. Never claim or remove data
         // left by a different installation, even after an interrupted run.

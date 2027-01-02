@@ -38,6 +38,9 @@ the image and the extracted files. No USB device is required for this option.
    If a drive opens but its directory listing fails, the scanner also tries
    `Sly3.iso` directly at the root. All image and executable checks still apply.
 2. Select the image with the D-pad and Cross. Triangle rescans drives.
+   If the system cannot report free space, check that at least 10 GB is
+   free on internal storage after copying the ISO. Press Square to confirm
+   for that attempt. Cross checks again. A measured shortage blocks setup.
    The installer checks the executable and available space, converts the
    game into a staging directory and records an inventory before committing
    the installation to `/data/SafeHouse/Sly3/game`. Leave USB connected
