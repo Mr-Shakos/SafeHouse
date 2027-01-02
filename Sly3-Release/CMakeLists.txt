@@ -12,7 +12,7 @@ if(CANE_PS4_GAME)
   # sys/endian.h.  SDL's fallback uses this value only to select byte swaps.
   add_compile_definitions(SDL_BYTEORDER=1234)
   add_compile_definitions(JSON_HAS_CPP_17=1)
-  add_compile_options($<$<COMPILE_LANGUAGE:CXX>:SHELL:-include ${CANE_ROOT}/platform/ps4/orbis_cxx_compat.h>)
+  add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:SHELL:-include ${CANE_ROOT}/platform/ps4/orbis_cxx_compat.h>")
 endif()
 
 file(GLOB sly3n_sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/*.c"
