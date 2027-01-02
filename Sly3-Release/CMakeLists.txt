@@ -11,11 +11,6 @@ if(CANE_PS4_GAME)
   # OpenOrbis is little-endian but its sysroot does not provide FreeBSD's
   # sys/endian.h.  SDL's fallback uses this value only to select byte swaps.
   add_compile_definitions(SDL_BYTEORDER=1234)
-  # The OpenOrbis libc++ filesystem still returns a byte string from
-  # path::u8string() while the C++20 nlohmann header expects char8_t.  Keep
-  # the existing UTF-8 ABI and avoid a needless trophy/module conversion
-  # failure on the PS4 target (the option is C++-only).
-  add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-fno-char8_t>)
 endif()
 
 file(GLOB sly3n_sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/*.c"

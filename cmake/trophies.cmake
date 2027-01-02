@@ -18,7 +18,13 @@ function(cane_trophy_objects target kind sources files symbols header)
  endif()
  target_link_libraries(${library} PRIVATE cane_shadownet)
  target_include_directories(${library} PRIVATE "${out}" "${root}/ape-common/trophies" "${root}" "${root}/Libraries/include")
- set_target_properties(${library} PROPERTIES POSITION_INDEPENDENT_CODE ON CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON
+ set(cane_trophy_cxx_standard 20)
+ if(CANE_PS4_GAME)
+  # OpenOrbis' libc++ predates the C++20 char8_t filesystem return type;
+  # trophy JSON only needs C++17 and keeps its UTF-8 strings portable there.
+  set(cane_trophy_cxx_standard 17)
+ endif()
+ set_target_properties(${library} PROPERTIES POSITION_INDEPENDENT_CODE ON CXX_STANDARD ${cane_trophy_cxx_standard} CXX_STANDARD_REQUIRED ON
   CXX_EXTENSIONS OFF MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
  if(COMMAND cane_switch_game)
   target_link_libraries(${library} PRIVATE cane_switch)
