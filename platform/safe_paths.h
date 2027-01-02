@@ -506,7 +506,10 @@ inline int pathsSelfTest() {
         {
             // a short path joined with "/" (the converter's "Movies/English/2097 Prologue.flac"), its folders new
             std::string why;
-            const fs::path p = base / fs::path(u8"Movies/English/2097 Prologue.flac");
+            // Keep this test path ASCII: it is a portable filesystem-path
+            // self-test, and C++20's char8_t literal is not accepted by the
+            // older OpenOrbis filesystem constructor.
+            const fs::path p = base / fs::path("Movies/English/2097 Prologue.flac");
             check(writeFile(p, "x", 1, &why) && fs::is_regular_file(ioPath(p), ec), "short write joined with / (" + why + ")");
         }
         std::string err;
