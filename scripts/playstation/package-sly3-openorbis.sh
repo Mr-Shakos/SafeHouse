@@ -8,6 +8,10 @@ export LC_ALL=C
 build_root="${BUILD_ROOT:-$PWD/build}"
 elf="${SAFEHOUSE_PS4_GAME_ELF:?SAFEHOUSE_PS4_GAME_ELF must point to the built Sly3-Release ELF}"
 toolchain="${OPENORBIS:?OPENORBIS must point to OpenOrbis}"
+# OpenOrbis' packaging helpers read the canonical variable themselves.  The
+# build system uses OPENORBIS for all other stages, so provide the alias here
+# instead of requiring every caller (and local invocations) to remember both.
+export OO_PS4_TOOLCHAIN="${OO_PS4_TOOLCHAIN:-$toolchain}"
 toolbin="${OPENORBIS_BIN:-$toolchain/bin/linux}"
 create_fself="${CREATE_FSELF:-$toolbin/create-fself}"
 create_gp4="${CREATE_GP4:-$toolbin/create-gp4}"
