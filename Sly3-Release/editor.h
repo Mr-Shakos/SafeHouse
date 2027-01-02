@@ -1,6 +1,6 @@
 #pragma once
 // The map editor's options and entry (shared with Sly 2: editor/game/editor.h).
-#if defined(CANE_PS4_GAME)
+#if defined(CANE_PS4) || defined(__ORBIS__)
 // OpenOrbis ships the game runtime only; the desktop editor sources are not
 // part of the sparse PS4 checkout.  Keep the command-line ABI available to
 // main.cpp while making an editor invocation a harmless runtime-only stub.
